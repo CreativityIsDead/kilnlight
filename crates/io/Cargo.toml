@@ -1,0 +1,12 @@
+[package]
+name = "kilnlight-io"
+description = "PNG, palette and project-file I/O for Kilnlight. All untrusted input is validated here."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kilnlight-core.workspace = true
+png.workspace = true
+serde_json.workspace = true

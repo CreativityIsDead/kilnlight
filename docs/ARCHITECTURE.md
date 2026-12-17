@@ -16,7 +16,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 |---|---|---|
 | `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
 | `light` | non-destructive lighting: derive hints from art, key/point lights, palette snap | CPU reference implementation; GPU optional later |
-| `io` | PNG/GIF read-write, palette formats, sprite-sheet and layer export, manifest | all untrusted input validated here |
+| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save; later Aseprite import and export | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG/GIF, JSON output | standalone module |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | no business logic |
@@ -25,9 +25,9 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 A project is a directory:
 
 ```
-project.kiln.json     versioned manifest: schema version, frame size, palette ref, layers, lights, variants
-layers/*.png          source art, never overwritten by lighting
-palettes/*.json       palettes (also importable/exportable as GPL/HEX)
+project.kiln.json     versioned manifest: schema version, frame size, palette (inline), frames, layers, tags, lights
+layers/*.png          one PNG strip per layer (all frames side by side), plus optional normal-map strips;
+                      never overwritten by lighting. Paths are relative to the project folder.
 out/                  derived outputs (ignored by git)
 ```
 

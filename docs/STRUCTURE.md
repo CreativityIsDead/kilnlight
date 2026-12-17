@@ -15,7 +15,8 @@ kilnlight/
 ├─ planning/
 │  ├─ 00-product-brief.md  01-initial-plan.md  02-gap-map.md  03-open-questions.md
 │  ├─ STATUS.md                   live state; update after every task
-│  ├─ plans/NNNN-slug.md          approved/draft plans (created as needed)
+│  ├─ implementation-plan/        full, compile-verified plans: core (README) and io/ (milestone 2)
+│  ├─ plans/NNNN-slug/            roadmap plans per milestone (README + one file per step)
 │  ├─ decisions/NNNN-*.md         ADRs
 │  ├─ clean-room/                 POLICY, REFERENCE-LOG, THIRD-PARTY
 │  └─ templates/                  plan.md, adr.md
@@ -25,7 +26,7 @@ kilnlight/
 └─ schemas/                       generated JSON Schemas (document, op); do not hand-edit
 ```
 
-Crates (create only when a milestone needs them): `crates/core` (M1, includes `ops`), `crates/io` (M2, M3, M5),
+Crates (create only when a milestone needs them): `crates/core` (M1, includes `ops`, done), `crates/io` (M2 done; M3 and M5 add to it),
 `crates/light` (M4), later `lint`, `cli`, `mcp`. Dependencies point down only (`docs/ARCHITECTURE.md`).
 
 Skills are duplicated under `.claude/skills` and `.github/skills`; keep them identical
