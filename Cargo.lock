@@ -74,6 +74,7 @@ dependencies = [
 name = "kilnlight-io"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "kilnlight-core",
  "png",
  "serde_json",

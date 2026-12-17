@@ -24,6 +24,11 @@ fn every_variant() -> Vec<Error> {
         },
         Error::UnsafePath("../x".into()),
         Error::UnknownFormat("a.txt".into()),
+        Error::AseFormat {
+            offset: 4,
+            reason: "bad".into(),
+        },
+        Error::AseUnsupported("tilemap layer".into()),
     ]
 }
 

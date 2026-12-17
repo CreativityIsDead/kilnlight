@@ -13,6 +13,8 @@ pub enum Error {
     PaletteParse { line: usize, reason: String },
     UnsafePath(String),
     UnknownFormat(String),
+    AseFormat { offset: usize, reason: String },
+    AseUnsupported(String),
 }
 
 impl Error {
@@ -27,6 +29,8 @@ impl Error {
             Error::PaletteParse { .. } => "E_PALETTE_PARSE",
             Error::UnsafePath(_) => "E_UNSAFE_PATH",
             Error::UnknownFormat(_) => "E_UNKNOWN_FORMAT",
+            Error::AseFormat { .. } => "E_ASE_FORMAT",
+            Error::AseUnsupported(_) => "E_ASE_UNSUPPORTED",
         }
     }
 
@@ -42,6 +46,12 @@ impl Error {
             Error::PaletteParse { .. } => "fix the line shown (1-based)",
             Error::UnsafePath(_) => "use a relative path inside the project folder, without `..`",
             Error::UnknownFormat(_) => "use .gpl, .hex or .json",
+            Error::AseFormat { .. } => {
+                "re-save the file in Aseprite; if it still fails, report it with the file"
+            }
+            Error::AseUnsupported(_) => {
+                "convert tilemap layers to normal layers, or split the file, then re-import"
+            }
         }
     }
 }
@@ -60,6 +70,10 @@ impl fmt::Display for Error {
             Error::PaletteParse { line, reason } => write!(f, "palette line {line}: {reason}"),
             Error::UnsafePath(p) => write!(f, "unsafe path {p:?}"),
             Error::UnknownFormat(p) => write!(f, "unknown palette format for {p:?}"),
+            Error::AseFormat { offset, reason } => {
+                write!(f, "malformed Aseprite file at byte {offset}: {reason}")
+            }
+            Error::AseUnsupported(what) => write!(f, "unsupported in Aseprite import: {what}"),
         }
     }
 }

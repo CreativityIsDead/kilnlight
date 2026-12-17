@@ -6,8 +6,8 @@ typed, reproducible operations.
 ## Current status
 
 Two Rust library crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter and operation
-types) and `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, project folders on disk). There is no
-command-line app, desktop interface or lighting renderer yet, so no `kilnlight` executable to run.
+types) and `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk). There
+is no command-line app, desktop interface or lighting renderer yet, so no `kilnlight` executable to run.
 
 ## What the core provides
 
@@ -20,6 +20,30 @@ command-line app, desktop interface or lighting renderer yet, so no `kilnlight` 
 The core holds layer pixels in memory. `kilnlight-io` reads and writes them as PNG strips in a project folder; the
 document JSON is the manifest (`project.kiln.json`), not embedded pixel data.
 
+## Import from Aseprite
+
+`kilnlight_io::aseprite::read_aseprite` turns an `.ase` / `.aseprite` file into a document: layers (names, order,
+visibility, opacity), frame durations, tags and the palette, with each layer's cels painted into its strip.
+
+```rust
+use kilnlight_io::{aseprite::read_aseprite, project::save_project};
+use std::{fs, path::Path};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let doc = read_aseprite(&fs::read("hero.aseprite")?)?;
+    for layer in &doc.layers {
+        println!("{} -> {} (visible: {})", layer.name, layer.source, layer.visible);
+    }
+    save_project(&doc, Path::new("hero"))?;
+    Ok(())
+}
+```
+
+Group layers are flattened away (a hidden group hides its children; groups with non-default opacity or blend mode
+are refused), non-normal blend modes are kept as `aseprite_blend_mode` on the layer but not rendered yet, and cel
+opacity is multiplied into the pixels. Tilemap layers are refused with `E_ASE_UNSUPPORTED`; slices, user data and
+per-frame palette changes are not imported. Writing `.aseprite` files is not supported.
+
 ## Requirements
 
 - Rust 1.85 or newer
@@ -30,8 +54,9 @@ document JSON is the manifest (`project.kiln.json`), not embedded pixel data.
 From the repository root:
 
 ```sh
-cargo build -p kilnlight-core
+cargo build
 cargo test -p kilnlight-core
+cargo test -p kilnlight-io
 ```
 
 The tests include unit, integration, and documentation examples.
