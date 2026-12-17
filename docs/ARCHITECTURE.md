@@ -1,0 +1,58 @@
+# Architecture (proposed; becomes authoritative when ADR 0002 is accepted)
+
+## Goals
+Headless, deterministic, data-driven, testable; one set of typed operations for humans and agents.
+
+## Layers (dependencies point down only)
+
+```
+ cli ─┐
+ app ─┼─▶ ops ─▶ light ─▶ core
+ mcp ─┘     └──▶ io ─────▶ core
+ lint ──────────────────▶ core        (lint reads pixels only; no dependency on light/ops)
+```
+
+| layer | responsibility | notes |
+|---|---|---|
+| `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
+| `light` | non-destructive lighting: derive hints from art, key/point lights, palette snap | CPU reference implementation; GPU optional later |
+| `io` | PNG/GIF read-write, palette formats, sprite-sheet and layer export, manifest | all untrusted input validated here |
+| `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
+| `lint` | pixel-art quality report over PNG/GIF, JSON output | standalone module |
+| `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | no business logic |
+
+## Document
+A project is a directory:
+
+```
+project.kiln.json     versioned manifest: schema version, frame size, palette ref, layers, lights, variants
+layers/*.png          source art, never overwritten by lighting
+palettes/*.json       palettes (also importable/exportable as GPL/HEX)
+out/                  derived outputs (ignored by git)
+```
+
+Rules: documents are plain JSON validated by a schema; unknown fields are preserved; every file records
+`schema` and `tool` versions; migrations run once per version step.
+
+## Operations
+`{ type, params }` in, `{ ok, result | error{code,message,hint} }` out. Pure given (document, params, seed).
+Used identically by CLI (`kiln <type> --json`), MCP tools, tests and any UI. Undo/redo restores whole-document snapshots (ADR 0003), so every op only needs a forward `apply`.
+
+## Determinism
+Integer or fixed-point math for pixel/lighting hot paths where feasible; seeded RNG passed explicitly; no time or
+environment reads in core. Golden tests compare bytes.
+
+## Lint report (contract sketch)
+`{ version, checks: [{ id, severity, region?, measured, threshold, hint }], summary }`. Check ids are stable.
+
+## Agent interface
+Typed ops with JSON Schemas first; MCP server later wraps the same ops. Instruction files stay short; rules live
+as small cards under `docs/rules/` (added when needed) and are looked up on demand.
+
+## Testing strategy
+Unit tests for core/io/ops; golden-image tests for light; calibration set (must-flag / must-pass frames) for lint;
+CI on Linux/macOS/Windows; run only tests covering changed code during development.
+
+## Risks
+Normal-hint quality from flat art; palette snapping artefacts; float determinism across platforms; scope creep
+toward a full editor or procedural engine.

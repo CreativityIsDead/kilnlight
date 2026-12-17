@@ -1,0 +1,9 @@
+//! Kilnlight core: pure, deterministic data types and operations. No I/O.
+
+pub mod color;
+pub mod document;
+pub mod error;
+pub mod lights;
+pub mod ops;
+pub mod palette;
+pub mod pixels;

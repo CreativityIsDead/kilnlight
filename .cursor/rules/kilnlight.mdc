@@ -1,0 +1,9 @@
+---
+description: Kilnlight project rules (pointer to AGENTS.md)
+alwaysApply: true
+---
+
+Follow `AGENTS.md` at the repo root (canonical). Key points: clean-room (never copy or closely paraphrase any
+reference project, including `../pixelcore`; log consultations in `planning/clean-room/REFERENCE-LOG.md`), plan
+before code in `planning/plans/`, deterministic pure core, documents are data changed by typed operations, update
+`planning/STATUS.md` after each task, run only tests for changed code.

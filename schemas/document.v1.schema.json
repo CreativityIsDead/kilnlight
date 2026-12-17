@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Document",
+  "description": "A project manifest plus in-memory layer pixels.",
+  "type": "object",
+  "properties": {
+    "frames": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Frame"
+      }
+    },
+    "height": {
+      "description": "Frame height in pixels.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "layers": {
+      "description": "Bottom to top.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Layer"
+      }
+    },
+    "lights": {
+      "$ref": "#/$defs/Lights",
+      "default": {
+        "ambient": 64,
+        "bands": 0,
+        "key": null,
+        "points": []
+      }
+    },
+    "palette": {
+      "$ref": "#/$defs/Palette",
+      "default": []
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "tags": {
+      "description": "Named frame ranges (animation tags).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Tag"
+      }
+    },
+    "width": {
+      "description": "Frame width in pixels.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true,
+  "required": [
+    "schema",
+    "width",
+    "height",
+    "frames"
+  ],
+  "$defs": {
+    "Direction": {
+      "type": "string",
+      "enum": [
+        "forward",
+        "reverse",
+        "ping_pong",
+        "ping_pong_reverse"
+      ]
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "duration_ms"
+      ]
+    },
+    "KeyLight": {
+      "description": "A directional light.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "direction": {
+          "description": "Towards the light; x right, y up, z towards the viewer. Need not be unit length; must not be all zero.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "direction",
+        "color",
+        "intensity"
+      ]
+    },
+    "Layer": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "normals": {
+          "description": "Path of the layer's normal-map strip, relative to the project directory.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "opacity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 255,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "source": {
+          "description": "Path of the layer's PNG strip, relative to the project directory.",
+          "type": "string"
+        },
+        "visible": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "Lights": {
+      "description": "Scene lighting for a document. Integers only, so results are identical on every machine.",
+      "type": "object",
+      "properties": {
+        "ambient": {
+          "description": "0–255, added to every lit pixel. Default 64.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bands": {
+          "description": "0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyLight"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "points": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PointLight"
+          }
+        }
+      }
+    },
+    "Palette": {
+      "description": "An ordered list of at most 256 colours; order is meaningful (index = palette slot).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Rgba8"
+      }
+    },
+    "PointLight": {
+      "description": "A light at a position above the sprite plane.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "height": {
+          "description": "Pixels above the sprite plane.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels; 0 = no effect.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "x": {
+          "description": "Frame pixel coordinates (y down); may lie outside the frame.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "height",
+        "radius",
+        "color",
+        "intensity"
+      ]
+    },
+    "Rgba8": {
+      "type": "string",
+      "pattern": "^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "Tag": {
+      "description": "A named frame range, inclusive on both ends.",
+      "type": "object",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction",
+          "default": "forward"
+        },
+        "from": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "repeat": {
+          "description": "0 = loop forever.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 0,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "from",
+        "to"
+      ]
+    }
+  }
+}

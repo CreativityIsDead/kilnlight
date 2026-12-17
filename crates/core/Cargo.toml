@@ -1,0 +1,12 @@
+[package]
+name = "kilnlight-core"
+description = "Pure, deterministic pixel, palette, document and operation types for Kilnlight."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
