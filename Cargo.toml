@@ -13,5 +13,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
 kilnlight-core = { path = "crates/core" }
+kilnlight-io = { path = "crates/io" }
 png = "0.18"
 flate2 = "1"

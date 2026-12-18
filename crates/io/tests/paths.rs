@@ -1,4 +1,4 @@
-use kilnlight_io::paths::safe_relative;
+use kilnlight_io::paths::{file_stems, safe_relative};
 use std::path::Path;
 
 #[test]
@@ -37,4 +37,33 @@ fn rejects_noncanonical_path_spellings() {
             "{bad:?}"
         );
     }
+}
+
+#[test]
+fn file_stems_are_unique_ignoring_case() {
+    assert_eq!(file_stems(&["A", "a"]), ["A", "a-2"]);
+}
+
+#[test]
+fn file_stems_sanitize_unsafe_characters() {
+    assert_eq!(file_stems(&["a b"]), ["a_b"]);
+}
+
+#[test]
+fn file_stems_escape_windows_device_names() {
+    let names = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+    let stems = file_stems(&names);
+    assert_eq!(
+        stems,
+        names.map(|name| format!("{name}_")),
+        "reserved names are escaped without changing their case"
+    );
+    assert_eq!(
+        file_stems(&["con", "com1", "lpt9"]),
+        ["con_", "com1_", "lpt9_"]
+    );
+    assert_eq!(file_stems(&["", "COM0", "LPT0"]), ["layer", "COM0", "LPT0"]);
 }

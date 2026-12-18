@@ -1,6 +1,7 @@
 //! Reader for `.ase` / `.aseprite` files, written from the public file-format specification.
 
 use crate::error::{Error, Result};
+use crate::paths::{file_stems, unique};
 use crate::png::MAX_SIDE;
 use flate2::read::ZlibDecoder;
 use kilnlight_core::color::Rgba8;
@@ -64,7 +65,6 @@ pub fn read_aseprite(bytes: &[u8]) -> Result<Document> {
             header.height
         )));
     }
-
     let mut strips: Vec<Option<Vec<u8>>> = layers
         .iter()
         .map(|l| l.image.then(|| vec![0; strip_bytes]))
@@ -90,32 +90,31 @@ pub fn read_aseprite(bytes: &[u8]) -> Result<Document> {
         }
     }
 
+    let bases: Vec<&str> = layers
+        .iter()
+        .filter(|l| l.image)
+        .map(|l| {
+            if l.name.is_empty() {
+                "layer"
+            } else {
+                l.name.as_str()
+            }
+        })
+        .collect();
+    let stems = file_stems(&bases);
     let mut names = BTreeSet::new();
-    let mut sources = BTreeSet::new();
-    for (info, strip) in layers.iter().zip(strips) {
-        let Some(strip) = strip else { continue };
+    let images = layers
+        .iter()
+        .zip(strips)
+        .filter_map(|(info, s)| Some((info, s?)));
+    for (((info, strip), base), stem) in images.zip(&bases).zip(stems) {
         let mut extra = Map::new();
         if info.blend_mode != 0 {
             extra.insert("aseprite_blend_mode".into(), Value::from(info.blend_mode));
         }
-        let base = if info.name.is_empty() {
-            "layer"
-        } else {
-            &info.name
-        };
-        let safe: String = base
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
         doc.layers.push(Layer {
             name: unique(base, &mut names),
-            source: format!("layers/{}.png", unique(&safe, &mut sources)),
+            source: format!("layers/{stem}.png"),
             visible: info.visible,
             opacity: info.opacity,
             normals: None,
@@ -584,20 +583,4 @@ fn inflate(b: &mut Bytes, expected: usize) -> Result<Vec<u8>> {
         Ok(n) => b.fail(format!("cel inflates to {n} bytes, expected {expected}")),
         Err(e) => b.fail(format!("cel data is not valid zlib: {e}")),
     }
-}
-
-/// `base`, or `base-2`, `base-3`, … if already taken.
-fn unique(base: &str, taken: &mut BTreeSet<String>) -> String {
-    let name = (1..)
-        .map(|n| {
-            if n == 1 {
-                base.to_string()
-            } else {
-                format!("{base}-{n}")
-            }
-        })
-        .find(|n| !taken.contains(n))
-        .expect("an unused suffix exists");
-    taken.insert(name.clone());
-    name
 }

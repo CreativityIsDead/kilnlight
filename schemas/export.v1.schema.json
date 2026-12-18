@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExportManifest",
+  "description": "Contents of `export.json`. All sizes and positions are in output (scaled) pixels.",
+  "type": "object",
+  "properties": {
+    "columns": {
+      "description": "Columns actually used in the sheet.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "frame_height": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "frame_width": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "frames": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportFrame"
+      }
+    },
+    "image": {
+      "description": "The flattened sheet of visible layers.",
+      "type": "string"
+    },
+    "layers": {
+      "description": "Bottom to top, hidden layers included.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ExportLayer"
+      }
+    },
+    "palettes": {
+      "description": "Palette file names, in the order requested.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scale": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Tag"
+      }
+    },
+    "tool": {
+      "description": "`kilnlight <version>`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "tool",
+    "frame_width",
+    "frame_height",
+    "scale",
+    "columns",
+    "image",
+    "frames",
+    "tags",
+    "layers",
+    "palettes"
+  ],
+  "$defs": {
+    "Direction": {
+      "type": "string",
+      "enum": [
+        "forward",
+        "reverse",
+        "ping_pong",
+        "ping_pong_reverse"
+      ]
+    },
+    "ExportFrame": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "x": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h",
+        "duration_ms"
+      ]
+    },
+    "ExportLayer": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "Relative path of the layer's sheet, laid out and scaled like `image`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "opacity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "file",
+        "visible",
+        "opacity"
+      ]
+    },
+    "Tag": {
+      "description": "A named frame range, inclusive on both ends.",
+      "type": "object",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction",
+          "default": "forward"
+        },
+        "from": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "repeat": {
+          "description": "0 = loop forever.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 0,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "to": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "from",
+        "to"
+      ]
+    }
+  }
+}

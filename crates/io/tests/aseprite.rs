@@ -594,10 +594,9 @@ fn imported_document_saves_and_reloads_unchanged() {
     assert_eq!(back.unwrap(), doc);
 }
 
-/// Owner-made files: `tests/fixtures/aseprite/<name>.aseprite` next to a project folder `<name>/` whose
-/// `project.kiln.json` is written by hand and whose layer strips were exported by Aseprite itself.
+/// Fixture files: `tests/fixtures/aseprite/<name>.aseprite` next to a project folder `<name>/` holding the document it
+/// must import as. `generated-*` are written by `scripts/art/generate_aseprite_fixture.py`; regenerate, never hand-edit.
 #[test]
-#[ignore = "needs owner-made fixtures in tests/fixtures/aseprite (implementation-plan/aseprite step 04)"]
 fn real_files_match_aseprite_exports() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aseprite");
     let mut checked = 0;

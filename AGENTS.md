@@ -36,6 +36,8 @@ Full policy: `planning/clean-room/POLICY.md`. Skill: `/clean-room-check`.
 - **Record decisions.** Any choice that is hard to reverse → ADR in `planning/decisions/` (template provided).
 - **Keep state current.** After each task update `planning/STATUS.md` (what is done, in progress, blocked, next).
   Another agent must be able to resume from `STATUS.md` alone.
+- **Planning has its own Git repository.** Use `git -C planning` to inspect planning changes; root-repository Git
+  status and diffs do not include them. Keep changing milestone state in `planning/STATUS.md`, not in this file.
 - **Small, verifiable steps.** One task = one reviewable change with a test or a measurable check.
 - **Run only tests for code you changed** unless asked for a full run (the owner's standing preference).
 - **Ask when ambiguous** about product scope; do not invent features outside the brief's v1 scope.

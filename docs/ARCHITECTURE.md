@@ -15,8 +15,8 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | layer | responsibility | notes |
 |---|---|---|
 | `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
-| `light` | non-destructive lighting: derive hints from art, key/point lights, palette snap | CPU reference implementation; GPU optional later |
-| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import; later export | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
+| `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap | CPU only; implementation: `planning/implementation-plan/lighting/` |
+| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG/GIF, JSON output | standalone module |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | no business logic |

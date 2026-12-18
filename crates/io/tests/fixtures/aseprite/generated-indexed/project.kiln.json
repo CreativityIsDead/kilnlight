@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "width": 4,
+  "height": 4,
+  "palette": [
+    "#000000ff",
+    "#3d5a80ff",
+    "#98c1d9ff",
+    "#ee6c4dff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 300
+    }
+  ],
+  "layers": [
+    {
+      "name": "tile",
+      "source": "layers/tile.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "spark",
+      "source": "layers/spark.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "tags": [
+    {
+      "name": "twinkle",
+      "from": 0,
+      "to": 1,
+      "direction": "forward",
+      "repeat": 3
+    }
+  ]
+}

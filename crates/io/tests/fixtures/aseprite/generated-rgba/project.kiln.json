@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "width": 6,
+  "height": 6,
+  "palette": [
+    "#00000000",
+    "#2b2d42ff",
+    "#ef233cff",
+    "#edf2f4ff",
+    "#8d99ae80"
+  ],
+  "frames": [
+    {
+      "duration_ms": 90
+    },
+    {
+      "duration_ms": 110
+    }
+  ],
+  "layers": [
+    {
+      "name": "shell",
+      "source": "layers/shell.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "shine",
+      "source": "layers/shine.png",
+      "visible": true,
+      "opacity": 180
+    },
+    {
+      "name": "shadow",
+      "source": "layers/shadow.png",
+      "visible": false,
+      "opacity": 255
+    }
+  ],
+  "tags": [
+    {
+      "name": "bob",
+      "from": 0,
+      "to": 1,
+      "direction": "ping_pong",
+      "repeat": 0
+    }
+  ]
+}

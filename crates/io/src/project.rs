@@ -91,7 +91,7 @@ fn read_png(path: &Path) -> Result<PixelBuffer> {
 
 /// Write to `<path>.tmp`, then rename, so the final name never holds a half-written file.
 // shortcut: no fsync and no multi-file transaction; add both if partial saves are seen after power loss.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let err = |e: std::io::Error| Error::Write {
         path: path.to_path_buf(),
         reason: e.to_string(),

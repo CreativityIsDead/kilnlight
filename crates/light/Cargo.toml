@@ -1,0 +1,13 @@
+[package]
+name = "kilnlight-light"
+description = "Deterministic, integer-only 2D lighting for Kilnlight sprites."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kilnlight-core.workspace = true
+
+[dev-dependencies]
+kilnlight-io.workspace = true

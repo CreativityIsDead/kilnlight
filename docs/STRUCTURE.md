@@ -15,7 +15,8 @@ kilnlight/
 ├─ planning/
 │  ├─ 00-product-brief.md  01-initial-plan.md  02-gap-map.md  03-open-questions.md
 │  ├─ STATUS.md                   live state; update after every task
-│  ├─ implementation-plan/        full, compile-verified plans: core (README), io/ (milestone 2) and aseprite/ (milestone 3)
+│  ├─ implementation-plan/        full plans: core (README), io/ (M2), aseprite/ (M3), lighting/ (M4; implemented),
+│  │                              export/ (M5; implemented, owner verification pending), art-generation/ (M6a; done)
 │  ├─ plans/NNNN-slug/            roadmap plans per milestone (README + one file per step)
 │  ├─ decisions/NNNN-*.md         ADRs
 │  ├─ clean-room/                 POLICY, REFERENCE-LOG, THIRD-PARTY
@@ -23,11 +24,14 @@ kilnlight/
 ├─ docs/                          ARCHITECTURE, STRUCTURE, GLOSSARY
 ├─ Cargo.toml                     workspace root (ADR 0003)
 ├─ crates/<layer>/{src,tests}     kilnlight-core, -io, -light, … (created per milestone)
-└─ schemas/                       generated JSON Schemas (document, op); do not hand-edit
+├─ schemas/                       generated JSON Schemas (document, op, export); do not hand-edit
+└─ scripts/art/                   stdlib Python fixture generator, offline tooling only
 ```
 
-Crates (create only when a milestone needs them): `crates/core` (M1, includes `ops`, done), `crates/io` (M2 and M3 done; M5 adds to it),
-`crates/light` (M4), later `lint`, `cli`, `mcp`. Dependencies point down only (`docs/ARCHITECTURE.md`).
+Crates: `crates/core` (M1, includes `ops` and pure composition, done), `crates/io` (M2, M3, and export implementation
+done; external-tool verification for M5 remains open),
+`crates/light` (M4, implemented in `planning/implementation-plan/lighting/`), later `lint`, `cli`, `mcp`.
+Dependencies point down only (`docs/ARCHITECTURE.md`).
 
 Skills are duplicated under `.claude/skills` and `.github/skills`; keep them identical
 (`/update-status` and `/session-handoff` remind you; a CI check can enforce it later).

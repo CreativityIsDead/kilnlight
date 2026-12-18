@@ -5,9 +5,16 @@ typed, reproducible operations.
 
 ## Current status
 
-Two Rust library crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter and operation
-types) and `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk). There
-is no command-line app, desktop interface or lighting renderer yet, so no `kilnlight` executable to run.
+Three Rust library crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition
+and operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
+and sprite export), and
+`kilnlight-light` (deterministic CPU lighting and palette snapping). There is no command-line app or desktop interface,
+so no `kilnlight` executable to run.
+
+The [art-fixture generator](planning/implementation-plan/art-generation/README.md) is available as offline
+repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
+CI and owner review of both lighting and export remain. See [the export guide](docs/EXPORT.md) and
+[export plan](planning/implementation-plan/export/README.md).
 
 ## What the core provides
 
@@ -16,9 +23,24 @@ is no command-line app, desktop interface or lighting renderer yet, so no `kilnl
 - Versioned in-memory documents with frames, layers, tags, and lighting settings.
 - Typed document operations, undo/redo history, and stable error codes.
 - JSON serialization for document manifests and generated schemas in [`schemas/`](schemas/).
+- `kilnlight-light` derives normals when needed, shades with integer ambient/key/point lighting, and snaps output to
+  the document palette without changing source pixels.
+- `kilnlight-io` exports flat and per-layer PNG sheets, requested palette formats, and a deterministic `export.json`
+  manifest. Callers can supply original or lit pixel strips.
 
 The core holds layer pixels in memory. `kilnlight-io` reads and writes them as PNG strips in a project folder; the
 document JSON is the manifest (`project.kiln.json`), not embedded pixel data.
+
+## Render a lit document
+
+`render_lit` returns one palette-snapped pixel strip per document layer without modifying the source document:
+
+```rust
+use kilnlight_core::{document::Document, ops::{apply, Op}};
+use kilnlight_light::render::render_lit;
+let doc = apply(&Document::new(4, 4).unwrap(), &Op::AddLayer { name: "ink".into(), index: None }).unwrap();
+assert_eq!(render_lit(&doc), vec![doc.layers[0].pixels.clone()]);
+```
 
 ## Import from Aseprite
 
@@ -57,6 +79,7 @@ From the repository root:
 cargo build
 cargo test -p kilnlight-core
 cargo test -p kilnlight-io
+cargo test -p kilnlight-light
 ```
 
 The tests include unit, integration, and documentation examples.
@@ -70,6 +93,7 @@ needed):
 [dependencies]
 kilnlight-core = { path = "../kilnlight/crates/core" }
 kilnlight-io = { path = "../kilnlight/crates/io" }
+kilnlight-light = { path = "../kilnlight/crates/light" }
 ```
 
 Then import your own art, make changes through typed operations, and save a project folder:
@@ -110,7 +134,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Project documentation
 
+- [Art fixture generator](scripts/art/README.md)
+- [Exporting sprites](docs/EXPORT.md)
+- [Kilnlight today: plain-language overview](docs/PROJECT-OVERVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Repository structure](docs/STRUCTURE.md)
 - [Glossary](docs/GLOSSARY.md)
+- [Roadmap and plans](planning/plans/README.md) · [status](planning/STATUS.md)
 - [MIT license](LICENSE)
