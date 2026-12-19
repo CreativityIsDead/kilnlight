@@ -1,7 +1,7 @@
 use crate::error::{Error, Result};
 use crate::paths::safe_relative;
 use crate::png::{decode_png, encode_png};
-use kilnlight_core::{document::Document, error::Error as CoreError, pixels::PixelBuffer};
+use kilnlight_core::{document::Document, error::Error as CoreError};
 use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -17,16 +17,42 @@ pub fn load_project(dir: &Path) -> Result<Document> {
         path: manifest.clone(),
         reason: e.to_string(),
     })?;
-    let mut doc = Document::from_json(&json)?;
+    load_project_with(&json, |rel| {
+        let path = dir.join(rel);
+        fs::read(&path).map_err(|e| Error::Read {
+            path,
+            reason: e.to_string(),
+        })
+    })
+}
+
+/// Parses a manifest and reads each layer (and normal-map) PNG through `read`, which only ever receives paths
+/// that passed `safe_relative`. Returns a validated document. Lets callers without a filesystem (the browser)
+/// load a project from bytes.
+///
+/// ```
+/// use kilnlight_core::{document::Document, ops::{apply, Op}};
+/// use kilnlight_io::project::{load_project_with, project_files, MANIFEST};
+/// let doc = apply(&Document::new(4, 4).unwrap(), &Op::AddLayer { name: "ink".into(), index: None }).unwrap();
+/// let files: std::collections::BTreeMap<_, _> = project_files(&doc).unwrap().into_iter().collect();
+/// let manifest = String::from_utf8(files[MANIFEST].clone()).unwrap();
+/// let loaded = load_project_with(&manifest, |rel| Ok(files[rel].clone())).unwrap();
+/// assert_eq!(loaded, doc);
+/// ```
+pub fn load_project_with(
+    manifest_json: &str,
+    mut read: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<Document> {
+    let mut doc = Document::from_json(manifest_json)?;
     for path in layer_paths(&doc) {
         safe_relative(path)?;
     }
     for layer in &mut doc.layers {
-        layer.pixels = read_png(&dir.join(&layer.source))?;
+        layer.pixels = decode_png(&read(&layer.source)?)?;
         layer.normal_pixels = layer
             .normals
             .as_ref()
-            .map(|n| read_png(&dir.join(n)))
+            .map(|n| decode_png(&read(n)?))
             .transpose()?;
     }
     doc.validate()?;
@@ -47,8 +73,16 @@ pub fn load_project(dir: &Path) -> Result<Document> {
 /// std::fs::remove_dir_all(&dir).unwrap();
 /// ```
 pub fn save_project(doc: &Document, dir: &Path) -> Result<()> {
+    for (rel, bytes) in project_files(doc)? {
+        write_atomic(&dir.join(rel), &bytes)?;
+    }
+    Ok(())
+}
+
+/// Every file `save_project` writes, as `(relative path, bytes)` in write order: layer and normal PNGs, then
+/// the manifest last. Validates and encodes everything first; touches no filesystem.
+pub fn project_files(doc: &Document) -> Result<Vec<(String, Vec<u8>)>> {
     doc.validate()?;
-    // Check every target before writing anything, so a bad manifest leaves the folder untouched.
     let mut targets = BTreeSet::from([MANIFEST]);
     for layer in &doc.layers {
         if layer.normals.is_some() != layer.normal_pixels.is_some() {
@@ -65,13 +99,15 @@ pub fn save_project(doc: &Document, dir: &Path) -> Result<()> {
             return Err(CoreError::InvalidDocument(format!("{path:?} is used twice")).into());
         }
     }
+    let mut files = Vec::new();
     for layer in &doc.layers {
-        write_atomic(&dir.join(&layer.source), &encode_png(&layer.pixels)?)?;
+        files.push((layer.source.clone(), encode_png(&layer.pixels)?));
         if let (Some(path), Some(pixels)) = (&layer.normals, &layer.normal_pixels) {
-            write_atomic(&dir.join(path), &encode_png(pixels)?)?;
+            files.push((path.clone(), encode_png(pixels)?));
         }
     }
-    write_atomic(&dir.join(MANIFEST), doc.to_json().as_bytes())
+    files.push((MANIFEST.to_string(), doc.to_json().into_bytes()));
+    Ok(files)
 }
 
 /// Every layer and normal-map path in the manifest, in layer order.
@@ -79,14 +115,6 @@ fn layer_paths(doc: &Document) -> impl Iterator<Item = &String> {
     doc.layers
         .iter()
         .flat_map(|l| std::iter::once(&l.source).chain(&l.normals))
-}
-
-fn read_png(path: &Path) -> Result<PixelBuffer> {
-    let bytes = fs::read(path).map_err(|e| Error::Read {
-        path: path.to_path_buf(),
-        reason: e.to_string(),
-    })?;
-    decode_png(&bytes)
 }
 
 /// Write to `<path>.tmp`, then rename, so the final name never holds a half-written file.

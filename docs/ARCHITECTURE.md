@@ -9,6 +9,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
  cli ─┐
  app ─┼─▶ ops ─▶ light ─▶ core
  mcp ─┘     └──▶ io ─────▶ core
+ web ───────────────▶ io/light/core (WASM)
  lint ──────────────────▶ core        (lint reads pixels only; no dependency on light/ops)
 ```
 
@@ -16,10 +17,11 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 |---|---|---|
 | `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
 | `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap | CPU only; implementation: `planning/implementation-plan/lighting/` |
-| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
+| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors; `load_project_with` reads through a caller-provided function and `project_files` returns encoded project files |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; MCP depends on that library; one function per command returns the `--json` object |
+| `web` | WASM session over core, io, and light; static page | browser viewer/editor with no pixel logic in JavaScript |
 
 ## Document
 A project is a directory:
@@ -51,9 +53,9 @@ regions }], summary: { errors, warnings, infos, ok } }`. Every check is always l
 ## Agent interface
 Typed ops with JSON Schemas first. `kilnlight-mcp` (stdio) calls the CLI library's command functions; tool inputs
 are generated from the same Rust types as the published schemas; all paths are confined to `--root` (ADR 0007,
-`planning/implementation-plan/mcp/`). The planned browser viewer runs core/io/light as WASM and edits through the
-same ops (ADR 0008). Instruction files stay short; rules live
-as small cards under `docs/rules/` (added when needed) and are looked up on demand.
+`planning/implementation-plan/mcp/`). The browser viewer runs Core, I/O, and Light as WebAssembly and edits through
+the same typed operations (ADR 0008). Instruction files stay short; rules live as small cards under `docs/rules/`
+(added when needed) and are looked up on demand.
 
 ## Testing strategy
 Unit tests for core/io/ops; golden-image tests for light; calibration set (must-flag / must-pass frames) for lint;

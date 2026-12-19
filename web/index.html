@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kilnlight viewer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Kilnlight viewer</h1>
+    <label class="button">Open project folder <input id="open" type="file" webkitdirectory hidden></label>
+    <button id="open-rw" hidden>Open folder for saving</button>
+    <span id="title"></span>
+  </header>
+  <main>
+    <section id="stage" aria-label="Preview">
+      <canvas id="canvas" width="1" height="1"></canvas>
+      <div id="timeline">
+        <label>Zoom <select id="zoom"></select></label>
+        <label>Frame <input id="frame" type="range" min="0" max="0" value="0"></label>
+        <button id="play">Play</button>
+        <label>Tag <select id="tag"><option value="">all frames</option></select></label>
+        <label><input id="lit" type="checkbox" checked> Lit</label>
+      </div>
+      <p id="error" role="alert"></p>
+    </section>
+    <aside>
+      <fieldset id="history"><legend>Edits</legend>
+        <button id="undo">Undo</button>
+        <button id="redo">Redo</button>
+        <button id="save" disabled>Save</button>
+        <button id="download">Download edits</button>
+      </fieldset>
+      <fieldset id="layers"><legend>Layers (pick one to draw on)</legend><div id="layer-rows"></div></fieldset>
+      <fieldset id="palette"><legend>Pencil colour</legend><div id="swatches"></div></fieldset>
+      <fieldset id="lights"><legend>Lights</legend><div id="light-rows"></div></fieldset>
+    </aside>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

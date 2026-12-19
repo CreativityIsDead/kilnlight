@@ -5,12 +5,12 @@ typed, reproducible operations.
 
 ## Current status
 
-Six Rust crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition and
+Seven Rust crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition and
 operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
 and sprite export), `kilnlight-light` (deterministic CPU lighting and palette snapping), `kilnlight-lint` (pixel-art
 checks with stable JSON reports), and `kilnlight-cli` (the `kilnlight` executable and shared commands for importing,
-editing, lighting, linting, and exporting projects), and `kilnlight-mcp` (stdio tools over those shared commands).
-There is no desktop interface.
+editing, lighting, linting, and exporting projects), `kilnlight-mcp` (stdio tools over those shared commands), and
+`kilnlight-web` (the WebAssembly session used by the browser viewer). There is no desktop application.
 
 The [art-fixture generator](planning/implementation-plan/art-generation/README.md) is available as offline
 repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
@@ -35,6 +35,11 @@ target/debug/kilnlight lint --project target/cli-demo-project
 
 See the [CLI guide](docs/CLI.md) for the JSON contract and command reference, and the [lint guide](docs/LINT.md) for
 the report format and CI usage.
+
+## Browser viewer
+
+Build the WebAssembly viewer with `sh scripts/web/build.sh`, then serve `web/` with
+`python3 -m http.server -d web 8000`. See the [viewer guide](docs/VIEWER.md) for requirements, editing, and saving.
 
 ## Agents (MCP)
 
@@ -162,11 +167,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - [Art fixture generator](scripts/art/README.md)
 - [Command-line interface](docs/CLI.md)
 - [MCP server](docs/MCP.md)
+- [Browser viewer](docs/VIEWER.md)
 - [Exporting sprites](docs/EXPORT.md)
 - [Kilnlight today: plain-language overview](docs/PROJECT-OVERVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Repository structure](docs/STRUCTURE.md)
 - [Glossary](docs/GLOSSARY.md)
 - [Roadmap and plans](planning/plans/README.md) · [status](planning/STATUS.md)
-- Planned next (proposed, code-complete plan): [browser viewer](planning/implementation-plan/viewer/README.md)
+- [Viewer implementation plan](planning/implementation-plan/viewer/README.md)
 - [MIT license](LICENSE)

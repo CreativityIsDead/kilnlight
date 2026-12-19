@@ -1,0 +1,97 @@
+//! `wasm-bindgen` wrapper over [`Session`]: type conversion only. Errors cross as the JSON of [`ViewError`].
+
+use crate::session::{Session, ViewError};
+use std::collections::BTreeMap;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Viewer {
+    staged: BTreeMap<String, Vec<u8>>,
+    session: Option<Session>,
+    save: Vec<(String, Vec<u8>)>,
+}
+
+fn js(e: ViewError) -> JsValue {
+    JsValue::from_str(&e.to_json())
+}
+
+fn not_open() -> JsValue {
+    js(ViewError::new(
+        "E_NOT_OPEN",
+        "no project is open",
+        "open a project folder first",
+    ))
+}
+
+impl Viewer {
+    fn session(&mut self) -> Result<&mut Session, JsValue> {
+        self.session.as_mut().ok_or_else(not_open)
+    }
+}
+
+#[wasm_bindgen]
+impl Viewer {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Viewer {
+        Viewer::default()
+    }
+
+    /// Stages one project file (path relative to the project folder) before `open`.
+    pub fn add_file(&mut self, path: &str, bytes: &[u8]) {
+        self.staged.insert(path.to_string(), bytes.to_vec());
+    }
+
+    /// Opens the staged files; the staging area is cleared either way.
+    pub fn open(&mut self, manifest_json: &str) -> Result<(), JsValue> {
+        let files = std::mem::take(&mut self.staged);
+        self.session = Some(Session::open(manifest_json, &files).map_err(js)?);
+        Ok(())
+    }
+
+    /// The current document as manifest JSON (layers, frames, tags, palette, lights; no pixels).
+    pub fn info(&mut self) -> Result<String, JsValue> {
+        Ok(self.session()?.document().to_json())
+    }
+
+    /// RGBA bytes of one frame, `width * height * 4`.
+    pub fn frame(&mut self, index: usize, lit: bool) -> Result<Vec<u8>, JsValue> {
+        Ok(self.session()?.frame(index, lit).map_err(js)?.into_bytes())
+    }
+
+    pub fn apply(&mut self, op_json: &str) -> Result<(), JsValue> {
+        self.session()?.apply(op_json).map_err(js)
+    }
+
+    pub fn undo(&mut self) -> Result<bool, JsValue> {
+        Ok(self.session()?.undo())
+    }
+
+    pub fn redo(&mut self) -> Result<bool, JsValue> {
+        Ok(self.session()?.redo())
+    }
+
+    pub fn ops_json(&mut self) -> Result<String, JsValue> {
+        Ok(self.session()?.ops_json())
+    }
+
+    /// JSON `[[frame, duration_ms], ...]` for one pass of `tag`, or all frames when absent.
+    pub fn playback(&mut self, tag: Option<String>) -> Result<String, JsValue> {
+        let order = self.session()?.playback(tag.as_deref()).map_err(js)?;
+        Ok(serde_json::to_string(&order).expect("numbers always serialise"))
+    }
+
+    /// Encodes the project for saving; read the result with `save_path(i)` / `save_bytes(i)`, manifest last.
+    pub fn prepare_save(&mut self) -> Result<usize, JsValue> {
+        self.save = self.session()?.files().map_err(js)?;
+        Ok(self.save.len())
+    }
+
+    pub fn save_path(&self, i: usize) -> String {
+        self.save[i].0.clone()
+    }
+
+    pub fn save_bytes(&self, i: usize) -> Vec<u8> {
+        self.save[i].1.clone()
+    }
+}

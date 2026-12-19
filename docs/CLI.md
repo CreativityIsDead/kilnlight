@@ -12,6 +12,7 @@ commands:
   import-aseprite --in <file.aseprite> --out <dir>
   import-png      --in <file.png> [--palette <file.gpl|.hex|.json>] --out <dir>
   op              --project <dir> --json-op '<{"type":...,"params":{...}}>'
+  op              --project <dir> --ops-file <ops.json>
   light           --project <dir> --out <dir>
   export          --project <dir> --out <dir> [--lit] [--scale 1..16] [--columns N]
                   [--palette gpl|hex|json]...
@@ -26,6 +27,8 @@ Operations: schemas/op.v1.schema.json. Export files: docs/EXPORT.md.
 
 `--json` must precede the command. An operation is one typed JSON value matching
 [`schemas/op.v1.schema.json`](../schemas/op.v1.schema.json).
+`--ops-file` accepts a JSON array of operations. It cannot be combined with `--json-op`; the operations are applied
+in order and the project is saved only if the entire list succeeds.
 
 ## Import, edit, and export
 

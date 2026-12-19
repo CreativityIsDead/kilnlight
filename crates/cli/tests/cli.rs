@@ -390,3 +390,61 @@ fn inspect_does_not_write() {
     cli(&["inspect", "--project", &proj]).unwrap();
     assert_eq!(files(Path::new(&proj)), before);
 }
+
+#[test]
+fn ops_file_applies_all_ops_in_order() {
+    let s = scratch("ops-file");
+    let proj = imported(&s);
+    let ops = r#"[{"type":"add_layer","params":{"name":"ink"}},
+                  {"type":"set_layer_opacity","params":{"name":"ink","opacity":7}}]"#;
+    fs::write(s.at("ops.json"), ops).unwrap();
+    let v = cli(&["op", "--project", &proj, "--ops-file", &s.at("ops.json")]).unwrap();
+    assert_eq!(
+        (v["applied"].as_u64(), v["layer_count"].as_u64()),
+        (Some(2), Some(4))
+    );
+    let doc = load_project(Path::new(&proj)).unwrap();
+    assert_eq!(
+        (doc.layers[3].name.as_str(), doc.layers[3].opacity),
+        ("ink", 7)
+    );
+}
+
+#[test]
+fn ops_file_failure_leaves_project_unchanged() {
+    let s = scratch("ops-file-fail");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    let ops = r#"[{"type":"add_layer","params":{"name":"ink"}},
+                  {"type":"set_layer_visible","params":{"name":"nope","visible":false}}]"#;
+    fs::write(s.at("ops.json"), ops).unwrap();
+    let err = cli(&["op", "--project", &proj, "--ops-file", &s.at("ops.json")]).unwrap_err();
+    assert_eq!(err.code, "E_LAYER_NOT_FOUND");
+    assert!(err.message.starts_with("op 1: "), "{}", err.message);
+    fs::write(s.at("ops.json"), r#"{"type":"add_layer"}"#).unwrap();
+    let err = cli(&["op", "--project", &proj, "--ops-file", &s.at("ops.json")]).unwrap_err();
+    assert_eq!(err.code, "E_BAD_OP");
+    assert_eq!(files(Path::new(&proj)), before);
+}
+
+#[test]
+fn ops_file_and_json_op_are_exclusive() {
+    let s = scratch("ops-file-usage");
+    let proj = imported(&s);
+    let op = r#"{"type":"add_layer","params":{"name":"ink"}}"#;
+    fs::write(s.at("ops.json"), format!("[{op}]")).unwrap();
+    let both = [
+        "op",
+        "--project",
+        &proj,
+        "--json-op",
+        op,
+        "--ops-file",
+        &s.at("ops.json"),
+    ];
+    assert_eq!(cli(&both).unwrap_err().code, "E_CLI_USAGE");
+    assert_eq!(
+        cli(&["op", "--project", &proj]).unwrap_err().code,
+        "E_CLI_USAGE"
+    );
+}

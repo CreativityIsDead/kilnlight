@@ -1,6 +1,8 @@
 use kilnlight_core::{document::Document, pixels::PixelBuffer};
 use kilnlight_io::png::encode_png;
-use kilnlight_io::project::{MANIFEST, load_project, save_project};
+use kilnlight_io::project::{
+    MANIFEST, load_project, load_project_with, project_files, save_project,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -194,4 +196,36 @@ fn invalid_documents_are_not_saved() {
     doc.layers[1].pixels = PixelBuffer::new(1, 1).unwrap();
     assert_eq!(code(save_project(&doc, dir.path())), "E_SIZE_MISMATCH");
     assert!(files(dir.path()).is_empty());
+}
+
+#[test]
+fn load_with_reader_matches_load_from_disk() {
+    let dir = scratch("reader");
+    save_project(&sample(), dir.path()).unwrap();
+    let manifest = fs::read_to_string(dir.path().join(MANIFEST)).unwrap();
+    let mut asked = Vec::new();
+    let doc = load_project_with(&manifest, |rel| {
+        asked.push(rel.to_string());
+        Ok(fs::read(dir.path().join(rel)).unwrap())
+    })
+    .unwrap();
+    assert_eq!(doc, load_project(dir.path()).unwrap());
+    assert_eq!(
+        asked,
+        ["layers/body.png", "layers/body.normals.png", "shine.png"]
+    );
+}
+
+#[test]
+fn project_files_match_saved_bytes_with_manifest_last() {
+    let dir = scratch("file-list");
+    save_project(&sample(), dir.path()).unwrap();
+    let listed = project_files(&sample()).unwrap();
+    assert_eq!(listed.last().unwrap().0, MANIFEST);
+    let mut listed: Vec<(PathBuf, Vec<u8>)> = listed
+        .into_iter()
+        .map(|(rel, bytes)| (dir.path().join(rel), bytes))
+        .collect();
+    listed.sort();
+    assert_eq!(listed, files(dir.path()));
 }

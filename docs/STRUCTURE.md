@@ -24,6 +24,8 @@ kilnlight/
 ├─ docs/                          ARCHITECTURE, STRUCTURE, GLOSSARY
 ├─ Cargo.toml                     workspace root (ADR 0003)
 ├─ crates/<layer>/{src,tests}     kilnlight-core, -io, -light, … (created per milestone)
+├─ crates/web/                    WASM viewer session and JavaScript bindings (M9)
+├─ web/                           static browser viewer page (M9)
 ├─ schemas/                       generated JSON Schemas (document, op, export); do not hand-edit
 └─ scripts/art/                   stdlib Python fixture generator, offline tooling only
 ```

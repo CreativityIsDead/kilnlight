@@ -26,6 +26,7 @@ commands:
   import-aseprite --in <file.aseprite> --out <dir>
   import-png      --in <file.png> [--palette <file.gpl|.hex|.json>] --out <dir>
   op              --project <dir> --json-op '<{\"type\":...,\"params\":{...}}>'
+  op              --project <dir> --ops-file <ops.json>   (a JSON array of ops; all or nothing)
   light           --project <dir> --out <dir>
   export          --project <dir> --out <dir> [--lit] [--scale 1..16] [--columns N]
                   [--palette gpl|hex|json]...
@@ -116,8 +117,17 @@ pub fn run(args: &[String]) -> Result<Value, CliError> {
             )
         }
         "op" => {
-            let o = Opts::parse(rest, &["--project", "--json-op"], &[])?;
-            apply_operation(o.path("--project")?, o.need("--json-op")?)
+            let o = Opts::parse(rest, &["--project", "--json-op", "--ops-file"], &[])?;
+            match (o.get("--json-op")?, o.get("--ops-file")?) {
+                (Some(op), None) => apply_operation(o.path("--project")?, op),
+                (None, Some(file)) => {
+                    let ops = String::from_utf8_lossy(&read_file(Path::new(file))?).into_owned();
+                    apply_operations(o.path("--project")?, &ops)
+                }
+                _ => Err(CliError::usage(
+                    "give exactly one of --json-op or --ops-file",
+                )),
+            }
         }
         "light" => {
             let o = Opts::parse(rest, &["--project", "--out"], &[])?;
@@ -214,6 +224,29 @@ pub fn apply_operation(project: &Path, json_op: &str) -> Result<Value, CliError>
     save_project(&doc, project)?;
     let mut out = summary("op", project, &doc);
     out["type"] = json!(op_type(&op));
+    Ok(out)
+}
+
+/// Applies a JSON array of operations in order and saves once. All or nothing: if any op fails, the error names
+/// its index and the project is left untouched.
+pub fn apply_operations(project: &Path, ops_json: &str) -> Result<Value, CliError> {
+    let ops: Vec<Op> = serde_json::from_str(ops_json).map_err(|e| {
+        CliError::new(
+            "E_BAD_OP",
+            format!("invalid operations file: {e}"),
+            "give a JSON array of ops matching schemas/op.v1.schema.json",
+        )
+    })?;
+    let mut doc = load_project(project)?;
+    for (i, op) in ops.iter().enumerate() {
+        doc = apply(&doc, op).map_err(|e| {
+            let e = CliError::from(e);
+            CliError::new(&e.code, format!("op {i}: {}", e.message), &e.hint)
+        })?;
+    }
+    save_project(&doc, project)?;
+    let mut out = summary("op", project, &doc);
+    out["applied"] = json!(ops.len());
     Ok(out)
 }
 
