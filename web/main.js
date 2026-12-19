@@ -29,21 +29,24 @@ function attempt(fn) {
 
 // Stage files under their project-relative path (the picked folder's own name is dropped), then open.
 async function openFiles(entries) {
+  state.dir = null;
+  $("save").disabled = true;
   let manifest = null;
   for (const [path, file] of entries) {
     if (path === "project.kiln.json") manifest = await file.text();
     else viewer.add_file(path, new Uint8Array(await file.arrayBuffer()));
   }
-  if (manifest === null) return showError(JSON.stringify({ code: "E_READ", message: "no project.kiln.json in that folder", hint: "pick the project folder itself" }));
-  if (attempt(() => (viewer.open(manifest), true))) {
-    state.frame = 0;
-    refresh();
+  if (manifest === null) {
+    showError(JSON.stringify({ code: "E_READ", message: "no project.kiln.json in that folder", hint: "pick the project folder itself" }));
+    return false;
   }
+  if (!attempt(() => (viewer.open(manifest), true))) return false;
+  state.frame = 0;
+  refresh();
+  return true;
 }
 
 $("open").addEventListener("change", (e) => {
-  state.dir = null;
-  $("save").disabled = true;
   openFiles([...e.target.files].map((f) => [f.webkitRelativePath.split("/").slice(1).join("/"), f]));
 });
 
@@ -58,10 +61,13 @@ async function walk(dir, prefix, out) {
 if (window.showDirectoryPicker) {
   $("open-rw").hidden = false;
   $("open-rw").addEventListener("click", async () => {
+    state.dir = null;
+    $("save").disabled = true;
     const dir = await window.showDirectoryPicker({ mode: "readwrite" });
-    await openFiles(await walk(dir, "", []));
-    state.dir = dir;
-    $("save").disabled = false;
+    if (await openFiles(await walk(dir, "", []))) {
+      state.dir = dir;
+      $("save").disabled = false;
+    }
   });
 }
 
@@ -257,10 +263,14 @@ async function save() {
   if (count === undefined || !state.dir) return;
   for (let i = 0; i < count; i++) {
     let dir = state.dir;
-    const parts = viewer.save_path(i).split("/");
+    const path = attempt(() => viewer.save_path(i));
+    if (path === undefined) return;
+    const parts = path.split("/");
     for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
     const file = await (await dir.getFileHandle(parts.at(-1), { create: true })).createWritable();
-    await file.write(viewer.save_bytes(i));
+    const bytes = attempt(() => viewer.save_bytes(i));
+    if (bytes === undefined) return;
+    await file.write(bytes);
     await file.close();
   }
 }

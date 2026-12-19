@@ -26,6 +26,15 @@ impl ViewError {
         }
     }
 
+    /// Describes a missing entry in a prepared save-file list.
+    pub fn index_out_of_range(index: usize, len: usize) -> ViewError {
+        ViewError::new(
+            "E_INDEX_OUT_OF_RANGE",
+            format!("save file index {index} is out of range for {len} prepared files"),
+            "call prepare_save first and use an index below its returned count",
+        )
+    }
+
     pub fn to_json(&self) -> String {
         json!({ "code": self.code, "message": self.message, "hint": self.hint }).to_string()
     }

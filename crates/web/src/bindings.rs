@@ -28,6 +28,12 @@ impl Viewer {
     fn session(&mut self) -> Result<&mut Session, JsValue> {
         self.session.as_mut().ok_or_else(not_open)
     }
+
+    fn save_file(&self, i: usize) -> Result<&(String, Vec<u8>), JsValue> {
+        self.save
+            .get(i)
+            .ok_or_else(|| js(ViewError::index_out_of_range(i, self.save.len())))
+    }
 }
 
 #[wasm_bindgen]
@@ -87,11 +93,11 @@ impl Viewer {
         Ok(self.save.len())
     }
 
-    pub fn save_path(&self, i: usize) -> String {
-        self.save[i].0.clone()
+    pub fn save_path(&self, i: usize) -> Result<String, JsValue> {
+        Ok(self.save_file(i)?.0.clone())
     }
 
-    pub fn save_bytes(&self, i: usize) -> Vec<u8> {
-        self.save[i].1.clone()
+    pub fn save_bytes(&self, i: usize) -> Result<Vec<u8>, JsValue> {
+        Ok(self.save_file(i)?.1.clone())
     }
 }

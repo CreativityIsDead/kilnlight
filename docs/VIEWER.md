@@ -35,6 +35,8 @@ The CLI applies the full operation list in order and saves only when every opera
 
 Errors show a stable code, message, and hint. `E_NOT_OPEN` means a viewer action needs a project; `E_TAG_NOT_FOUND`
 means the selected playback tag is absent. `E_BAD_OP` indicates an invalid operation payload.
+`E_INDEX_OUT_OF_RANGE` indicates an invalid frame or save-file index; prepare the save list first, then use an index
+below its returned count.
 
 ## Browser checklist
 

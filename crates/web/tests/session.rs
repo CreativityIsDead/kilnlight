@@ -5,7 +5,7 @@ use kilnlight_io::export::{ExportOptions, export};
 use kilnlight_io::png::decode_png;
 use kilnlight_io::project::{MANIFEST, project_files};
 use kilnlight_light::render::render_lit;
-use kilnlight_web::session::Session;
+use kilnlight_web::session::{Session, ViewError};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -183,4 +183,18 @@ fn playback_follows_tag_direction() {
         session.playback(Some("x")).unwrap_err().code,
         "E_TAG_NOT_FOUND"
     );
+}
+
+#[test]
+fn save_file_index_errors_are_structured() {
+    let error = ViewError::index_out_of_range(0, 0);
+    let json: serde_json::Value = serde_json::from_str(&error.to_json()).unwrap();
+    assert_eq!(json["code"], "E_INDEX_OUT_OF_RANGE");
+    assert!(
+        json["message"]
+            .as_str()
+            .unwrap()
+            .contains("0 prepared files")
+    );
+    assert!(json["hint"].as_str().unwrap().contains("prepare_save"));
 }
