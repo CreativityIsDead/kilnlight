@@ -14,7 +14,15 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+fn join_relative(parent: &str, child: &str) -> String {
+    if parent.is_empty() {
+        child.to_owned()
+    } else {
+        format!("{}/{}", parent.trim_end_matches('/'), child)
+    }
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -111,9 +119,7 @@ impl Kilnlight {
 
     fn project(&self, rel: &str) -> Result<PathBuf, CliError> {
         let project = self.at(rel)?;
-        let manifest = self
-            .root
-            .resolve(&Path::new(rel).join(MANIFEST).to_string_lossy())?;
+        let manifest = self.root.resolve(&join_relative(rel, MANIFEST))?;
         let json = fs::read_to_string(&manifest).map_err(|e| {
             CliError::from(IoError::Read {
                 path: manifest,
@@ -126,8 +132,8 @@ impl Kilnlight {
             .iter()
             .flat_map(|layer| std::iter::once(&layer.source).chain(layer.normals.iter()))
         {
-            let path = Path::new(rel).join(safe_relative(layer_path)?);
-            self.root.resolve(&path.to_string_lossy())?;
+            let layer = safe_relative(layer_path)?.to_string_lossy();
+            self.root.resolve(&join_relative(rel, &layer))?;
         }
         Ok(project)
     }
