@@ -19,7 +19,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
-| `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; one function per command returns the `--json` object |
+| `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; MCP depends on that library; one function per command returns the `--json` object |
 
 ## Document
 A project is a directory:
@@ -49,7 +49,10 @@ regions }], summary: { errors, warnings, infos, ok } }`. Every check is always l
 [`docs/LINT.md`](LINT.md).
 
 ## Agent interface
-Typed ops with JSON Schemas first; MCP server later wraps the same ops. Instruction files stay short; rules live
+Typed ops with JSON Schemas first. `kilnlight-mcp` (stdio) calls the CLI library's command functions; tool inputs
+are generated from the same Rust types as the published schemas; all paths are confined to `--root` (ADR 0007,
+`planning/implementation-plan/mcp/`). The planned browser viewer runs core/io/light as WASM and edits through the
+same ops (ADR 0008). Instruction files stay short; rules live
 as small cards under `docs/rules/` (added when needed) and are looked up on demand.
 
 ## Testing strategy

@@ -5,11 +5,12 @@ typed, reproducible operations.
 
 ## Current status
 
-Five Rust crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition and
+Six Rust crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition and
 operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
 and sprite export), `kilnlight-light` (deterministic CPU lighting and palette snapping), `kilnlight-lint` (pixel-art
 checks with stable JSON reports), and `kilnlight-cli` (the `kilnlight` executable and shared commands for importing,
-editing, lighting, linting, and exporting projects). There is no desktop interface.
+editing, lighting, linting, and exporting projects), and `kilnlight-mcp` (stdio tools over those shared commands).
+There is no desktop interface.
 
 The [art-fixture generator](planning/implementation-plan/art-generation/README.md) is available as offline
 repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
@@ -34,6 +35,11 @@ target/debug/kilnlight lint --project target/cli-demo-project
 
 See the [CLI guide](docs/CLI.md) for the JSON contract and command reference, and the [lint guide](docs/LINT.md) for
 the report format and CI usage.
+
+## Agents (MCP)
+
+Run the MCP server to use Kilnlight's typed project commands from an agent. See the [MCP guide](docs/MCP.md) for
+setup, available tools, and the root-folder path sandbox.
 
 ## What the core provides
 
@@ -155,10 +161,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - [Art fixture generator](scripts/art/README.md)
 - [Command-line interface](docs/CLI.md)
+- [MCP server](docs/MCP.md)
 - [Exporting sprites](docs/EXPORT.md)
 - [Kilnlight today: plain-language overview](docs/PROJECT-OVERVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Repository structure](docs/STRUCTURE.md)
 - [Glossary](docs/GLOSSARY.md)
 - [Roadmap and plans](planning/plans/README.md) · [status](planning/STATUS.md)
+- Planned next (proposed, code-complete plan): [browser viewer](planning/implementation-plan/viewer/README.md)
 - [MIT license](LICENSE)

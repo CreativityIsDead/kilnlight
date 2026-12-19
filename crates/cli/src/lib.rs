@@ -30,6 +30,7 @@ commands:
   export          --project <dir> --out <dir> [--lit] [--scale 1..16] [--columns N]
                   [--palette gpl|hex|json]...
   lint            --project <dir>
+  inspect         --project <dir>
   lint            --png <file.png> [--frame-width N] [--palette <file.gpl|.hex|.json>]
 
 --json prints one JSON object on stdout.
@@ -164,6 +165,10 @@ pub fn run(args: &[String]) -> Result<Value, CliError> {
                 )),
             }
         }
+        "inspect" => {
+            let o = Opts::parse(rest, &["--project"], &[])?;
+            inspect_project(o.path("--project")?)
+        }
         other => Err(CliError::usage(format!("unknown command {other:?}"))),
     }
 }
@@ -252,6 +257,35 @@ pub fn lint_png(
         palette.as_ref(),
     )?;
     Ok(lint_result(&report))
+}
+
+/// Read-only summary of a project for agents: sizes, frames, layers (no pixels or file paths), tags, palette and
+/// lights, in the document's own JSON forms. Never writes.
+pub fn inspect_project(project: &Path) -> Result<Value, CliError> {
+    let doc = load_project(project)?;
+    let layers: Vec<Value> = doc
+        .layers
+        .iter()
+        .map(|l| {
+            json!({
+                "name": l.name,
+                "visible": l.visible,
+                "opacity": l.opacity,
+                "has_normals": l.normals.is_some(),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "ok": true,
+        "command": "inspect",
+        "width": doc.width,
+        "height": doc.height,
+        "frames": doc.frames,
+        "layers": layers,
+        "tags": doc.tags,
+        "palette": doc.palette,
+        "lights": doc.lights,
+    }))
 }
 
 /// `gpl`, `hex` or `json`; anything else is `E_UNKNOWN_FORMAT`.

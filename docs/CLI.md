@@ -17,6 +17,7 @@ commands:
                   [--palette gpl|hex|json]...
   lint            --project <dir>
   lint            --png <file.png> [--frame-width N] [--palette <file.gpl|.hex|.json>]
+  inspect         --project <dir>
 
 --json prints one JSON object on stdout.
 Exit codes: 0 ok, 1 failed, 2 bad arguments or op JSON, 3 lint ran and an error-severity check failed.
@@ -68,6 +69,9 @@ codes returned by Core and I/O.
 
 The `lint` command checks a project or PNG without changing it. See the [lint guide](LINT.md) for its report fields
 and CI usage.
+
+The `inspect` command reads a project and returns its dimensions, frames, layers, tags, palette, and lights without
+writing files. In human mode it prints the dimensions, frame and layer counts, and layer names.
 
 ## Source safety
 

@@ -361,3 +361,32 @@ fn lint_requires_exactly_one_input() {
         assert_eq!(cli(args).unwrap_err().code, "E_CLI_USAGE", "{args:?}");
     }
 }
+
+#[test]
+fn inspect_reports_layers_frames_and_tags() {
+    let s = scratch("inspect");
+    let proj = imported(&s);
+    let v = cli(&["inspect", "--project", &proj]).unwrap();
+    let doc = load_project(Path::new(&proj)).unwrap();
+    let names: Vec<&str> = v["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["shell", "shine", "shadow"]);
+    assert_eq!(v["layers"][2]["visible"], false);
+    assert_eq!(v["frames"], serde_json::to_value(&doc.frames).unwrap());
+    assert_eq!(v["tags"][0]["direction"], "ping_pong");
+    assert_eq!(v["palette"], serde_json::to_value(&doc.palette).unwrap());
+    assert!(v["layers"][0].get("source").is_none());
+}
+
+#[test]
+fn inspect_does_not_write() {
+    let s = scratch("inspect-ro");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    cli(&["inspect", "--project", &proj]).unwrap();
+    assert_eq!(files(Path::new(&proj)), before);
+}

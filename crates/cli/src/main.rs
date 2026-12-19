@@ -73,6 +73,17 @@ fn text(v: &Value) -> String {
         );
         return lines.join("\n");
     }
+    if let (Some(frames), Some(layers)) = (v["frames"].as_array(), v["layers"].as_array()) {
+        let names: Vec<&str> = layers.iter().filter_map(|l| l["name"].as_str()).collect();
+        return format!(
+            "{}x{}, {} frames, {} layers: {}",
+            v["width"],
+            v["height"],
+            frames.len(),
+            layers.len(),
+            names.join(", ")
+        );
+    }
     let mut line = format!("{}: ok", v["command"].as_str().unwrap_or_default());
     if let Some(op) = v["type"].as_str() {
         line += &format!(", applied {op}");
