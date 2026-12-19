@@ -1,0 +1,17 @@
+[package]
+name = "kilnlight-cli"
+description = "Command-line interface for Kilnlight: import, typed operations, lighting and export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "kilnlight"
+path = "src/main.rs"
+
+[dependencies]
+kilnlight-core.workspace = true
+kilnlight-io.workspace = true
+kilnlight-light.workspace = true
+serde_json.workspace = true

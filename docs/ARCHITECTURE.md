@@ -19,7 +19,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG/GIF, JSON output | standalone module |
-| `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | no business logic |
+| `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; one function per command returns the `--json` object |
 
 ## Document
 A project is a directory:

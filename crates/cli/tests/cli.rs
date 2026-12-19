@@ -1,0 +1,278 @@
+use kilnlight_cli::{CliError, run};
+use kilnlight_core::pixels::PixelBuffer;
+use kilnlight_io::aseprite::read_aseprite;
+use kilnlight_io::png::encode_png;
+use kilnlight_io::project::load_project;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const FIXTURE: &str = "../io/tests/fixtures/aseprite/generated-rgba.aseprite";
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Scratch {
+    fn at(&self, rel: &str) -> String {
+        self.0.join(rel).display().to_string()
+    }
+}
+
+/// An empty folder under this crate, removed when the test ends.
+fn scratch(name: &str) -> Scratch {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/.cli-test-output")
+        .join(format!("{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    Scratch(dir)
+}
+
+fn fixture() -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(FIXTURE)
+        .display()
+        .to_string()
+}
+
+fn cli(args: &[&str]) -> Result<Value, CliError> {
+    run(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+}
+
+/// Imports the generated RGBA fixture (layers shell, shine, shadow; 2 frames) into `<s>/proj`.
+fn imported(s: &Scratch) -> String {
+    let proj = s.at("proj");
+    cli(&["import-aseprite", "--in", &fixture(), "--out", &proj]).unwrap();
+    proj
+}
+
+/// Every file under `dir` with its bytes.
+fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(files(&path));
+        } else {
+            out.insert(path.clone(), fs::read(&path).unwrap());
+        }
+    }
+    out
+}
+
+#[test]
+fn imports_generated_aseprite_fixture_as_project() {
+    let s = scratch("import-ase");
+    let proj = s.at("proj");
+    let v = cli(&["import-aseprite", "--in", &fixture(), "--out", &proj]).unwrap();
+    assert_eq!(
+        (v["frame_count"].as_u64(), v["layer_count"].as_u64()),
+        (Some(2), Some(3))
+    );
+    let expected = read_aseprite(&fs::read(fixture()).unwrap()).unwrap();
+    assert_eq!(load_project(Path::new(&proj)).unwrap(), expected);
+}
+
+#[test]
+fn imports_png_with_palette_as_one_layer_project() {
+    let s = scratch("import-png");
+    let mut img = PixelBuffer::new(3, 2).unwrap();
+    img.set(
+        1,
+        1,
+        kilnlight_core::color::Rgba8::parse_hex("#ff0000").unwrap(),
+    )
+    .unwrap();
+    fs::write(s.0.join("in.png"), encode_png(&img).unwrap()).unwrap();
+    fs::write(s.0.join("pal.hex"), "ff0000\n00ff00\n").unwrap();
+    let proj = s.at("proj");
+    cli(&[
+        "import-png",
+        "--in",
+        &s.at("in.png"),
+        "--palette",
+        &s.at("pal.hex"),
+        "--out",
+        &proj,
+    ])
+    .unwrap();
+    let doc = load_project(Path::new(&proj)).unwrap();
+    assert_eq!((doc.width, doc.height, doc.frames.len()), (3, 2, 1));
+    assert_eq!(doc.layers[0].name, "image");
+    assert_eq!(doc.layers[0].pixels, img);
+    assert_eq!(doc.palette.colors().len(), 2);
+}
+
+#[test]
+fn applies_operation_and_saves_project() {
+    let s = scratch("op");
+    let proj = imported(&s);
+    let op = r#"{"type":"set_layer_visible","params":{"name":"shell","visible":false}}"#;
+    let v = cli(&["op", "--project", &proj, "--json-op", op]).unwrap();
+    assert_eq!(v["type"], "set_layer_visible");
+    assert!(!load_project(Path::new(&proj)).unwrap().layers[0].visible);
+}
+
+#[test]
+fn bad_operations_leave_the_project_unchanged() {
+    let s = scratch("bad-op");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    let unknown_field =
+        r#"{"type":"set_layer_visible","params":{"name":"shell","visible":false,"x":1}}"#;
+    let err = cli(&["op", "--project", &proj, "--json-op", unknown_field]).unwrap_err();
+    assert_eq!((err.code.as_str(), err.exit_code()), ("E_BAD_OP", 2));
+    let missing_layer = r#"{"type":"remove_layer","params":{"name":"nope"}}"#;
+    let err = cli(&["op", "--project", &proj, "--json-op", missing_layer]).unwrap_err();
+    assert_eq!(
+        (err.code.as_str(), err.exit_code()),
+        ("E_LAYER_NOT_FOUND", 1)
+    );
+    assert_eq!(files(Path::new(&proj)), before);
+}
+
+#[test]
+fn exports_unlit_project_with_manifest_and_palettes() {
+    let s = scratch("export");
+    let proj = imported(&s);
+    let out = s.at("out");
+    let args = [
+        "export",
+        "--project",
+        &proj,
+        "--out",
+        &out,
+        "--scale",
+        "2",
+        "--columns",
+        "1",
+    ];
+    cli(&[&args[..], &["--palette", "gpl", "--palette", "json"]].concat()).unwrap();
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(s.0.join("out/export.json")).unwrap()).unwrap();
+    assert_eq!(
+        (manifest["scale"].as_u64(), manifest["columns"].as_u64()),
+        (Some(2), Some(1))
+    );
+    assert_eq!(
+        manifest["palettes"],
+        serde_json::json!(["palette.gpl", "palette.json"])
+    );
+    assert!(s.0.join("out/flat.png").is_file());
+}
+
+#[test]
+fn lit_export_and_light_never_touch_the_source() {
+    let s = scratch("lit");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    cli(&["export", "--project", &proj, "--out", &s.at("unlit")]).unwrap();
+    cli(&["export", "--project", &proj, "--out", &s.at("lit"), "--lit"]).unwrap();
+    cli(&["light", "--project", &proj, "--out", &s.at("light")]).unwrap();
+    let flat = |dir: &str| fs::read(s.0.join(dir).join("flat.png")).unwrap();
+    assert_ne!(flat("lit"), flat("unlit"));
+    assert_eq!(flat("light"), flat("lit"));
+    assert_eq!(files(Path::new(&proj)), before);
+}
+
+#[test]
+fn refuses_to_export_into_a_project_folder() {
+    let s = scratch("into-project");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    let err = cli(&["export", "--project", &proj, "--out", &proj]).unwrap_err();
+    assert_eq!(err.code, "E_OUTPUT_IS_PROJECT");
+    assert_eq!(files(Path::new(&proj)), before);
+}
+
+#[test]
+fn rejects_bad_export_arguments_before_writing() {
+    let s = scratch("bad-export");
+    let proj = imported(&s);
+    let out = s.at("out");
+    let code = |extra: &[&str]| {
+        let base = ["export", "--project", proj.as_str(), "--out", out.as_str()];
+        cli(&[&base[..], extra].concat()).unwrap_err().code
+    };
+    assert_eq!(code(&["--scale", "0"]), "E_INDEX_OUT_OF_RANGE");
+    assert_eq!(code(&["--scale", "17"]), "E_INDEX_OUT_OF_RANGE");
+    assert_eq!(code(&["--scale", "two"]), "E_CLI_USAGE");
+    assert_eq!(code(&["--columns", "-1"]), "E_CLI_USAGE");
+    assert_eq!(code(&["--palette", "bmp"]), "E_UNKNOWN_FORMAT");
+    assert!(!s.0.join("out").exists());
+}
+
+#[test]
+fn usage_errors_have_a_stable_code() {
+    for args in [
+        &[][..],
+        &["paint"],
+        &["light", "--project"],
+        &["light", "--project", "a", "--out", "b", "--lit"],
+        &["light", "--out", "b"],
+        &["light", "--project", "a", "--project", "b", "--out", "c"],
+    ] {
+        let err = cli(args).unwrap_err();
+        assert_eq!(
+            (err.code.as_str(), err.exit_code()),
+            ("E_CLI_USAGE", 2),
+            "{args:?}"
+        );
+    }
+    let help = cli(&["--help"]).unwrap();
+    for command in ["import-aseprite", "import-png", "op", "light", "export"] {
+        assert!(help["usage"].as_str().unwrap().contains(command));
+    }
+}
+
+#[test]
+fn binary_prints_one_json_object_and_exit_codes() {
+    let s = scratch("binary");
+    let bin = env!("CARGO_BIN_EXE_kilnlight");
+    let ok = Command::new(bin)
+        .args([
+            "--json",
+            "import-aseprite",
+            "--in",
+            &fixture(),
+            "--out",
+            &s.at("proj"),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(ok.status.code(), Some(0));
+    let v: Value = serde_json::from_slice(&ok.stdout).unwrap();
+    assert_eq!(
+        (v["ok"].as_bool(), v["command"].as_str()),
+        (Some(true), Some("import-aseprite"))
+    );
+
+    let usage = Command::new(bin)
+        .args(["--json", "export"])
+        .output()
+        .unwrap();
+    assert_eq!(usage.status.code(), Some(2));
+    let v: Value = serde_json::from_slice(&usage.stdout).unwrap();
+    assert_eq!(v["error"]["code"], "E_CLI_USAGE");
+
+    let missing = Command::new(bin)
+        .args([
+            "import-aseprite",
+            "--in",
+            &s.at("none.aseprite"),
+            "--out",
+            &s.at("x"),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(missing.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&missing.stderr).starts_with("error E_READ"));
+}

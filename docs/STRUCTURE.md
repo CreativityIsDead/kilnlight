@@ -30,7 +30,8 @@ kilnlight/
 
 Crates: `crates/core` (M1, includes `ops` and pure composition, done), `crates/io` (M2, M3, and export implementation
 done; external-tool verification for M5 remains open),
-`crates/light` (M4, implemented in `planning/implementation-plan/lighting/`), later `lint`, `cli`, `mcp`.
+`crates/light` (M4, implemented in `planning/implementation-plan/lighting/`), `crates/cli` (M6, done: library commands
+and `kilnlight` binary in `src/lib.rs` and `src/main.rs`, integration tests in `tests/cli.rs`), later `lint`, `mcp`.
 Dependencies point down only (`docs/ARCHITECTURE.md`).
 
 Skills are duplicated under `.claude/skills` and `.github/skills`; keep them identical

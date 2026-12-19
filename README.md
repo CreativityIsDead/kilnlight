@@ -8,13 +8,30 @@ typed, reproducible operations.
 Three Rust library crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition
 and operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
 and sprite export), and
-`kilnlight-light` (deterministic CPU lighting and palette snapping). There is no command-line app or desktop interface,
-so no `kilnlight` executable to run.
+`kilnlight-light` (deterministic CPU lighting and palette snapping), and `kilnlight-cli` (the `kilnlight` executable
+for importing, editing, lighting, and exporting projects). There is no desktop interface.
 
 The [art-fixture generator](planning/implementation-plan/art-generation/README.md) is available as offline
 repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
 CI and owner review of both lighting and export remain. See [the export guide](docs/EXPORT.md) and
 [export plan](planning/implementation-plan/export/README.md).
+
+## Try it
+
+From the repository root, build the CLI and run an import → operation → lit export workflow:
+
+```sh
+cargo build -p kilnlight-cli
+target/debug/kilnlight --json import-aseprite \
+  --in crates/io/tests/fixtures/aseprite/generated-rgba.aseprite \
+  --out target/cli-demo-project
+target/debug/kilnlight --json op --project target/cli-demo-project \
+  --json-op '{"type":"set_layer_visible","params":{"name":"shell","visible":false}}'
+target/debug/kilnlight --json export --project target/cli-demo-project \
+  --out target/cli-demo-export --lit
+```
+
+See the [CLI guide](docs/CLI.md) for the JSON contract and command reference.
 
 ## What the core provides
 
@@ -135,6 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ## Project documentation
 
 - [Art fixture generator](scripts/art/README.md)
+- [Command-line interface](docs/CLI.md)
 - [Exporting sprites](docs/EXPORT.md)
 - [Kilnlight today: plain-language overview](docs/PROJECT-OVERVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)

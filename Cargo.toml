@@ -14,5 +14,6 @@ serde_json = "1"
 schemars = "1"
 kilnlight-core = { path = "crates/core" }
 kilnlight-io = { path = "crates/io" }
+kilnlight-light = { path = "crates/light" }
 png = "0.18"
 flate2 = "1"
