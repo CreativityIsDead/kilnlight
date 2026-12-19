@@ -14,3 +14,17 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+  # WASM output is target-independent, so one OS is enough.
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: cargo clippy -p kilnlight-web --target wasm32-unknown-unknown -- -D warnings
+      - run: sh scripts/web/build.sh
+      - run: test -s web/pkg/kilnlight_web_bg.wasm
+      - run: node --check web/main.js

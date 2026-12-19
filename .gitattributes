@@ -1,2 +1,4 @@
 *.png binary
 *.aseprite binary
+# Golden export bytes include text files (export.json, palette.gpl); keep LF on every OS.
+crates/cli/tests/golden/** -text

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "width": 16,
+  "height": 16,
+  "palette": [
+    "#00000000",
+    "#1d2033ff",
+    "#e8b07aff",
+    "#3a7ca5ff",
+    "#5b4b8aff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 120
+    },
+    {
+      "duration_ms": 120
+    },
+    {
+      "duration_ms": 120
+    },
+    {
+      "duration_ms": 120
+    }
+  ],
+  "layers": [
+    {
+      "name": "legs",
+      "source": "layers/legs.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "body",
+      "source": "layers/body.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "tags": [
+    {
+      "name": "walk",
+      "from": 0,
+      "to": 3,
+      "direction": "forward",
+      "repeat": 0
+    }
+  ],
+  "lights": {
+    "ambient": 70,
+    "key": {
+      "direction": [
+        2,
+        3,
+        3
+      ],
+      "color": "#ffffffff",
+      "intensity": 180
+    },
+    "points": [],
+    "bands": 3
+  }
+}

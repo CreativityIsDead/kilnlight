@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "width": 32,
+  "height": 20,
+  "palette": [
+    "#00000000",
+    "#1b2440ff",
+    "#f4f1c8ff",
+    "#2f4a3aff",
+    "#4d6b4fff",
+    "#7a4b3aff",
+    "#a84f4aff",
+    "#3b2a22ff",
+    "#ffd36eff",
+    "#5a3a2aff",
+    "#2d6a4fff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "name": "sky",
+      "source": "layers/sky.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "ground",
+      "source": "layers/ground.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "house",
+      "source": "layers/house.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "tree",
+      "source": "layers/tree.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "lights": {
+    "ambient": 40,
+    "key": null,
+    "points": [
+      {
+        "x": 22,
+        "y": 12,
+        "height": 6,
+        "radius": 22,
+        "color": "#ffd36eff",
+        "intensity": 230
+      }
+    ],
+    "bands": 4
+  }
+}

@@ -64,9 +64,23 @@ follow this guide:
 | tool | expected | result |
 |---|---|---|
 | Aseprite | synthetic fixtures open and export correct canvas, frame dimensions, frame durations, and color mode; a normal project round-trip preserves layers and tags | **Aseprite 1.3.18.7-5-gd961cbb15-dev confirmed frame output and metadata for `generated-rgba`, `generated-indexed`, `manual-rgba`, and `manual-indexed`. Both manual real-saved projects round-trip correctly; CLI and focused Rust tests pass** |
+| Kilnlight CLI/browser workflow | `generated-rgba` exports and opens correctly in Chromium and Firefox on Debian at 16x browser zoom | **Pass: owner browser and export-CLI verification completed on Debian; no issue reported** |
 | GIMP | open `layers/*.png`; pixels stay crisp at 400% zoom; `palette.gpl` colours match exactly | **Pending owner verification** |
 | Godot 4 | `flat.png` imports with nearest filtering; each frame animates in the intended order; no edge bleeding | **Pending owner verification** |
 | Unity | grid slices match frame size; Point filtering and No Compression are retained; no frame overlap | **Pending owner verification** |
+
+Record each owner run below. A row becomes Pass only with the tool version, scale, columns, and the observed outcome.
+
+| tool | version | scale | columns | result | evidence |
+|---|---|---:|---:|---|---|
+| GIMP | | 1 | 0 | Pending | |
+| GIMP | | 3 | 2 | Pending | |
+| Godot 4 | | 1 | 0 | Pending | |
+| Godot 4 | | 3 | 2 | Pending | |
+| Unity URP 2D | | 1 | 0 | Pending | |
+| Unity URP 2D | | 3 | 2 | Pending | |
+| GameMaker | | 1 | 0 | Pending | |
+| GameMaker | | 3 | 2 | Pending | |
 
 Use this sample data for a consistent check:
 

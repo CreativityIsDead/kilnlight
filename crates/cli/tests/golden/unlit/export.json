@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "tool": "kilnlight 0.1.0",
+  "frame_width": 6,
+  "frame_height": 6,
+  "scale": 1,
+  "columns": 2,
+  "image": "flat.png",
+  "frames": [
+    {
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 6,
+      "duration_ms": 90
+    },
+    {
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 6,
+      "duration_ms": 110
+    }
+  ],
+  "tags": [
+    {
+      "name": "bob",
+      "from": 0,
+      "to": 1,
+      "direction": "ping_pong",
+      "repeat": 0
+    }
+  ],
+  "layers": [
+    {
+      "name": "shell",
+      "file": "layers/shell.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "shine",
+      "file": "layers/shine.png",
+      "visible": true,
+      "opacity": 180
+    },
+    {
+      "name": "shadow",
+      "file": "layers/shadow.png",
+      "visible": false,
+      "opacity": 255
+    }
+  ],
+  "palettes": [
+    "palette.gpl"
+  ]
+}

@@ -1,0 +1,73 @@
+{
+ "name": "demo-crate",
+ "width": 16,
+ "height": 16,
+ "depth": 32,
+ "palette": [
+  "#00000000",
+  "#2e1f14",
+  "#c98b4a",
+  "#8a5a2b",
+  "#e6b873",
+  "#00000060"
+ ],
+ "legend": {
+  "k": 1,
+  "l": 4,
+  "m": 2,
+  "d": 3,
+  "s": 5
+ },
+ "layers": [
+  {
+   "name": "shadow"
+  },
+  {
+   "name": "crate"
+  }
+ ],
+ "frames": [
+  {
+   "duration_ms": 100,
+   "cels": {
+    "shadow": [
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "................",
+     "..ssssssssssssss"
+    ],
+    "crate": [
+     "................",
+     ".lllllllllllllk.",
+     ".lddddddddddddk.",
+     ".ldkmmmmmmmmkdk.",
+     ".ldmkmmmmmmkmdk.",
+     ".ldmmkmmmmkmmdk.",
+     ".ldmmmllllmmmdk.",
+     ".ldmmmllllmmmdk.",
+     ".ldmmmllllmmmdk.",
+     ".ldmmmllllmmmdk.",
+     ".ldmmkmmmmkmmdk.",
+     ".ldmkmmmmmmkmdk.",
+     ".ldkmmmmmmmmkdk.",
+     ".lddddddddddddk.",
+     ".kkkkkkkkkkkkkk.",
+     "................"
+    ]
+   }
+  }
+ ],
+ "tags": []
+}

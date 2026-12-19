@@ -16,6 +16,8 @@ The [art-fixture generator](planning/implementation-plan/art-generation/README.m
 repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
 CI and owner review of both lighting and export remain. See [the export guide](docs/EXPORT.md) and
 [export plan](planning/implementation-plan/export/README.md).
+Release verification (external engines and real-art calibration) is in progress: see the
+[real-art report](docs/verification/real-art-report.md) and the [external-tool results table](docs/EXPORT.md).
 
 ## Try it
 

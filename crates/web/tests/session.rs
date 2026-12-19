@@ -198,3 +198,20 @@ fn save_file_index_errors_are_structured() {
     );
     assert!(json["hint"].as_str().unwrap().contains("prepare_save"));
 }
+
+#[test]
+fn bundled_demos_open_and_render_lit() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/demos");
+    for name in ["walker", "crate", "night"] {
+        let dir = root.join(name);
+        let manifest = fs::read_to_string(dir.join(MANIFEST)).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        let mut files = BTreeMap::new();
+        for layer in doc["layers"].as_array().unwrap() {
+            let src = layer["source"].as_str().unwrap();
+            files.insert(src.to_string(), fs::read(dir.join(src)).unwrap());
+        }
+        let mut session = Session::open(&manifest, &files).unwrap();
+        session.frame(0, true).unwrap();
+    }
+}

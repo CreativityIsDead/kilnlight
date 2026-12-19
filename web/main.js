@@ -46,6 +46,28 @@ async function openFiles(entries) {
   return true;
 }
 
+const DEMOS = ["walker", "crate", "night"];
+for (const d of DEMOS) $("demo").add(new Option(d, d));
+
+// Fetch a bundled demo project: its manifest plus every layer file the manifest names.
+$("demo").addEventListener("change", async (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  const get = async (path) => {
+    const r = await fetch(`demos/${name}/${path}`);
+    if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+    return r;
+  };
+  try {
+    const manifest = await get("project.kiln.json");
+    const doc = JSON.parse(await manifest.clone().text());
+    const paths = doc.layers.flatMap((l) => [l.source, l.normals].filter(Boolean));
+    await openFiles([["project.kiln.json", manifest], ...(await Promise.all(paths.map(async (p) => [p, await get(p)])))]);
+  } catch (err) {
+    showError(JSON.stringify({ code: "E_READ", message: `could not load demo ${name}: ${err.message}`, hint: "serve the web/ folder over HTTP and check the demo files exist" }));
+  }
+});
+
 $("open").addEventListener("change", (e) => {
   openFiles([...e.target.files].map((f) => [f.webkitRelativePath.split("/").slice(1).join("/"), f]));
 });

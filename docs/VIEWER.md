@@ -47,19 +47,23 @@ Run this checklist in Chromium and Firefox:
 
 | check | Chromium | Firefox |
 |---|---|---|
-| open `generated-rgba` project folder; frame 0 shows | | |
-| lit/unlit toggle changes the image; zoom 1–16 stays crisp | | |
-| play each tag; ping-pong does not repeat end frames | | |
-| hide a layer, change opacity, undo, redo (buttons and Ctrl+Z / Ctrl+Shift+Z) | | |
-| pencil stroke on the selected layer; one undo removes the whole stroke | | |
-| add a point light, change ambient | | |
-| add a point light and see its numbered source marker and radius | | |
-| change point-light x/y; marker moves to the new position | | |
-| move a point light outside frame bounds; marker clamps to the nearest canvas edge | | |
-| toggle Show light sources off and on | | |
-| disable Lit; source markers disappear while the edit remains in the lights panel | | |
-| Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | | |
-| a bad edit shows `code: message` and hint; nothing changes | | |
+| open `generated-rgba` project folder; frame 0 shows | Pass | Pass |
+| lit/unlit toggle changes the image; zoom 1–16 stays crisp | Pass | Pass |
+| play each tag; ping-pong does not repeat end frames | Pass | Pass |
+| hide a layer, change opacity, undo, redo (buttons and Ctrl+Z / Ctrl+Shift+Z) | Pass | Pass |
+| pencil stroke on the selected layer; one undo removes the whole stroke | Pass | Pass |
+| add a point light, change ambient | Pass | Pass |
+| add a point light and see its numbered source marker and radius | Pass | Pass |
+| change point-light x/y; marker moves to the new position | Pass | Pass |
+| move a point light outside frame bounds; marker clamps to the nearest canvas edge | Pass | Pass |
+| toggle Show light sources off and on | Pass | Pass |
+| disable Lit; source markers disappear while the edit remains in the lights panel | Pass | Pass |
+| Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | Pass | Pass |
+| a bad edit shows `code: message` and hint; nothing changes | Pass | Pass |
+| pick each Demo (walker, crate, night) when served over HTTP; it opens, lights, and plays | Pass | Pass |
+
+Owner verification run: Debian Linux, `generated-rgba` project, CLI-exported result, browser zoom `16x`.
+No browser-specific or export-CLI issue was reported for Chromium or Firefox.
 
 ### Point-light source markers
 

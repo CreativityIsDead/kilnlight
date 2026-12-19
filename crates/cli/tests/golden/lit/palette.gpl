@@ -1,0 +1,10 @@
+GIMP Palette
+Name: kilnlight
+Channels: RGBA
+Columns: 8
+#
+  0   0   0   0	#00000000
+ 43  45  66 255	#2b2d42ff
+239  35  60 255	#ef233cff
+237 242 244 255	#edf2f4ff
+141 153 174 128	#8d99ae80

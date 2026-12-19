@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "width": 16,
+  "height": 16,
+  "palette": [
+    "#00000000",
+    "#2e1f14ff",
+    "#c98b4aff",
+    "#8a5a2bff",
+    "#e6b873ff",
+    "#00000060"
+  ],
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "name": "shadow",
+      "source": "layers/shadow.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "crate",
+      "source": "layers/crate.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "lights": {
+    "ambient": 60,
+    "key": {
+      "direction": [
+        -2,
+        2,
+        3
+      ],
+      "color": "#fff1d6ff",
+      "intensity": 200
+    },
+    "points": [],
+    "bands": 0
+  }
+}

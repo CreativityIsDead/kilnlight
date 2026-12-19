@@ -448,3 +448,62 @@ fn ops_file_and_json_op_are_exclusive() {
         "E_CLI_USAGE"
     );
 }
+
+/// Export bytes must match the committed tree on every OS.
+/// Regenerate with `KILN_BLESS=1 cargo test -p kilnlight-cli --test cli export_matches_golden`, then inspect the PNGs.
+#[test]
+fn export_matches_golden_bytes() {
+    let s = scratch("golden");
+    let proj = imported(&s);
+    for (mode, lit) in [("unlit", false), ("lit", true)] {
+        let out = s.0.join(mode);
+        let out_arg = out.display().to_string();
+        let mut args = vec![
+            "export",
+            "--project",
+            &proj,
+            "--out",
+            &out_arg,
+            "--palette",
+            "gpl",
+        ];
+        if lit {
+            args.push("--lit");
+        }
+        cli(&args).unwrap();
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(mode);
+        let rel = |dir: &Path| -> BTreeMap<PathBuf, Vec<u8>> {
+            files(dir)
+                .into_iter()
+                .map(|(p, b)| (p.strip_prefix(dir).unwrap().to_path_buf(), b))
+                .collect()
+        };
+        let got = rel(&out);
+        if std::env::var_os("KILN_BLESS").is_some() {
+            let _ = fs::remove_dir_all(&golden);
+            for (path, bytes) in &got {
+                fs::create_dir_all(golden.join(path).parent().unwrap()).unwrap();
+                fs::write(golden.join(path), bytes).unwrap();
+            }
+        }
+        let want = if golden.is_dir() {
+            rel(&golden)
+        } else {
+            BTreeMap::new()
+        };
+        assert_eq!(
+            got.keys().collect::<Vec<_>>(),
+            want.keys().collect::<Vec<_>>(),
+            "{mode}: exported file set differs from tests/golden/{mode}"
+        );
+        for (path, bytes) in &got {
+            assert!(
+                want[path] == *bytes,
+                "{mode}/{}: bytes differ from golden",
+                path.display()
+            );
+        }
+    }
+}
