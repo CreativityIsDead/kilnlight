@@ -10,12 +10,12 @@ use kilnlight_io::error::Error as IoError;
 use kilnlight_io::export::{ExportOptions, export};
 use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
 use kilnlight_io::png::decode_png;
-use kilnlight_io::project::{MANIFEST, load_project, save_project};
+use kilnlight_io::project::{load_project, save_project};
 use kilnlight_light::render::render_lit;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const USAGE: &str = "\
 usage: kilnlight [--json] <command> [options]
@@ -172,7 +172,7 @@ pub fn import_png(input: &Path, palette: Option<&Path>, output: &Path) -> Result
 }
 
 /// Applies one typed operation (`{"type": ..., "params": {...}}`) and saves the project. Unknown fields are
-/// rejected (`E_BAD_OP`); on any failure the project is left untouched.
+/// rejected (`E_BAD_OP`); parse or apply failures leave the project untouched.
 pub fn apply_operation(project: &Path, json_op: &str) -> Result<Value, CliError> {
     let op: Op = serde_json::from_str(json_op).map_err(|e| {
         CliError::new(
@@ -235,11 +235,13 @@ fn exported(
     lit: bool,
     opts: &ExportOptions,
 ) -> Result<Value, CliError> {
-    if output.join(MANIFEST).exists() {
+    let project_root = canonicalize_existing_ancestors(project)?;
+    let output_path = canonicalize_existing_ancestors(output)?;
+    if output_path == project_root || output_path.starts_with(&project_root) {
         return Err(CliError::new(
             "E_OUTPUT_IS_PROJECT",
-            format!("{} holds a project", output.display()),
-            "export into a separate folder, never into a project folder",
+            format!("{} is inside the project", output.display()),
+            "choose an output folder outside the project directory",
         ));
     }
     let doc = load_project(project)?;
@@ -250,6 +252,42 @@ fn exported(
     };
     export(&doc, &strips, output, opts)?;
     Ok(summary(command, output, &doc))
+}
+
+fn canonicalize_existing_ancestors(path: &Path) -> Result<PathBuf, CliError> {
+    let mut missing = Vec::new();
+    let mut ancestor = path;
+    loop {
+        match fs::canonicalize(ancestor) {
+            Ok(mut canonical) => {
+                for component in missing.iter().rev() {
+                    canonical.push(component);
+                }
+                return Ok(canonical);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let Some(name) = ancestor.file_name() else {
+                    return Err(IoError::Read {
+                        path: path.to_path_buf(),
+                        reason: error.to_string(),
+                    }
+                    .into());
+                };
+                missing.push(name.to_os_string());
+                ancestor = ancestor
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+            }
+            Err(error) => {
+                return Err(IoError::Read {
+                    path: ancestor.to_path_buf(),
+                    reason: error.to_string(),
+                }
+                .into());
+            }
+        }
+    }
 }
 
 /// Reads a whole input file, refusing anything over [`MAX_IMPORT_BYTES`] before allocating.

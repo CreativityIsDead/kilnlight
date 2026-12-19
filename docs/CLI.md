@@ -64,5 +64,6 @@ codes returned by Core and I/O.
 
 ## Source safety
 
-`light` and `export` write derived files to the requested output directory, and refuse to write into a project
-directory. A failed `op` does not save a changed project.
+`light` and `export` refuse an output directory that is the project folder or lies within it. Invalid operation JSON
+or a domain error occurs before saving, so the project remains unchanged in those cases. Saving writes layer files
+sequentially and is not transactional; a filesystem error during saving can leave partial changes.

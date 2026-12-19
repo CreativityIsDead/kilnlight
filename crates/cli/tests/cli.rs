@@ -193,6 +193,20 @@ fn refuses_to_export_into_a_project_folder() {
 }
 
 #[test]
+fn refuses_to_export_inside_a_project_folder() {
+    let s = scratch("nested-output");
+    let proj = imported(&s);
+    let before = files(Path::new(&proj));
+    let out = Path::new(&proj).join("derived").display().to_string();
+    for command in ["export", "light"] {
+        let err = cli(&[command, "--project", &proj, "--out", &out]).unwrap_err();
+        assert_eq!(err.code, "E_OUTPUT_IS_PROJECT");
+    }
+    assert!(!Path::new(&out).exists());
+    assert_eq!(files(Path::new(&proj)), before);
+}
+
+#[test]
 fn rejects_bad_export_arguments_before_writing() {
     let s = scratch("bad-export");
     let proj = imported(&s);
@@ -275,4 +289,21 @@ fn binary_prints_one_json_object_and_exit_codes() {
     assert_eq!(missing.status.code(), Some(1));
     assert!(missing.stdout.is_empty());
     assert!(String::from_utf8_lossy(&missing.stderr).starts_with("error E_READ"));
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_arguments_report_json_usage_when_requested() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let bin = env!("CARGO_BIN_EXE_kilnlight");
+    let result = Command::new(bin)
+        .arg("--json")
+        .arg(std::ffi::OsString::from_vec(vec![0xff]))
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stderr.is_empty());
+    let value: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["error"]["code"], "E_CLI_USAGE");
 }

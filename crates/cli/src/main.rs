@@ -3,20 +3,20 @@ use serde_json::Value;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let args: Result<Vec<String>, _> = std::env::args_os()
-        .skip(1)
-        .map(|a| a.into_string())
-        .collect();
-    let Ok(mut args) = args else {
+    let mut raw_args: Vec<_> = std::env::args_os().skip(1).collect();
+    let json = raw_args
+        .first()
+        .is_some_and(|arg| arg.to_str().is_some_and(|value| value == "--json"));
+    if json {
+        raw_args.remove(0);
+    }
+    let args: Result<Vec<String>, _> = raw_args.into_iter().map(|arg| arg.into_string()).collect();
+    let Ok(args) = args else {
         return ExitCode::from(report(
-            false,
+            json,
             CliError::usage("arguments must be valid UTF-8"),
         ));
     };
-    let json = args.first().is_some_and(|a| a == "--json");
-    if json {
-        args.remove(0);
-    }
     let code = match run(&args) {
         Ok(value) => {
             if json {
