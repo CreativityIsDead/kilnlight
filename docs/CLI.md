@@ -15,8 +15,11 @@ commands:
   light           --project <dir> --out <dir>
   export          --project <dir> --out <dir> [--lit] [--scale 1..16] [--columns N]
                   [--palette gpl|hex|json]...
+  lint            --project <dir>
+  lint            --png <file.png> [--frame-width N] [--palette <file.gpl|.hex|.json>]
 
---json prints one JSON object on stdout. Exit codes: 0 ok, 1 failed, 2 bad arguments or op JSON.
+--json prints one JSON object on stdout.
+Exit codes: 0 ok, 1 failed, 2 bad arguments or op JSON, 3 lint ran and an error-severity check failed.
 Operations: schemas/op.v1.schema.json. Export files: docs/EXPORT.md.
 ```
 
@@ -57,10 +60,14 @@ Success objects contain `"ok": true` and `"command"` plus command-specific field
 | `0` | command succeeded |
 | `1` | file or domain failure |
 | `2` | invalid arguments or operation JSON |
+| `3` | lint completed with a failed error-severity check |
 
 CLI-specific error codes are `E_CLI_USAGE` (invalid command arguments), `E_BAD_OP` (operation JSON cannot be parsed),
 and `E_OUTPUT_IS_PROJECT` (an export destination contains `project.kiln.json`). Other errors preserve the stable
 codes returned by Core and I/O.
+
+The `lint` command checks a project or PNG without changing it. See the [lint guide](LINT.md) for its report fields
+and CI usage.
 
 ## Source safety
 

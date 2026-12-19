@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LintReport",
+  "description": "The result of linting one frame strip. Same pixels in, same report out.",
+  "type": "object",
+  "properties": {
+    "checks": {
+      "description": "Every check, in [`CheckId::ALL`] order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CheckResult"
+      }
+    },
+    "frame_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "frame_height": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "frame_width": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    }
+  },
+  "required": [
+    "schema",
+    "frame_width",
+    "frame_height",
+    "frame_count",
+    "checks",
+    "summary"
+  ],
+  "$defs": {
+    "CheckId": {
+      "description": "Stable check identifiers; agents may match on them.",
+      "oneOf": [
+        {
+          "description": "Visible pixels whose RGB is not in the palette.",
+          "type": "string",
+          "const": "palette_fit"
+        },
+        {
+          "description": "Visible pixels with no visible neighbour, including diagonals.",
+          "type": "string",
+          "const": "stray_pixel"
+        },
+        {
+          "description": "Large single-colour areas that usually want shading.",
+          "type": "string",
+          "const": "flat_region"
+        },
+        {
+          "description": "Art drawn as k×k blocks (k > 1) instead of one pixel per art pixel.",
+          "type": "string",
+          "const": "pixel_scale"
+        },
+        {
+          "description": "Runs that break the detected block grid (mixed pixel sizes).",
+          "type": "string",
+          "const": "off_grid"
+        }
+      ]
+    },
+    "CheckResult": {
+      "type": "object",
+      "properties": {
+        "hint": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/CheckId"
+        },
+        "measured": {
+          "description": "Fails when `measured > threshold`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "regions": {
+          "description": "Up to [`MAX_REGIONS`] offending areas, ordered by frame, then y, then x.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Region"
+          }
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "threshold": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "status",
+        "measured",
+        "threshold",
+        "hint",
+        "regions"
+      ]
+    },
+    "Region": {
+      "description": "A rectangle inside one frame, in frame pixel coordinates.",
+      "type": "object",
+      "properties": {
+        "frame": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "x": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "frame",
+        "x",
+        "y",
+        "w",
+        "h"
+      ]
+    },
+    "Severity": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "warning",
+            "info"
+          ]
+        },
+        {
+          "description": "Makes `summary.ok` false.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "Status": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail"
+          ]
+        },
+        {
+          "description": "Not applicable to this input (for example, no palette).",
+          "type": "string",
+          "const": "skipped"
+        }
+      ]
+    },
+    "Summary": {
+      "description": "Counts of failed checks by severity. `ok` is true when no error-severity check failed.",
+      "type": "object",
+      "properties": {
+        "errors": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "infos": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "errors",
+        "warnings",
+        "infos",
+        "ok"
+      ]
+    }
+  }
+}

@@ -29,9 +29,11 @@ target/debug/kilnlight --json op --project target/cli-demo-project \
   --json-op '{"type":"set_layer_visible","params":{"name":"shell","visible":false}}'
 target/debug/kilnlight --json export --project target/cli-demo-project \
   --out target/cli-demo-export --lit
+target/debug/kilnlight lint --project target/cli-demo-project
 ```
 
-See the [CLI guide](docs/CLI.md) for the JSON contract and command reference.
+See the [CLI guide](docs/CLI.md) for the JSON contract and command reference, and the [lint guide](docs/LINT.md) for
+the report format and CI usage.
 
 ## What the core provides
 

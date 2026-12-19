@@ -68,6 +68,7 @@ dependencies = [
  "kilnlight-core",
  "kilnlight-io",
  "kilnlight-light",
+ "kilnlight-lint",
  "serde_json",
 ]
 
@@ -98,6 +99,16 @@ version = "0.1.0"
 dependencies = [
  "kilnlight-core",
  "kilnlight-io",
+]
+
+[[package]]
+name = "kilnlight-lint"
+version = "0.1.0"
+dependencies = [
+ "kilnlight-core",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

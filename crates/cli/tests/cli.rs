@@ -307,3 +307,57 @@ fn non_utf8_arguments_report_json_usage_when_requested() {
     let value: Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(value["error"]["code"], "E_CLI_USAGE");
 }
+
+#[test]
+fn lints_project_and_reports_pass() {
+    let s = scratch("lint-project");
+    let indexed = fixture().replace("generated-rgba", "generated-indexed");
+    cli(&["import-aseprite", "--in", &indexed, "--out", &s.at("proj")]).unwrap();
+    let v = cli(&["lint", "--project", &s.at("proj")]).unwrap();
+    assert_eq!(
+        (v["ok"].as_bool(), v["passed"].as_bool()),
+        (Some(true), Some(true))
+    );
+    assert_eq!(v["report"]["checks"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn lint_png_flags_off_palette_pixels_with_exit_3() {
+    let s = scratch("lint-png");
+    let img = PixelBuffer::from_raw(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+    fs::write(s.0.join("in.png"), encode_png(&img).unwrap()).unwrap();
+    fs::write(s.0.join("pal.hex"), "ff0000\n").unwrap();
+    let (png, pal) = (s.at("in.png"), s.at("pal.hex"));
+    let v = cli(&["lint", "--png", &png, "--palette", &pal]).unwrap();
+    assert_eq!(v["passed"], false);
+    assert_eq!(v["report"]["checks"][0]["id"], "palette_fit");
+    assert_eq!(v["report"]["checks"][0]["status"], "fail");
+    let bin = Command::new(env!("CARGO_BIN_EXE_kilnlight"))
+        .args(["--json", "lint", "--png", &png, "--palette", &pal])
+        .output()
+        .unwrap();
+    assert_eq!(bin.status.code(), Some(3));
+}
+
+#[test]
+fn lint_rejects_frame_width_that_does_not_divide_png() {
+    let s = scratch("lint-width");
+    fs::write(
+        s.0.join("in.png"),
+        encode_png(&PixelBuffer::new(4, 1).unwrap()).unwrap(),
+    )
+    .unwrap();
+    let err = cli(&["lint", "--png", &s.at("in.png"), "--frame-width", "3"]).unwrap_err();
+    assert_eq!(err.code, "E_INVALID_DOCUMENT");
+}
+
+#[test]
+fn lint_requires_exactly_one_input() {
+    for args in [
+        &["lint"][..],
+        &["lint", "--project", "a", "--png", "b.png"],
+        &["lint", "--project", "a", "--frame-width", "2"],
+    ] {
+        assert_eq!(cli(args).unwrap_err().code, "E_CLI_USAGE", "{args:?}");
+    }
+}

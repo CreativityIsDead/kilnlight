@@ -24,7 +24,7 @@ fn main() -> ExitCode {
             } else {
                 println!("{}", text(&value));
             }
-            0
+            if value["passed"] == false { 3 } else { 0 }
         }
         Err(e) => report(json, e),
     };
@@ -47,6 +47,31 @@ fn text(v: &Value) -> String {
     }
     if let Some(version) = v["version"].as_str() {
         return format!("kilnlight {version}");
+    }
+    if let Some(checks) = v["report"]["checks"].as_array() {
+        let mut lines: Vec<String> = checks
+            .iter()
+            .filter(|c| c["status"] == "fail")
+            .map(|c| {
+                format!(
+                    "{} {}: {} (threshold {}) - {}",
+                    c["severity"].as_str().unwrap_or_default(),
+                    c["id"].as_str().unwrap_or_default(),
+                    c["measured"],
+                    c["threshold"],
+                    c["hint"].as_str().unwrap_or_default()
+                )
+            })
+            .collect();
+        lines.push(
+            if v["passed"] == true {
+                "lint passed"
+            } else {
+                "lint failed"
+            }
+            .into(),
+        );
+        return lines.join("\n");
     }
     let mut line = format!("{}: ok", v["command"].as_str().unwrap_or_default());
     if let Some(op) = v["type"].as_str() {

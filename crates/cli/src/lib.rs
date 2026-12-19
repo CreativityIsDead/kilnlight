@@ -12,6 +12,8 @@ use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
 use kilnlight_io::png::decode_png;
 use kilnlight_io::project::{load_project, save_project};
 use kilnlight_light::render::render_lit;
+use kilnlight_lint::lint::{lint, lint_document};
+use kilnlight_lint::report::LintReport;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
@@ -27,8 +29,11 @@ commands:
   light           --project <dir> --out <dir>
   export          --project <dir> --out <dir> [--lit] [--scale 1..16] [--columns N]
                   [--palette gpl|hex|json]...
+  lint            --project <dir>
+  lint            --png <file.png> [--frame-width N] [--palette <file.gpl|.hex|.json>]
 
---json prints one JSON object on stdout. Exit codes: 0 ok, 1 failed, 2 bad arguments or op JSON.
+--json prints one JSON object on stdout.
+Exit codes: 0 ok, 1 failed, 2 bad arguments or op JSON, 3 lint ran and an error-severity check failed.
 Operations: schemas/op.v1.schema.json. Export files: docs/EXPORT.md.";
 
 /// A failure with a stable code, a message and what to do next. Same shape as io and core errors.
@@ -140,6 +145,25 @@ pub fn run(args: &[String]) -> Result<Value, CliError> {
                 &opts,
             )
         }
+        "lint" => {
+            let o = Opts::parse(
+                rest,
+                &["--project", "--png", "--frame-width", "--palette"],
+                &[],
+            )?;
+            let png_only = o.get("--frame-width")?.is_some() || o.get("--palette")?.is_some();
+            match (o.get("--project")?, o.get("--png")?) {
+                (Some(project), None) if !png_only => lint_project(Path::new(project)),
+                (None, Some(png)) => lint_png(
+                    Path::new(png),
+                    o.number("--frame-width")?,
+                    o.get("--palette")?.map(Path::new),
+                ),
+                _ => Err(CliError::usage(
+                    "give exactly one of --project or --png; --frame-width and --palette need --png",
+                )),
+            }
+        }
         other => Err(CliError::usage(format!("unknown command {other:?}"))),
     }
 }
@@ -207,6 +231,27 @@ pub fn export_project(
     opts: &ExportOptions,
 ) -> Result<Value, CliError> {
     exported("export", project, output, lit, opts)
+}
+
+/// Lints the visible layers of a project, flattened with their opacity, against its palette. Never writes.
+pub fn lint_project(project: &Path) -> Result<Value, CliError> {
+    Ok(lint_result(&lint_document(&load_project(project)?)?))
+}
+
+/// Lints a PNG strip of frames `frame_width` wide (default: the whole image is one frame). Never writes.
+pub fn lint_png(
+    input: &Path,
+    frame_width: Option<u32>,
+    palette: Option<&Path>,
+) -> Result<Value, CliError> {
+    let strip = decode_png(&read_file(input)?)?;
+    let palette = palette.map(read_palette).transpose()?;
+    let report = lint(
+        &strip,
+        frame_width.unwrap_or(strip.width()),
+        palette.as_ref(),
+    )?;
+    Ok(lint_result(&report))
 }
 
 /// `gpl`, `hex` or `json`; anything else is `E_UNKNOWN_FORMAT`.
@@ -315,6 +360,16 @@ fn summary(command: &str, output: &Path, doc: &Document) -> Value {
         "height": doc.height,
         "frame_count": doc.frames.len(),
         "layer_count": doc.layers.len(),
+    })
+}
+
+/// `ok` means the command ran; `passed` is the report's verdict.
+fn lint_result(report: &LintReport) -> Value {
+    json!({
+        "ok": true,
+        "command": "lint",
+        "passed": report.summary.ok,
+        "report": report,
     })
 }
 

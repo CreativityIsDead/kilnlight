@@ -18,7 +18,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap | CPU only; implementation: `planning/implementation-plan/lighting/` |
 | `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
-| `lint` | pixel-art quality report over PNG/GIF, JSON output | standalone module |
+| `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; one function per command returns the `--json` object |
 
 ## Document
@@ -42,8 +42,11 @@ Used identically by CLI (`kiln <type> --json`), MCP tools, tests and any UI. Und
 Integer or fixed-point math for pixel/lighting hot paths where feasible; seeded RNG passed explicitly; no time or
 environment reads in core. Golden tests compare bytes.
 
-## Lint report (contract sketch)
-`{ version, checks: [{ id, severity, region?, measured, threshold, hint }], summary }`. Check ids are stable.
+## Lint report (planned contract)
+`{ schema, frame_width, frame_height, frame_count, checks: [{ id, severity, status, measured, threshold, hint,
+regions }], summary: { errors, warnings, infos, ok } }`. Every check is always listed in a fixed order; ids are stable
+(ADR 0006). The generated contract is [`schemas/lint.v1.schema.json`](../schemas/lint.v1.schema.json); see
+[`docs/LINT.md`](LINT.md).
 
 ## Agent interface
 Typed ops with JSON Schemas first; MCP server later wraps the same ops. Instruction files stay short; rules live

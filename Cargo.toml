@@ -15,5 +15,6 @@ schemars = "1"
 kilnlight-core = { path = "crates/core" }
 kilnlight-io = { path = "crates/io" }
 kilnlight-light = { path = "crates/light" }
+kilnlight-lint = { path = "crates/lint" }
 png = "0.18"
 flate2 = "1"

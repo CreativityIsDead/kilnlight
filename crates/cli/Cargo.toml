@@ -14,4 +14,5 @@ path = "src/main.rs"
 kilnlight-core.workspace = true
 kilnlight-io.workspace = true
 kilnlight-light.workspace = true
+kilnlight-lint.workspace = true
 serde_json.workspace = true
