@@ -60,11 +60,14 @@ graphical interface.
 
 - **Cross-platform lighting verification:** local tests, golden images, coverage and performance checks pass. The
   three-OS CI matrix and review on owner-provided art remain.
-- **CLI and graphical app:** there is no standalone command-line program or editor.
+- **CLI and graphical app:** there is no standalone command-line program or editor yet. Plans with complete code
+  are ready for review: the [`kilnlight` CLI](../planning/implementation-plan/cli/README.md) and a
+  [browser viewer/editor](../planning/implementation-plan/viewer/README.md).
 - **External-tool export verification:** the export implementation and automated tests are in place, but the owner
   still needs to try the documented workflow in Aseprite, GIMP, Godot, and Unity. See
   [exporting sprites](EXPORT.md) and the [export plan](../planning/implementation-plan/export/README.md).
-- **Lint and agent interface:** pixel-art quality checks and MCP tools are still planned.
+- **Lint and agent interface:** pixel-art quality checks and MCP tools are planned
+  ([lint plan](../planning/implementation-plan/lint/README.md), [MCP plan](../planning/implementation-plan/mcp/README.md)).
 - **Some Aseprite content:** tilemaps are refused; groups are flattened into layers, and non-default group opacity
   or blend mode is not supported. Writing Aseprite files is not supported.
 
@@ -84,7 +87,7 @@ Rust program
     +-- kilnlight-core  -- pixels, palettes, documents, typed edits, undo/redo
 
 Planned:
-CLI / app / MCP / lint -- ways to use the same underlying data and operations
+CLI / browser viewer / MCP / lint -- ways to use the same underlying data and operations
 ```
 
 - **`kilnlight-core` is the foundation.** It holds the document and pixel data and defines supported edits. It is

@@ -27,13 +27,16 @@ kilnlight/
 ├─ crates/web/                    WASM viewer session and JavaScript bindings (M9)
 ├─ web/                           static browser viewer page (M9)
 ├─ schemas/                       generated JSON Schemas (document, op, export); do not hand-edit
-└─ scripts/art/                   stdlib Python fixture generator, offline tooling only
+├─ scripts/art/                   stdlib Python fixture generator, offline tooling only
+└─ scripts/web/build.sh           builds the viewer WASM bundle (M9)
 ```
 
 Crates: `crates/core` (M1, includes `ops` and pure composition, done), `crates/io` (M2, M3, and export implementation
 done; external-tool verification for M5 remains open),
 `crates/light` (M4, implemented in `planning/implementation-plan/lighting/`), `crates/cli` (M6, done: library commands
-and `kilnlight` binary in `src/lib.rs` and `src/main.rs`, integration tests in `tests/cli.rs`), later `lint`, `mcp`.
+and `kilnlight` binary in `src/lib.rs` and `src/main.rs`, integration tests in `tests/cli.rs`), `crates/lint`
+(M7, plus `schemas/lint.v1.schema.json`), `crates/mcp` (M8), `crates/web` with the static page `web/` and
+`scripts/web/build.sh` (M9); see `planning/implementation-plan/{cli,lint,mcp,viewer}/`.
 Dependencies point down only (`docs/ARCHITECTURE.md`).
 
 Skills are duplicated under `.claude/skills` and `.github/skills`; keep them identical

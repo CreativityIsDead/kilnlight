@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "width": 8,
+  "height": 8,
+  "palette": [
+    "#00000000",
+    "#45283cff",
+    "#fbf236ff",
+    "#847e87ff",
+    "#eec39aff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 200
+    },
+    {
+      "duration_ms": 200
+    }
+  ],
+  "layers": [
+    {
+      "name": "Layer 1",
+      "source": "layers/Layer_1.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "Layer 2",
+      "source": "layers/Layer_2.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "tags": [
+    {
+      "name": "Tag",
+      "from": 0,
+      "to": 1,
+      "direction": "forward",
+      "repeat": 0
+    },
+    {
+      "name": "Tag",
+      "from": 1,
+      "to": 2,
+      "direction": "forward",
+      "repeat": 0
+    },
+    {
+      "name": "Tag",
+      "from": 3,
+      "to": 4,
+      "direction": "forward",
+      "repeat": 0
+    },
+    {
+      "name": "Tag",
+      "from": 4,
+      "to": 4,
+      "direction": "forward",
+      "repeat": 0
+    }
+  ],
+  "lights": {
+    "ambient": 64,
+    "key": null,
+    "points": [],
+    "bands": 0
+  }
+}

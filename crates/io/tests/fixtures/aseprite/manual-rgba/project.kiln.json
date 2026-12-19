@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "width": 8,
+  "height": 8,
+  "palette": [
+    "#000000ff",
+    "#222034ff",
+    "#45283cff",
+    "#663931ff",
+    "#8f563bff",
+    "#df7126ff",
+    "#d9a066ff",
+    "#eec39aff",
+    "#fbf236ff",
+    "#99e550ff",
+    "#6abe30ff",
+    "#37946eff",
+    "#4b692fff",
+    "#524b24ff",
+    "#323c39ff",
+    "#3f3f74ff",
+    "#306082ff",
+    "#5b6ee1ff",
+    "#639bffff",
+    "#5fcde4ff",
+    "#cbdbfcff",
+    "#ffffffff",
+    "#9badb7ff",
+    "#847e87ff",
+    "#696a6aff",
+    "#595652ff",
+    "#76428aff",
+    "#ac3232ff",
+    "#d95763ff",
+    "#d77bbaff",
+    "#8f974aff",
+    "#8a6f30ff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 100
+    },
+    {
+      "duration_ms": 100
+    },
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "name": "Layer 1",
+      "source": "layers/Layer_1.png",
+      "visible": true,
+      "opacity": 255
+    },
+    {
+      "name": "Layer 2",
+      "source": "layers/Layer_2.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "tags": [
+    {
+      "name": "Tag",
+      "from": 0,
+      "to": 2,
+      "direction": "forward",
+      "repeat": 0
+    },
+    {
+      "name": "bro",
+      "from": 2,
+      "to": 2,
+      "direction": "forward",
+      "repeat": 0
+    }
+  ],
+  "lights": {
+    "ambient": 64,
+    "key": null,
+    "points": [],
+    "bands": 0
+  }
+}

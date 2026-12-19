@@ -63,9 +63,19 @@ follow this guide:
 
 | tool | expected | result |
 |---|---|---|
-| Aseprite | frames line up with `export.json`; palette identical | |
-| GIMP | layer pixels crisp; palette colours exact | |
-| Godot 4 | animation plays; no bleeding with nearest filter | |
-| Unity | grid slices match frames; point filter, no compression | |
+| Aseprite | synthetic fixtures open and export correct canvas, frame dimensions, frame durations, and color mode; a normal project round-trip preserves layers and tags | **Aseprite 1.3.18.7-5-gd961cbb15-dev confirmed frame output and metadata for `generated-rgba`, `generated-indexed`, `manual-rgba`, and `manual-indexed`. Both manual real-saved projects round-trip correctly; CLI and focused Rust tests pass** |
+| GIMP | open `layers/*.png`; pixels stay crisp at 400% zoom; `palette.gpl` colours match exactly | **Pending owner verification** |
+| Godot 4 | `flat.png` imports with nearest filtering; each frame animates in the intended order; no edge bleeding | **Pending owner verification** |
+| Unity | grid slices match frame size; Point filtering and No Compression are retained; no frame overlap | **Pending owner verification** |
 
-The owner should fill the result column after trying the workflow.
+Use this sample data for a consistent check:
+
+- Canvas: 16 × 16 or 32 × 32 pixels.
+- Layers: at least 2, with 1 transparent area and 1 fully opaque area.
+- Frames: at least 4.
+- Palette: 4–8 colours.
+- Animation tag: one named tag.
+- Export: run once with `columns: 0`, once with `columns: 2`, and test scale `1` and `3`.
+
+For each tool, record `Pass`, `Fail`, or `Not tested`, plus the tool version and the exact issue if anything differs.
+Do not report Aseprite as passing until a file actually saved by Aseprite itself has been imported and checked.

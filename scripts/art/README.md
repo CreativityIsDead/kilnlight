@@ -2,6 +2,7 @@
 
 `generate_aseprite_fixture.py` writes an original, deterministic `.aseprite` file and the Kilnlight project it must
 import as. Python 3.9+ standard library only; no network, no third-party art. Same scenario → same bytes.
+These generated files are provenance-known test fixtures, not evidence of real-Aseprite compatibility.
 
 ```sh
 python3 scripts/art/generate_aseprite_fixture.py --scenario generated-rgba --output crates/io/tests/fixtures/aseprite
