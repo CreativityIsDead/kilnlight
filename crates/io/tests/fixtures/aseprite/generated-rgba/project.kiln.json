@@ -33,8 +33,8 @@
     {
       "name": "shadow",
       "source": "layers/shadow.png",
-      "visible": true,
-      "opacity": 66
+      "visible": false,
+      "opacity": 255
     }
   ],
   "tags": [
@@ -45,19 +45,5 @@
       "direction": "ping_pong",
       "repeat": 0
     }
-  ],
-  "lights": {
-    "ambient": 20,
-    "key": {
-      "direction": [
-        -1,
-        1,
-        1
-      ],
-      "color": "#ffffffff",
-      "intensity": 255
-    },
-    "points": [],
-    "bands": 110
-  }
+  ]
 }
