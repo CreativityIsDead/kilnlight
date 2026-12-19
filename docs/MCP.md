@@ -55,5 +55,10 @@ Other command errors retain the stable codes returned by the CLI's I/O, core, an
 
 ## Path sandbox
 
-All paths must be relative to `--root`. Parent traversal and absolute paths are rejected. Existing path components
-are canonicalised before use, so a symlink that points outside the root is rejected before a tool reads or writes.
+All tool paths must be relative to `--root`; parent traversal and absolute paths are rejected. Before project
+commands read or update pixel data, the server reads the manifest and checks every layer and normal-map path.
+Existing targets are canonicalised; for a target that does not exist yet, its nearest existing ancestor is
+canonicalised. A symlink that resolves outside the canonical root is rejected.
+
+The check and the command's subsequent file access are separate operations. An external process that changes a
+symlink between them can race the check; this TOCTOU case is not prevented.

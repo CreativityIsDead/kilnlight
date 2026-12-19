@@ -1,15 +1,20 @@
 use crate::root::Root;
 use kilnlight_cli::{CliError, apply_operation, export_project, import_aseprite, import_png};
 use kilnlight_cli::{inspect_project, light_project, lint_png, lint_project, palette_format};
+use kilnlight_core::document::Document;
 use kilnlight_core::ops::Op;
+use kilnlight_io::error::Error as IoError;
 use kilnlight_io::export::ExportOptions;
+use kilnlight_io::paths::safe_relative;
+use kilnlight_io::project::MANIFEST;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -104,6 +109,29 @@ impl Kilnlight {
         self.root.resolve(rel)
     }
 
+    fn project(&self, rel: &str) -> Result<PathBuf, CliError> {
+        let project = self.at(rel)?;
+        let manifest = self
+            .root
+            .resolve(&Path::new(rel).join(MANIFEST).to_string_lossy())?;
+        let json = fs::read_to_string(&manifest).map_err(|e| {
+            CliError::from(IoError::Read {
+                path: manifest,
+                reason: e.to_string(),
+            })
+        })?;
+        let doc = Document::from_json(&json)?;
+        for layer_path in doc
+            .layers
+            .iter()
+            .flat_map(|layer| std::iter::once(&layer.source).chain(layer.normals.iter()))
+        {
+            let path = Path::new(rel).join(safe_relative(layer_path)?);
+            self.root.resolve(&path.to_string_lossy())?;
+        }
+        Ok(project)
+    }
+
     fn opt(&self, rel: Option<&str>) -> Result<Option<PathBuf>, CliError> {
         rel.map(|r| self.at(r)).transpose()
     }
@@ -174,7 +202,7 @@ impl Kilnlight {
         description = "Apply one typed operation to a project and save it; on error the project is unchanged."
     )]
     async fn apply_op(&self, Parameters(a): Parameters<ApplyOpArgs>) -> CallToolResult {
-        let project = match self.at(&a.project) {
+        let project = match self.project(&a.project) {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
@@ -186,7 +214,7 @@ impl Kilnlight {
         description = "Render the project's lit frames into an output folder. Never changes the project."
     )]
     async fn light(&self, Parameters(a): Parameters<LightArgs>) -> CallToolResult {
-        let (project, output) = match (self.at(&a.project), self.at(&a.output)) {
+        let (project, output) = match (self.project(&a.project), self.at(&a.output)) {
             (Ok(p), Ok(o)) => (p, o),
             (Err(e), _) | (_, Err(e)) => return failed(e),
         };
@@ -197,7 +225,7 @@ impl Kilnlight {
         description = "Export layer strips, a flattened sheet, a manifest and palettes into an output folder."
     )]
     async fn export(&self, Parameters(a): Parameters<ExportArgs>) -> CallToolResult {
-        let (project, output) = match (self.at(&a.project), self.at(&a.output)) {
+        let (project, output) = match (self.project(&a.project), self.at(&a.output)) {
             (Ok(p), Ok(o)) => (p, o),
             (Err(e), _) | (_, Err(e)) => return failed(e),
         };
@@ -221,7 +249,10 @@ impl Kilnlight {
     )]
     async fn lint(&self, Parameters(a): Parameters<LintArgs>) -> CallToolResult {
         let paths = (
-            self.opt(a.project.as_deref()),
+            a.project
+                .as_deref()
+                .map(|project| self.project(project))
+                .transpose(),
             self.opt(a.png.as_deref()),
             self.opt(a.palette.as_deref()),
         );
@@ -241,7 +272,7 @@ impl Kilnlight {
         description = "Summarise a project: size, frames, layers, tags, palette and lights. Never writes."
     )]
     async fn inspect(&self, Parameters(a): Parameters<InspectArgs>) -> CallToolResult {
-        let project = match self.at(&a.project) {
+        let project = match self.project(&a.project) {
             Ok(p) => p,
             Err(e) => return failed(e),
         };

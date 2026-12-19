@@ -163,6 +163,47 @@ async fn escaping_path_is_rejected_before_writing() {
     assert!(!s.0.join("../escape").exists());
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn rejects_layer_directory_symlink_outside_root_before_applying_op() {
+    let s = scratch("layer-symlink");
+    let outside = scratch("layer-target");
+    let client = connect(&s.0).await;
+    let result = call(
+        &client,
+        "import_aseprite",
+        json!({ "input": "sprite.aseprite", "output": "proj" }),
+    )
+    .await;
+    assert_eq!(result.is_error, Some(false), "{result:?}");
+
+    let project = s.0.join("proj");
+    let layers = project.join("layers");
+    let outside_layers = outside.0.join("layer-files");
+    fs::rename(&layers, &outside_layers).unwrap();
+    std::os::unix::fs::symlink(&outside_layers, &layers).unwrap();
+    let before = files(&outside_layers);
+    let manifest = project.join("project.kiln.json");
+    let manifest_before = fs::read(&manifest).unwrap();
+
+    let result = call(
+        &client,
+        "apply_op",
+        json!({
+            "project": "proj",
+            "op": {
+                "type": "set_layer_visible",
+                "params": { "name": "shell", "visible": false }
+            }
+        }),
+    )
+    .await;
+
+    assert_eq!(code(&result), "E_UNSAFE_PATH");
+    assert_eq!(files(&outside_layers), before);
+    assert_eq!(fs::read(manifest).unwrap(), manifest_before);
+}
+
 #[tokio::test]
 async fn invalid_op_returns_error_and_keeps_project() {
     let s = scratch("bad-op");
