@@ -1,6 +1,6 @@
-//! The individual checks. Each scans every frame of a strip once; all maths is integer.
+//! Integer-only pixel-art checks; grid detection rescans runs to avoid retaining an unbounded region list.
 
-use crate::report::{CheckId, CheckResult, Region};
+use crate::report::{CheckId, CheckResult, MAX_REGIONS, Region};
 use kilnlight_core::palette::Palette;
 use kilnlight_core::pixels::PixelBuffer;
 use std::collections::BTreeSet;
@@ -55,6 +55,34 @@ fn dot(frame: usize, x: u32, y: u32) -> Region {
     }
 }
 
+#[derive(Default)]
+struct Findings {
+    measured: u64,
+    regions: Vec<Region>,
+}
+
+impl Findings {
+    fn record(&mut self, region: Region) {
+        self.measured += 1;
+        let key = (region.frame, region.y, region.x);
+        if self.regions.len() == MAX_REGIONS
+            && self
+                .regions
+                .last()
+                .is_some_and(|last| key >= (last.frame, last.y, last.x))
+        {
+            return;
+        }
+        let index = self.regions.partition_point(|r| (r.frame, r.y, r.x) <= key);
+        self.regions.insert(index, region);
+        self.regions.truncate(MAX_REGIONS);
+    }
+
+    fn result(self, id: CheckId, threshold: u64) -> CheckResult {
+        CheckResult::measured(id, self.measured, threshold, self.regions)
+    }
+}
+
 /// Visible pixels whose RGB matches no visible palette entry. Skipped without a visible palette colour.
 pub(crate) fn palette_fit(frames: Frames, palette: Option<&Palette>) -> CheckResult {
     let rgb: BTreeSet<[u8; 3]> = palette
@@ -66,15 +94,14 @@ pub(crate) fn palette_fit(frames: Frames, palette: Option<&Palette>) -> CheckRes
     if rgb.is_empty() {
         return CheckResult::skipped(CheckId::PaletteFit);
     }
-    let bad: Vec<Region> = frames
-        .cells()
-        .filter(|&(f, x, y)| {
-            let p = frames.px(f, x, y);
-            p[3] != 0 && !rgb.contains(&[p[0], p[1], p[2]])
-        })
-        .map(|(f, x, y)| dot(f, x, y))
-        .collect();
-    CheckResult::measured(CheckId::PaletteFit, bad.len() as u64, 0, bad)
+    let mut bad = Findings::default();
+    for (f, x, y) in frames.cells() {
+        let pixel = frames.px(f, x, y);
+        if pixel[3] != 0 && !rgb.contains(&[pixel[0], pixel[1], pixel[2]]) {
+            bad.record(dot(f, x, y));
+        }
+    }
+    bad.result(CheckId::PaletteFit, 0)
 }
 
 /// Visible pixels whose eight neighbours inside the frame are all transparent.
@@ -85,12 +112,13 @@ pub(crate) fn stray_pixel(frames: Frames) -> CheckResult {
                 .all(|nx| (nx, ny) == (x, y) || !frames.visible(f, nx, ny))
         })
     };
-    let bad: Vec<Region> = frames
-        .cells()
-        .filter(|&(f, x, y)| frames.visible(f, x, y) && lonely(f, x, y))
-        .map(|(f, x, y)| dot(f, x, y))
-        .collect();
-    CheckResult::measured(CheckId::StrayPixel, bad.len() as u64, 0, bad)
+    let mut bad = Findings::default();
+    for (f, x, y) in frames.cells() {
+        if frames.visible(f, x, y) && lonely(f, x, y) {
+            bad.record(dot(f, x, y));
+        }
+    }
+    bad.result(CheckId::StrayPixel, 0)
 }
 
 /// 4-connected areas of one visible RGBA colour with at least [`FLAT_MIN_AREA`] pixels and a bounding box of at
@@ -99,7 +127,7 @@ pub(crate) fn flat_region(frames: Frames) -> CheckResult {
     let (w, h) = (frames.width, frames.height);
     let mut seen = vec![false; w as usize * h as usize];
     let mut stack = Vec::new();
-    let mut found = Vec::new();
+    let mut found = Findings::default();
     for f in 0..frames.count {
         seen.fill(false);
         for (sy, sx) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
@@ -132,7 +160,7 @@ pub(crate) fn flat_region(frames: Frames) -> CheckResult {
             }
             let (bw, bh) = (x1 - x0 + 1, y1 - y0 + 1);
             if area >= FLAT_MIN_AREA && bw >= FLAT_MIN_SIDE && bh >= FLAT_MIN_SIDE {
-                found.push(Region {
+                found.record(Region {
                     frame: f,
                     x: x0,
                     y: y0,
@@ -142,20 +170,19 @@ pub(crate) fn flat_region(frames: Frames) -> CheckResult {
             }
         }
     }
-    CheckResult::measured(CheckId::FlatRegion, found.len() as u64, 0, found)
+    found.result(CheckId::FlatRegion, 0)
 }
 
 /// Runs of one RGBA colour along rows and columns that touch neither frame edge (edge runs depend on where the
 /// sprite sits, not on its pixel size).
-fn interior_runs(frames: Frames) -> Vec<(u32, Region)> {
-    let mut runs = Vec::new();
+fn for_each_interior_run(frames: Frames, mut visit: impl FnMut(u32, Region)) {
     for f in 0..frames.count {
         for y in 0..frames.height {
             let mut start = 0;
             for x in 1..=frames.width {
                 if x == frames.width || frames.px(f, x, y) != frames.px(f, start, y) {
                     if start > 0 && x < frames.width {
-                        runs.push((
+                        visit(
                             x - start,
                             Region {
                                 frame: f,
@@ -164,7 +191,7 @@ fn interior_runs(frames: Frames) -> Vec<(u32, Region)> {
                                 w: x - start,
                                 h: 1,
                             },
-                        ));
+                        );
                     }
                     start = x;
                 }
@@ -175,7 +202,7 @@ fn interior_runs(frames: Frames) -> Vec<(u32, Region)> {
             for y in 1..=frames.height {
                 if y == frames.height || frames.px(f, x, y) != frames.px(f, x, start) {
                     if start > 0 && y < frames.height {
-                        runs.push((
+                        visit(
                             y - start,
                             Region {
                                 frame: f,
@@ -184,31 +211,38 @@ fn interior_runs(frames: Frames) -> Vec<(u32, Region)> {
                                 w: 1,
                                 h: y - start,
                             },
-                        ));
+                        );
                     }
                     start = y;
                 }
             }
         }
     }
-    runs
 }
 
 /// `[pixel_scale, off_grid]`. The block size is the largest k in 2..=[`GRID_MAX_SCALE`] that divides at least
 /// [`GRID_SHARE_PERCENT`]% of interior runs; `pixel_scale` measures it (1 if none). `off_grid` counts runs k does
 /// not divide and is skipped when k = 1. Both are skipped with fewer than [`GRID_MIN_RUNS`] interior runs.
 pub(crate) fn pixel_grid(frames: Frames) -> [CheckResult; 2] {
-    let runs = interior_runs(frames);
-    if runs.len() < GRID_MIN_RUNS {
+    let mut run_count = 0;
+    let mut fits = [0usize; GRID_MAX_SCALE as usize - 1];
+    for_each_interior_run(frames, |length, _| {
+        run_count += 1;
+        for k in 2..=GRID_MAX_SCALE {
+            if length % k == 0 {
+                fits[(k - 2) as usize] += 1;
+            }
+        }
+    });
+    if run_count < GRID_MIN_RUNS {
         return [
             CheckResult::skipped(CheckId::PixelScale),
             CheckResult::skipped(CheckId::OffGrid),
         ];
     }
-    let block = (2..=GRID_MAX_SCALE).rev().find(|k| {
-        let fits = runs.iter().filter(|(len, _)| len % k == 0).count();
-        fits * 100 >= runs.len() * GRID_SHARE_PERCENT
-    });
+    let block = (2..=GRID_MAX_SCALE)
+        .rev()
+        .find(|k| fits[(k - 2) as usize] * 100 >= run_count * GRID_SHARE_PERCENT);
     let scale = CheckResult::measured(
         CheckId::PixelScale,
         u64::from(block.unwrap_or(1)),
@@ -218,13 +252,11 @@ pub(crate) fn pixel_grid(frames: Frames) -> [CheckResult; 2] {
     let Some(k) = block else {
         return [scale, CheckResult::skipped(CheckId::OffGrid)];
     };
-    let off: Vec<Region> = runs
-        .into_iter()
-        .filter(|(len, _)| len % k != 0)
-        .map(|(_, r)| r)
-        .collect();
-    [
-        scale,
-        CheckResult::measured(CheckId::OffGrid, off.len() as u64, 0, off),
-    ]
+    let mut off = Findings::default();
+    for_each_interior_run(frames, |length, region| {
+        if length % k != 0 {
+            off.record(region);
+        }
+    });
+    [scale, off.result(CheckId::OffGrid, 0)]
 }

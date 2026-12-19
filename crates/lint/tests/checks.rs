@@ -5,7 +5,7 @@ use kilnlight_core::compose::scale;
 use kilnlight_core::palette::Palette;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_lint::lint::lint;
-use kilnlight_lint::report::{CheckId, CheckResult, LintReport, Region, Status};
+use kilnlight_lint::report::{CheckId, CheckResult, LintReport, MAX_REGIONS, Region, Status};
 
 const INK: [u8; 4] = [20, 20, 40, 255];
 const SKIN: [u8; 4] = [230, 180, 140, 255];
@@ -88,6 +88,19 @@ fn palette_fit_ignores_transparent_pixels_and_alpha() {
 fn palette_fit_is_skipped_without_a_palette() {
     let r = lint(&art(&["x"]), 1, None).unwrap();
     assert_eq!(check(&r, CheckId::PaletteFit).status, Status::Skipped);
+}
+
+#[test]
+fn palette_fit_caps_regions_but_counts_all_pixels() {
+    let row: String = (0..100)
+        .map(|x| if x % 2 == 0 { 'x' } else { '.' })
+        .collect();
+    let report = lint(&art(&[&row]), 100, Some(&palette())).unwrap();
+    let result = check(&report, CheckId::PaletteFit);
+    assert_eq!(result.measured, 50);
+    assert_eq!(result.regions.len(), MAX_REGIONS);
+    assert_eq!(result.regions.first().unwrap().x, 0);
+    assert_eq!(result.regions.last().unwrap().x, 62);
 }
 
 #[test]

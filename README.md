@@ -5,11 +5,11 @@ typed, reproducible operations.
 
 ## Current status
 
-Three Rust library crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition
-and operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
-and sprite export), and
-`kilnlight-light` (deterministic CPU lighting and palette snapping), and `kilnlight-cli` (the `kilnlight` executable
-for importing, editing, lighting, and exporting projects). There is no desktop interface.
+Five Rust crates are available: `kilnlight-core` (pixel, palette, document, lighting-parameter, composition and
+operation types), `kilnlight-io` (PNG import/export, GPL/HEX/JSON palettes, Aseprite import, project folders on disk,
+and sprite export), `kilnlight-light` (deterministic CPU lighting and palette snapping), `kilnlight-lint` (pixel-art
+checks with stable JSON reports), and `kilnlight-cli` (the `kilnlight` executable and shared commands for importing,
+editing, lighting, linting, and exporting projects). There is no desktop interface.
 
 The [art-fixture generator](planning/implementation-plan/art-generation/README.md) is available as offline
 repository tooling. Lighting and sprite export implementations and their tests are in place; cross-platform lighting
