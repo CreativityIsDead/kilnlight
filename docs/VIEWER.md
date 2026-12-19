@@ -21,6 +21,8 @@ supports integer zoom. The layer panel selects a drawing layer and changes visib
 swatches choose a pencil colour (the transparent swatch erases); a completed stroke is one undoable operation.
 The light controls edit ambient, key, and point lights. Undo and redo are also available through Ctrl+Z and
 Ctrl+Shift+Z.
+While Lit preview is enabled, **Show light sources** draws a numbered crosshair and radius ring at each
+in-frame point light. The markers are preview-only overlays and are not saved in the project or exported pixels.
 
 Chromium-based browsers can use **Open folder for saving** and **Save** to write the project files back. In other
 browsers, use **Download edits** to save an `ops.json` file, then apply it to a project directory:
@@ -50,5 +52,22 @@ Run this checklist in Chromium and Firefox:
 | hide a layer, change opacity, undo, redo (buttons and Ctrl+Z / Ctrl+Shift+Z) | | |
 | pencil stroke on the selected layer; one undo removes the whole stroke | | |
 | add a point light, change ambient | | |
+| add a point light and see its numbered source marker and radius | | |
+| change point-light x/y; marker moves to the new position | | |
+| move a point light outside frame bounds; no marker is drawn | | |
+| toggle Show light sources off and on | | |
+| disable Lit; source markers disappear while the edit remains in the lights panel | | |
 | Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | | |
 | a bad edit shows `code: message` and hint; nothing changes | | |
+
+### Point-light source markers
+
+1. Open a project and enable Lit.
+2. Add a point light near the visible sprite.
+3. Confirm the preview shows a numbered crosshair and dashed radius ring.
+4. Change the point-light x and y values and confirm the crosshair moves.
+5. Change zoom and confirm the marker and ring stay aligned with the document coordinates.
+6. Set x or y outside the frame and confirm no marker is drawn.
+7. Toggle **Show light sources** off and on.
+8. Disable Lit and confirm the marker disappears; re-enable Lit and confirm it returns.
+9. Undo and redo the point-light edit and confirm the marker follows the document state.

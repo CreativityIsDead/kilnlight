@@ -84,7 +84,61 @@ function draw() {
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(tile, 0, 0, canvas.width, canvas.height);
+  drawLightMarkers(ctx);
   $("frame").value = state.frame;
+}
+
+function drawLightMarkers(ctx) {
+  if (!state.doc || !$("lit").checked || !$("show-light-sources").checked) return;
+
+  const points = state.doc.lights?.points ?? [];
+  ctx.save();
+  for (const [index, point] of points.entries()) {
+    const cx = (point.x + 0.5) * state.zoom;
+    const cy = (point.y + 0.5) * state.zoom;
+    if (cx < 0 || cy < 0 ||
+        cx >= state.doc.width * state.zoom ||
+        cy >= state.doc.height * state.zoom) continue;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, point.radius * state.zoom, 0, Math.PI * 2);
+    ctx.setLineDash([Math.max(2, state.zoom), Math.max(2, state.zoom)]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const arm = Math.max(2, state.zoom);
+    ctx.beginPath();
+    ctx.moveTo(cx - arm, cy);
+    ctx.lineTo(cx + arm, cy);
+    ctx.moveTo(cx, cy - arm);
+    ctx.lineTo(cx, cy + arm);
+    ctx.lineWidth = Math.max(2, Math.floor(state.zoom / 3));
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(1, state.zoom * 0.35), 0, Math.PI * 2);
+    ctx.fillStyle = point.color;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.lineWidth = Math.max(1, state.zoom / 8);
+    ctx.stroke();
+
+    ctx.font = `${Math.max(10, state.zoom)}px sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.95)";
+    ctx.strokeText(String(index + 1), cx + arm, cy - arm);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(String(index + 1), cx + arm, cy - arm);
+  }
+  ctx.restore();
 }
 
 function apply(op) {
@@ -291,6 +345,7 @@ $("save").addEventListener("click", () => save().catch((e) => showError(String(e
 $("download").addEventListener("click", downloadEdits);
 $("play").addEventListener("click", play);
 $("lit").addEventListener("change", draw);
+$("show-light-sources").addEventListener("change", draw);
 $("zoom").addEventListener("change", () => ((state.zoom = Number($("zoom").value)), draw()));
 $("frame").addEventListener("input", () => ((state.frame = Number($("frame").value)), draw()));
 $("tag").addEventListener("change", () => state.playing && (play(), play()));
