@@ -22,7 +22,8 @@ swatches choose a pencil colour (the transparent swatch erases); a completed str
 The light controls edit ambient, key, and point lights. Undo and redo are also available through Ctrl+Z and
 Ctrl+Shift+Z.
 While Lit preview is enabled, **Show light sources** draws a numbered crosshair and radius ring at each
-in-frame point light. The markers are preview-only overlays and are not saved in the project or exported pixels.
+point light. A source outside the frame is shown at the nearest canvas edge. The markers are preview-only
+overlays and are not saved in the project or exported pixels.
 
 Chromium-based browsers can use **Open folder for saving** and **Save** to write the project files back. In other
 browsers, use **Download edits** to save an `ops.json` file, then apply it to a project directory:
@@ -54,7 +55,7 @@ Run this checklist in Chromium and Firefox:
 | add a point light, change ambient | | |
 | add a point light and see its numbered source marker and radius | | |
 | change point-light x/y; marker moves to the new position | | |
-| move a point light outside frame bounds; no marker is drawn | | |
+| move a point light outside frame bounds; marker clamps to the nearest canvas edge | | |
 | toggle Show light sources off and on | | |
 | disable Lit; source markers disappear while the edit remains in the lights panel | | |
 | Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | | |
@@ -67,7 +68,7 @@ Run this checklist in Chromium and Firefox:
 3. Confirm the preview shows a numbered crosshair and dashed radius ring.
 4. Change the point-light x and y values and confirm the crosshair moves.
 5. Change zoom and confirm the marker and ring stay aligned with the document coordinates.
-6. Set x or y outside the frame and confirm no marker is drawn.
+6. Set x or y outside the frame and confirm a numbered marker appears at the nearest canvas edge.
 7. Toggle **Show light sources** off and on.
 8. Disable Lit and confirm the marker disappears; re-enable Lit and confirm it returns.
 9. Undo and redo the point-light edit and confirm the marker follows the document state.

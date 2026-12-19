@@ -94,11 +94,12 @@ function drawLightMarkers(ctx) {
   const points = state.doc.lights?.points ?? [];
   ctx.save();
   for (const [index, point] of points.entries()) {
-    const cx = (point.x + 0.5) * state.zoom;
-    const cy = (point.y + 0.5) * state.zoom;
-    if (cx < 0 || cy < 0 ||
-        cx >= state.doc.width * state.zoom ||
-        cy >= state.doc.height * state.zoom) continue;
+    const sourceX = (point.x + 0.5) * state.zoom;
+    const sourceY = (point.y + 0.5) * state.zoom;
+    const canvasWidth = state.doc.width * state.zoom;
+    const canvasHeight = state.doc.height * state.zoom;
+    const cx = Math.max(0, Math.min(canvasWidth, sourceX));
+    const cy = Math.max(0, Math.min(canvasHeight, sourceY));
 
     ctx.beginPath();
     ctx.arc(cx, cy, point.radius * state.zoom, 0, Math.PI * 2);
