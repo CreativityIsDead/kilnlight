@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Blank scene",
+    "prompt": "empty canvas ready for layers",
+    "mode": "detail",
+    "seed": 1
+  },
+  "canvas": { "width": 64, "height": 64, "export_scale": 4 },
+  "palette": {
+    "name": "blank",
+    "colors": ["#1a1a1a", "#4a4a4a", "#9a9a9a", "#f0f0f0"],
+    "ramps": { "gray": [0, 1, 2, 3] }
+  },
+  "layers": [
+    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "gray", "bands": 3 } }
+  ]
+}

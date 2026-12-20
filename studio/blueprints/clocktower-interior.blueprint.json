@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Clocktower interior",
+    "prompt": "clocktower interior with arched windows, gears and hanging lanterns",
+    "mode": "detail",
+    "seed": 2205
+  },
+  "canvas": { "width": 320, "height": 180, "export_scale": 4 },
+  "palette": {
+    "name": "clocktower",
+    "colors": [
+      "#1b2230", "#2d3a4e", "#4d6278", "#7f93a6", "#c5d0d8",
+      "#2a1c18", "#5a3328", "#8a4d3f", "#c47a5a",
+      "#3a3428", "#6a5a40", "#a88850", "#d8b66a", "#f6e8a3",
+      "#f4efe2"
+    ],
+    "ramps": {
+      "sky": [0, 1, 2, 3, 4],
+      "brick": [5, 6, 7, 8],
+      "iron": [1, 2, 9, 10],
+      "brass": [9, 11, 12, 13],
+      "warm": [11, 12, 13, 14]
+    },
+    "snap": "ramp",
+    "dither": "bayer2"
+  },
+  "layers": [
+    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
+    { "id": "far-roofs", "plane": "far_silhouette", "source": { "kind": "skyline", "ramp": "iron", "min_h": 24, "max_h": 52 } },
+    { "id": "back-wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "brick", "course_h": 5, "brick_w": 10, "rect": [0, 40, 320, 140] } },
+    { "id": "window-light", "plane": "mid_architecture", "source": { "kind": "arch_windows", "ramp": "sky", "cols": 3, "rows": 1, "rect": [28, 52, 264, 70], "round_top": true } },
+    { "id": "window-frame", "plane": "mid_architecture", "source": { "kind": "window_frame", "ramp": "iron", "cols": 3, "rows": 1, "rect": [28, 52, 264, 70], "round_top": true } },
+    { "id": "clock", "plane": "mid_props", "source": { "kind": "clock_face", "ramp": "brass", "cx": 160, "cy": 48, "r": 22 } },
+    { "id": "gear-a", "plane": "mid_props", "source": { "kind": "gear", "ramp": "iron", "cx": 78, "cy": 128, "r": 18, "teeth": 8 } },
+    { "id": "gear-b", "plane": "mid_props", "source": { "kind": "gear", "ramp": "brass", "cx": 242, "cy": 132, "r": 16, "teeth": 10 } },
+    { "id": "rail", "plane": "mid_props", "source": { "kind": "railing", "ramp": "iron", "y": 148, "x0": 16, "x1": 303, "post_gap": 12 } },
+    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 36, "y": 58, "count": 3, "spacing": 110 } },
+    { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "iron", "corners": 2, "beam": true } }
+  ],
+  "lighting": {
+    "ambient": 60,
+    "key": { "direction": [-1, 1, 1], "color": "#f6e8a3", "intensity": 200 },
+    "points": [
+      { "x": 39, "y": 68, "height": 14, "radius": 40, "color": "#f6e8a3", "intensity": 170 }
+    ],
+    "bands": 3,
+    "snap": "ramp",
+    "dither": "bayer2",
+    "shafts": [
+      { "origin": [40, 10], "direction": [1, 2], "spread": 14, "length": 200, "color": "#f6e8a3", "intensity": 140, "bands": 3, "depth_range": [20, 180] }
+    ],
+    "bloom": { "enabled": true, "radius": 4, "intensity": 170, "bands": 3, "threshold": 90, "emissive_indices": [13, 14] },
+    "shadows": { "enabled": true, "max_distance": 40, "strength": 150 },
+    "haze": { "enabled": true, "color": "#7f93a6", "near": 70, "far": 220, "max_strength": 80, "bands": 2 },
+    "dust": { "enabled": true, "count": 20, "seed": 2205, "color": "#f6e8a3", "size": 1, "depth_range": [20, 160] }
+  },
+  "variants": {
+    "night": {
+      "lights": {
+        "ambient": 30,
+        "key": { "direction": [0, 1, 1], "color": "#4d6278", "intensity": 50 },
+        "points": [
+          { "x": 39, "y": 68, "height": 14, "radius": 46, "color": "#f6e8a3", "intensity": 210 }
+        ],
+        "bands": 3,
+        "snap": "oklab",
+        "bloom": { "enabled": true, "radius": 5, "intensity": 190, "bands": 3, "threshold": 70, "emissive_indices": [13, 14] },
+        "shadows": { "enabled": true, "max_distance": 36, "strength": 180 },
+        "haze": { "enabled": true, "color": "#1b2230", "near": 60, "far": 220, "max_strength": 120, "bands": 2 }
+      }
+    }
+  }
+}

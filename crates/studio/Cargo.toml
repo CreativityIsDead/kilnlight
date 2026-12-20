@@ -1,0 +1,21 @@
+[package]
+name = "kilnlight-studio"
+description = "Deterministic scene blueprints, generators, quantizer and critic gate for Kilnlight."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "kilnlight-studio"
+path = "src/main.rs"
+
+[dependencies]
+kilnlight-core.workspace = true
+kilnlight-io.workspace = true
+kilnlight-light.workspace = true
+kilnlight-lint.workspace = true
+kilnlight-cli.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true

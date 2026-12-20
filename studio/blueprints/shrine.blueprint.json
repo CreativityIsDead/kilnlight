@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Shrine",
+    "prompt": "quiet stone shrine with a pale sky and a dark foreground frame",
+    "mode": "detail",
+    "seed": 42
+  },
+  "canvas": { "width": 256, "height": 160, "export_scale": 4 },
+  "palette": {
+    "name": "shrine",
+    "colors": ["#243044", "#4a6280", "#8aa0b4", "#d5e0e8", "#3a342c", "#6a5e50", "#a89880", "#e8dcc4"],
+    "ramps": {
+      "sky": [0, 1, 2, 3],
+      "stone": [4, 5, 6, 7]
+    }
+  },
+  "layers": [
+    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
+    { "id": "wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 8, "brick_w": 16, "rect": [32, 48, 192, 112] } },
+    { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "stone", "corners": 4, "beam": false } }
+  ],
+  "lighting": {
+    "ambient": 80,
+    "key": { "direction": [-1, 1, 1], "color": "#e8dcc4", "intensity": 180 },
+    "bands": 3,
+    "snap": "oklab"
+  }
+}

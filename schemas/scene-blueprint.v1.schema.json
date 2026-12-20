@@ -1,0 +1,1256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blueprint",
+  "type": "object",
+  "properties": {
+    "canvas": {
+      "$ref": "#/$defs/Canvas"
+    },
+    "layers": {
+      "description": "Back to front: depth must not increase down the list (deepest first).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BpLayer"
+      }
+    },
+    "lighting": {
+      "description": "The engine's own lighting type; applied verbatim to the document.",
+      "$ref": "#/$defs/Lights",
+      "default": {
+        "ambient": 64,
+        "bands": 0,
+        "key": null,
+        "points": []
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    },
+    "palette": {
+      "$ref": "#/$defs/BpPalette"
+    },
+    "quality": {
+      "$ref": "#/$defs/Quality",
+      "default": {
+        "max_repair_iterations": 3,
+        "min_critic_score": 4
+      }
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "variants": {
+      "description": "Named mood presets, at most 4, applied with `ApplyPreset`/`export --variants`.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/LightingPreset"
+      },
+      "default": {}
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "meta",
+    "canvas",
+    "palette",
+    "layers"
+  ],
+  "$defs": {
+    "BloomConfig": {
+      "description": "Glow around emissive pixels: opaque pixels of `is_emissive` layers, or whose base colour is one of `emissive_indices`.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "emissive_indices": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels, 0..=16.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "threshold": {
+          "description": "Minimum source brightness (0..=255) for a pixel to glow.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "BpLayer": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "default": null,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "flags": {
+          "$ref": "#/$defs/Flags",
+          "default": {
+            "casts_shadow": null,
+            "is_aperture_mask": null,
+            "is_emissive": null,
+            "receives_shadow": null
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "plane": {
+          "$ref": "#/$defs/Plane"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "plane",
+        "source"
+      ]
+    },
+    "BpPalette": {
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rgba8"
+          }
+        },
+        "dither": {
+          "$ref": "#/$defs/Dither",
+          "default": "none"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ramps": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "default": {}
+        },
+        "snap": {
+          "$ref": "#/$defs/SnapMode",
+          "default": "rgb"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "colors"
+      ]
+    },
+    "Canvas": {
+      "type": "object",
+      "properties": {
+        "export_scale": {
+          "type": "integer",
+          "format": "uint32",
+          "default": 4,
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "DepthHaze": {
+      "description": "Distant layers fade toward `color`. `near`/`far` are layer depths; `bands` 0 = smooth.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#8090a8ff"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "far": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 224,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max_strength": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "near": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Dither": {
+      "description": "Ordered dither matrix applied to the light factor before banding.",
+      "type": "string",
+      "enum": [
+        "none",
+        "bayer2",
+        "bayer4"
+      ]
+    },
+    "DustMotes": {
+      "description": "Seeded motes. Same seed and document give the same motes on every machine.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff4d6ff"
+        },
+        "count": {
+          "description": "0..=2048 per frame.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 48,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "depth_range": {
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "seed": {
+          "type": "integer",
+          "format": "uint64",
+          "default": 1,
+          "minimum": 0
+        },
+        "size": {
+          "description": "Mote edge in pixels.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 1,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Flags": {
+      "description": "`None` = use the kind's default. Mirrors `Op::SetLayerCinematic`.",
+      "type": "object",
+      "properties": {
+        "casts_shadow": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "is_aperture_mask": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "is_emissive": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "receives_shadow": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "KeyLight": {
+      "description": "A directional light.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "direction": {
+          "description": "Towards the light; x right, y up, z towards the viewer. Need not be unit length; must not be all zero.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "direction",
+        "color",
+        "intensity"
+      ]
+    },
+    "LightShaft": {
+      "description": "One light shaft. Frame-pixel coordinates (y down); `origin` may lie outside the frame.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff0c8ff"
+        },
+        "depth_range": {
+          "description": "Inclusive layer-depth range the shaft is visible on.",
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "direction": {
+          "description": "Not [0, 0].",
+          "type": "array",
+          "default": [
+            1,
+            1
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 128,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "length": {
+          "description": "Pixels, at least 1.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 128,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "origin": {
+          "type": "array",
+          "default": [
+            0,
+            0
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "spread": {
+          "description": "Half-angle in degrees, 0..=90.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 12,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "LightingPreset": {
+      "description": "A named lighting setup. `palette` and `ramps`, when present, replace the document's on apply.",
+      "type": "object",
+      "properties": {
+        "lights": {
+          "$ref": "#/$defs/Lights"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Palette"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ramps": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "lights"
+      ]
+    },
+    "Lights": {
+      "description": "Scene lighting for a document. Integers only, so results are identical on every machine.",
+      "type": "object",
+      "properties": {
+        "ambient": {
+          "description": "0–255, added to every lit pixel. Default 64.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bands": {
+          "description": "0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bloom": {
+          "description": "Emissive bloom.",
+          "$ref": "#/$defs/BloomConfig"
+        },
+        "dither": {
+          "description": "Ordered dithering of the banded light factor; has no effect while `bands` is 0. Default `none`.",
+          "$ref": "#/$defs/Dither"
+        },
+        "dust": {
+          "description": "Dust motes.",
+          "$ref": "#/$defs/DustMotes"
+        },
+        "haze": {
+          "description": "Depth haze.",
+          "$ref": "#/$defs/DepthHaze"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyLight"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "points": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PointLight"
+          }
+        },
+        "shadows": {
+          "description": "Occluder shadows.",
+          "$ref": "#/$defs/ShadowConfig"
+        },
+        "shafts": {
+          "description": "Light shafts. Empty = off.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightShaft"
+          }
+        },
+        "snap": {
+          "description": "How lit colours are matched to the palette. Default `rgb` (v1.0 behaviour).",
+          "$ref": "#/$defs/SnapMode"
+        }
+      }
+    },
+    "Meta": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "prompt",
+        "mode",
+        "seed"
+      ]
+    },
+    "Mode": {
+      "type": "string",
+      "enum": [
+        "detail",
+        "autopilot"
+      ]
+    },
+    "Palette": {
+      "description": "An ordered list of at most 256 colours; order is meaningful (index = palette slot).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Rgba8"
+      }
+    },
+    "Plane": {
+      "type": "string",
+      "enum": [
+        "sky_backdrop",
+        "far_silhouette",
+        "mid_architecture",
+        "mid_props",
+        "lighting_fx",
+        "foreground_frame"
+      ]
+    },
+    "PointLight": {
+      "description": "A light at a position above the sprite plane.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "height": {
+          "description": "Pixels above the sprite plane.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels; 0 = no effect.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "x": {
+          "description": "Frame pixel coordinates (y down); may lie outside the frame.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "height",
+        "radius",
+        "color",
+        "intensity"
+      ]
+    },
+    "Quality": {
+      "type": "object",
+      "properties": {
+        "max_repair_iterations": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "min_critic_score": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "max_repair_iterations",
+        "min_critic_score"
+      ]
+    },
+    "Rgba8": {
+      "type": "string",
+      "pattern": "^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "ShadowConfig": {
+      "description": "Occluder shadows: layers with `casts_shadow` shadow layers behind them (larger `depth`).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "max_distance": {
+          "description": "Longest ray in pixels, 0..=512.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 64,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "strength": {
+          "description": "Darkening of a fully shadowed pixel's key/point light, 0..=255.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "SnapMode": {
+      "description": "Colour-matching rule used after shading.",
+      "oneOf": [
+        {
+          "description": "Nearest palette entry by squared RGB distance (v1.0).",
+          "type": "string",
+          "const": "rgb"
+        },
+        {
+          "description": "Nearest palette entry by squared OKLab distance.",
+          "type": "string",
+          "const": "oklab"
+        },
+        {
+          "description": "Step along a document ramp by the pixel's light level; falls back to `oklab` for colours in no ramp.",
+          "type": "string",
+          "const": "ramp"
+        }
+      ]
+    },
+    "Source": {
+      "description": "Generator kinds. Every `ramp` names a key of `palette.ramps`. Coordinates are canvas pixels.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empty"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bands": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "sky"
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "bands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "skyline"
+            },
+            "max_h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "min_h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "min_h",
+            "max_h"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "brick_w": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "course_h": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "brick_wall"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "course_h",
+            "brick_w",
+            "rect"
+          ]
+        },
+        {
+          "description": "Opening interiors only; opaque pixels are the aperture.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "arch_windows"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "round_top": {
+              "type": "boolean"
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cols",
+            "rows",
+            "rect",
+            "round_top"
+          ]
+        },
+        {
+          "description": "Frame and mullion around the same openings as `ArchWindows`.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "window_frame"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "round_top": {
+              "type": "boolean"
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cols",
+            "rows",
+            "rect",
+            "round_top"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "dome_ribs"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "ribs": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "ribs",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "floor_tiles"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "tile": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "tile",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "lantern"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "spacing": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "x",
+            "y",
+            "count",
+            "spacing"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cx": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "cy": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "clock_face"
+            },
+            "r": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cx",
+            "cy",
+            "r"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cx": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "cy": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "gear"
+            },
+            "r": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "teeth": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cx",
+            "cy",
+            "r",
+            "teeth"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "railing"
+            },
+            "post_gap": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x0": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "x1": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "y",
+            "x0",
+            "x1",
+            "post_gap"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "beam": {
+              "type": "boolean"
+            },
+            "corners": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "foreground_frame"
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "corners",
+            "beam"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bbox": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "file": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "raster"
+            },
+            "outline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "bbox",
+            "outline"
+          ]
+        }
+      ]
+    }
+  }
+}

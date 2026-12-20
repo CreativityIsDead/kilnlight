@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Tavern",
+    "prompt": "warm tavern interior with a brick hearth wall and hanging lanterns",
+    "mode": "autopilot",
+    "seed": 11
+  },
+  "canvas": { "width": 320, "height": 180, "export_scale": 3 },
+  "palette": {
+    "name": "tavern",
+    "colors": ["#1a1410", "#3a2a20", "#6a4a32", "#a87848", "#e0b070", "#f0d8a0", "#4a2018", "#8a4030"],
+    "ramps": {
+      "wood": [0, 1, 2, 3],
+      "warm": [4, 5, 6, 7]
+    },
+    "snap": "oklab",
+    "dither": "none"
+  },
+  "layers": [
+    { "id": "wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "wood", "course_h": 6, "brick_w": 12, "rect": [0, 0, 320, 180] } },
+    { "id": "floor", "plane": "mid_props", "source": { "kind": "floor_tiles", "ramp": "wood", "tile": 12, "rect": [0, 130, 320, 50] } },
+    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 40, "y": 24, "count": 3, "spacing": 100 } },
+    { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "wood", "corners": 2, "beam": true } }
+  ],
+  "lighting": {
+    "ambient": 50,
+    "key": { "direction": [0, 1, 1], "color": "#f0d8a0", "intensity": 160 },
+    "bands": 3,
+    "snap": "oklab",
+    "bloom": { "enabled": true, "radius": 4, "intensity": 180, "bands": 3, "threshold": 80, "emissive_indices": [4, 5] }
+  }
+}

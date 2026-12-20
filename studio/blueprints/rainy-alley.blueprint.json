@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Rainy alley",
+    "prompt": "rainy alley with brick walls, a railing and a single lantern",
+    "mode": "autopilot",
+    "seed": 99
+  },
+  "canvas": { "width": 288, "height": 162, "export_scale": 4 },
+  "palette": {
+    "name": "alley",
+    "colors": ["#121820", "#243040", "#3c5468", "#6a8494", "#2a2420", "#4a4038", "#7a6a58", "#c4a060", "#f0d090"],
+    "ramps": {
+      "night": [0, 1, 2, 3],
+      "brick": [4, 5, 6, 1],
+      "warm": [6, 7, 8, 3]
+    },
+    "snap": "rgb",
+    "dither": "bayer2"
+  },
+  "layers": [
+    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "night", "bands": 4 } },
+    { "id": "wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "brick", "course_h": 5, "brick_w": 10, "rect": [0, 36, 288, 126] } },
+    { "id": "rail", "plane": "mid_props", "source": { "kind": "railing", "ramp": "brick", "y": 120, "x0": 8, "x1": 279, "post_gap": 10 } },
+    { "id": "lantern", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 130, "y": 40, "count": 1, "spacing": 8 } },
+    { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "night", "corners": 2, "beam": true } }
+  ],
+  "lighting": {
+    "ambient": 36,
+    "key": { "direction": [1, 1, 1], "color": "#6a8494", "intensity": 90 },
+    "points": [
+      { "x": 133, "y": 50, "height": 12, "radius": 42, "color": "#f0d090", "intensity": 200 }
+    ],
+    "bands": 3,
+    "snap": "oklab",
+    "bloom": { "enabled": true, "radius": 4, "intensity": 180, "bands": 3, "threshold": 70, "emissive_indices": [8] },
+    "haze": { "enabled": true, "color": "#3c5468", "near": 40, "far": 240, "max_strength": 110, "bands": 2 }
+  }
+}
