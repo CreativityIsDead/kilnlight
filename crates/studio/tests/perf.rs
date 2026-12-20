@@ -15,7 +15,8 @@ fn load(name: &str) -> kilnlight_studio::blueprint::Blueprint {
 #[ignore]
 fn golden_scenes_build_under_three_seconds() {
     let start = Instant::now();
-    build_document(&load("victorian-greenhouse"), None).unwrap();
-    build_document(&load("clocktower-interior"), None).unwrap();
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../studio/assets");
+    build_document(&load("victorian-greenhouse"), Some(&assets)).unwrap();
+    build_document(&load("clocktower-interior"), Some(&assets)).unwrap();
     assert!(start.elapsed().as_secs_f64() < 3.0);
 }

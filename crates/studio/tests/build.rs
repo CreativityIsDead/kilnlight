@@ -22,6 +22,14 @@ fn load(name: &str) -> kilnlight_studio::blueprint::Blueprint {
     .unwrap()
 }
 
+fn assets() -> PathBuf {
+    root().join("studio/assets")
+}
+
+fn built(name: &str) -> Document {
+    build_document(&load(name), Some(&assets())).unwrap()
+}
+
 fn flatten_doc(doc: &Document, lit: bool) -> kilnlight_core::pixels::PixelBuffer {
     if lit {
         let lit_layers = render_lit(doc);
@@ -146,7 +154,7 @@ fn flags_follow_table() {
             flags: Flags::default(),
             source,
         }];
-        let doc = build_document(&bp, None).unwrap();
+        let doc = build_document(&bp, Some(&assets())).unwrap();
         let l = &doc.layers[0];
         assert_eq!(
             (
@@ -172,22 +180,21 @@ fn flags_follow_table() {
             bands: 2,
         },
     }];
-    let doc = build_document(&bp, None).unwrap();
+    let doc = build_document(&bp, Some(&assets())).unwrap();
     assert!(doc.layers[0].casts_shadow);
 }
 
 #[test]
 fn deterministic_bytes() {
-    let bp = load("victorian-greenhouse");
-    let a = project_files(&build_document(&bp, None).unwrap()).unwrap();
-    let b = project_files(&build_document(&bp, None).unwrap()).unwrap();
+    let a = project_files(&built("victorian-greenhouse")).unwrap();
+    let b = project_files(&built("victorian-greenhouse")).unwrap();
     assert_eq!(a, b);
 }
 
 #[test]
 fn layer_isolation() {
     let mut bp = load("clocktower-interior");
-    let before = project_files(&build_document(&bp, None).unwrap()).unwrap();
+    let before = project_files(&build_document(&bp, Some(&assets())).unwrap()).unwrap();
     if let Source::Gear { teeth, .. } = &mut bp
         .layers
         .iter_mut()
@@ -197,7 +204,7 @@ fn layer_isolation() {
     {
         *teeth = 12;
     }
-    let after = project_files(&build_document(&bp, None).unwrap()).unwrap();
+    let after = project_files(&build_document(&bp, Some(&assets())).unwrap()).unwrap();
     for ((pa, ba), (pb, bb)) in before.iter().zip(&after) {
         assert_eq!(pa, pb);
         if pa == "layers/gear-a.png" {
@@ -217,7 +224,7 @@ fn lint_clean() {
         "shrine",
         "rainy-alley",
     ] {
-        let doc = build_document(&load(name), None).unwrap();
+        let doc = built(name);
         let report = lint_document(&doc).unwrap();
         let stray = report
             .checks
@@ -236,17 +243,11 @@ fn lint_clean() {
 fn golden_unlit() {
     golden(
         "greenhouse-unlit.png",
-        &flatten_doc(
-            &build_document(&load("victorian-greenhouse"), None).unwrap(),
-            false,
-        ),
+        &flatten_doc(&built("victorian-greenhouse"), false),
     );
     golden(
         "clocktower-unlit.png",
-        &flatten_doc(
-            &build_document(&load("clocktower-interior"), None).unwrap(),
-            false,
-        ),
+        &flatten_doc(&built("clocktower-interior"), false),
     );
 }
 
@@ -254,23 +255,17 @@ fn golden_unlit() {
 fn golden_lit() {
     golden(
         "greenhouse-lit.png",
-        &flatten_doc(
-            &build_document(&load("victorian-greenhouse"), None).unwrap(),
-            true,
-        ),
+        &flatten_doc(&built("victorian-greenhouse"), true),
     );
     golden(
         "clocktower-lit.png",
-        &flatten_doc(
-            &build_document(&load("clocktower-interior"), None).unwrap(),
-            true,
-        ),
+        &flatten_doc(&built("clocktower-interior"), true),
     );
 }
 
 #[test]
 fn aperture_feeds_shafts() {
-    let doc = build_document(&load("victorian-greenhouse"), None).unwrap();
+    let doc = built("victorian-greenhouse");
     let with = flatten_doc(&doc, true);
     let mut open = doc.clone();
     open.layers

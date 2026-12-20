@@ -33,6 +33,8 @@
     { "id": "back-wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 6, "brick_w": 12, "rect": [0, 150, 480, 120] } },
     { "id": "glass-dome", "plane": "mid_architecture", "source": { "kind": "dome_ribs", "ramp": "glass", "ribs": 8, "rect": [40, 18, 400, 150] } },
     { "id": "floor", "plane": "mid_props", "source": { "kind": "floor_tiles", "ramp": "stone", "tile": 10, "rect": [0, 210, 480, 60] } },
+    { "id": "plant", "plane": "mid_props", "source": { "kind": "raster", "file": "greenhouse/plant.png", "bbox": [88, 168, 48, 64], "outline": true } },
+    { "id": "cat", "plane": "mid_props", "source": { "kind": "raster", "file": "greenhouse/cat.png", "bbox": [210, 198, 64, 48], "outline": true } },
     { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 70, "y": 118, "count": 3, "spacing": 150 } },
     { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "leaf", "corners": 4, "beam": true } }
   ],

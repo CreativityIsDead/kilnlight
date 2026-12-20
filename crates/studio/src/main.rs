@@ -1,7 +1,12 @@
-use kilnlight_studio::blueprint::Blueprint;
-use kilnlight_studio::build::{build_project, digest_hex};
+use kilnlight_core::lights::SnapMode;
+use kilnlight_core::palette::Palette;
+use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
+use kilnlight_io::png::{decode_png, encode_png};
+use kilnlight_studio::blueprint::{Blueprint, Source};
+use kilnlight_studio::build::{build_project_warnings, digest_hex};
 use kilnlight_studio::error::StudioError;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
+use kilnlight_studio::quantize::{Options, quantize, report_json};
 use kilnlight_studio::validate::parse_and_validate;
 use serde_json::{Value, json};
 use std::env;
@@ -18,6 +23,8 @@ commands:
   blueprint new --template greenhouse|clocktower|tavern|shrine|alley|blank --seed <u64> --prompt <text> --out <bp.json>
   blueprint patch --in <bp.json> --patch <ops.json> --out <bp.json> [--critic]
   build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
+  quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
+  quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
 
 --json prints one JSON object on stdout.
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 validation ran and found errors.";
@@ -80,6 +87,7 @@ fn run(args: &[String]) -> Result<Value, Fail> {
     match args[0].as_str() {
         "blueprint" => blueprint(&args[1..]),
         "build" => build(&args[1..]),
+        "quantize" => quantize_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command {other:?}"))),
     }
 }
@@ -165,15 +173,138 @@ fn build(args: &[String]) -> Result<Value, Fail> {
     let assets = flag(args, "--assets").map(Path::new);
     let force = args.iter().any(|a| a == "--force");
     let bp = parse_and_validate(&read(blueprint)?).map_err(Fail::Studio)?;
-    let digest =
-        build_project(&bp, assets, Path::new(out), force).map_err(|e| Fail::Studio(vec![e]))?;
+    let (digest, warnings) = build_project_warnings(&bp, assets, Path::new(out), force)
+        .map_err(|e| Fail::Studio(vec![e]))?;
+    for w in &warnings {
+        eprintln!("warning: {w}");
+    }
     Ok(json!({
         "ok": true,
         "command": "build",
         "output": out,
         "layers": bp.layers.len(),
-        "digest": digest_hex(&digest)
+        "digest": digest_hex(&digest),
+        "warnings": warnings
     }))
+}
+
+fn quantize_cmd(args: &[String]) -> Result<Value, Fail> {
+    let input = need(args, "--in")?;
+    let out = need(args, "--out")?;
+    let bytes = read(input)?;
+    let img = decode_png(&bytes).map_err(|e| {
+        Fail::Studio(vec![StudioError::new(
+            "E_QUANTIZE",
+            "",
+            e.to_string(),
+            " --in must be a PNG",
+        )])
+    })?;
+    let grid = flag(args, "--grid")
+        .map(|s| {
+            s.parse::<u32>()
+                .map_err(|_| Fail::Usage("--grid must be a whole number".into()))
+        })
+        .transpose()?;
+    let clean = !args.iter().any(|a| a == "--no-clean");
+    let (palette, ramp, target, outline) = if let Some(bp_path) = flag(args, "--blueprint") {
+        let bp = parse_and_validate(&read(bp_path)?).map_err(Fail::Studio)?;
+        let id = need(args, "--layer")?;
+        let layer = bp
+            .layers
+            .iter()
+            .find(|l| l.id == id)
+            .ok_or_else(|| Fail::Usage(format!("no layer {id:?}")))?;
+        let Source::Raster { bbox, outline, .. } = &layer.source else {
+            return Err(Fail::Usage(format!("layer {id:?} is not a raster source")));
+        };
+        let palette = Palette::new(bp.palette.colors.clone()).map_err(|e| {
+            Fail::Studio(vec![StudioError::new(
+                "E_BP_LIMIT",
+                "",
+                e.to_string(),
+                "fix the blueprint palette",
+            )])
+        })?;
+        (palette, None, [bbox[2], bbox[3]], *outline)
+    } else {
+        let pal_path = need(args, "--palette")?;
+        let size = need(args, "--size")?;
+        let (w, h) = parse_size(size)?;
+        let text = String::from_utf8(read(pal_path)?).map_err(|_| {
+            Fail::Studio(vec![StudioError::new(
+                "E_QUANTIZE",
+                "",
+                "palette file is not UTF-8",
+                "use a gpl, hex or json palette",
+            )])
+        })?;
+        let format = PaletteFormat::from_path(Path::new(pal_path)).map_err(|e| {
+            Fail::Studio(vec![StudioError::new(
+                "E_QUANTIZE",
+                "",
+                e.to_string(),
+                "palette path must end in .gpl, .hex or .json",
+            )])
+        })?;
+        let palette = parse_palette(&text, format).map_err(|e| {
+            Fail::Studio(vec![StudioError::new(
+                "E_QUANTIZE",
+                "",
+                e.to_string(),
+                "fix the palette file",
+            )])
+        })?;
+        (palette, None, [w, h], args.iter().any(|a| a == "--outline"))
+    };
+    let (pixels, report) = quantize(
+        &img,
+        &palette,
+        ramp,
+        &Options {
+            target,
+            grid,
+            outline,
+            clean,
+            min_island: 4,
+            snap: SnapMode::Oklab,
+        },
+    )
+    .map_err(|e| Fail::Studio(vec![e]))?;
+    fs::write(
+        out,
+        encode_png(&pixels).map_err(|e| {
+            Fail::Studio(vec![StudioError::new(
+                "E_QUANTIZE",
+                "",
+                e.to_string(),
+                "could not encode the output PNG",
+            )])
+        })?,
+    )
+    .map_err(|e| Fail::Studio(vec![io_err(e)]))?;
+    if let Some(path) = flag(args, "--report") {
+        fs::write(path, report_json(&report)).map_err(|e| Fail::Studio(vec![io_err(e)]))?;
+    }
+    Ok(json!({
+        "ok": true,
+        "command": "quantize",
+        "output": out,
+        "report": report
+    }))
+}
+
+fn parse_size(s: &str) -> Result<(u32, u32), Fail> {
+    let (w, h) = s
+        .split_once('x')
+        .ok_or_else(|| Fail::Usage("--size must be WxH".into()))?;
+    let w = w
+        .parse()
+        .map_err(|_| Fail::Usage("--size width must be a whole number".into()))?;
+    let h = h
+        .parse()
+        .map_err(|_| Fail::Usage("--size height must be a whole number".into()))?;
+    Ok((w, h))
 }
 
 fn template_json(name: &str) -> Result<&'static str, Fail> {

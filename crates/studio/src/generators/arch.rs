@@ -40,6 +40,7 @@ pub fn brick_wall(
     GenOut {
         pixels,
         normals: Some(normals),
+        warnings: Vec::new(),
     }
 }
 
@@ -65,6 +66,7 @@ pub fn arch_windows(
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -96,6 +98,7 @@ pub fn window_frame(
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -130,6 +133,7 @@ pub fn dome_ribs(w: u32, h: u32, ramp: &[Rgba8], ribs: u8, rect: [u32; 4]) -> Ge
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -170,6 +174,7 @@ pub fn floor_tiles(
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 

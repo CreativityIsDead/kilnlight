@@ -16,10 +16,19 @@ use std::path::Path;
 /// use kilnlight_studio::build::build_document;
 /// use kilnlight_studio::validate::parse_and_validate;
 /// let bp = parse_and_validate(include_bytes!("../../../studio/blueprints/victorian-greenhouse.blueprint.json")).unwrap();
-/// let doc = build_document(&bp, None).unwrap();
+/// let assets = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../studio/assets"));
+/// let doc = build_document(&bp, Some(assets)).unwrap();
 /// assert_eq!(doc.layers.len(), bp.layers.len());
 /// ```
 pub fn build_document(bp: &Blueprint, assets: Option<&Path>) -> Result<Document, StudioError> {
+    build_document_warnings(bp, assets).map(|(doc, _)| doc)
+}
+
+/// Same as [`build_document`], plus quantizer confidence warnings.
+pub fn build_document_warnings(
+    bp: &Blueprint,
+    assets: Option<&Path>,
+) -> Result<(Document, Vec<String>), StudioError> {
     let errors = validate(bp);
     if !errors.is_empty() {
         return Err(errors.into_iter().next().unwrap());
@@ -27,8 +36,10 @@ pub fn build_document(bp: &Blueprint, assets: Option<&Path>) -> Result<Document,
     let mut doc = Document::new(bp.canvas.width, bp.canvas.height).map_err(core_err)?;
     doc.palette = Palette::new(bp.palette.colors.clone()).map_err(core_err)?;
     doc.ramps = bp.palette.ramps.clone();
+    let mut warnings = Vec::new();
     for layer in &bp.layers {
         let out = generate(layer, bp, assets)?;
+        warnings.extend(out.warnings);
         let mut built = Layer::new(
             layer.id.clone(),
             format!("layers/{}.png", layer.id),
@@ -49,7 +60,7 @@ pub fn build_document(bp: &Blueprint, assets: Option<&Path>) -> Result<Document,
     doc.lights = bp.lighting.clone();
     doc.presets = bp.variants.clone();
     doc.validate().map_err(core_err)?;
-    Ok(doc)
+    Ok((doc, warnings))
 }
 
 /// Writes the project folder via io; returns the file digest map.
@@ -59,8 +70,18 @@ pub fn build_project(
     out: &Path,
     force: bool,
 ) -> Result<BTreeMap<String, u64>, StudioError> {
+    build_project_warnings(bp, assets, out, force).map(|(d, _)| d)
+}
+
+/// Same as [`build_project`], plus quantizer confidence warnings.
+pub fn build_project_warnings(
+    bp: &Blueprint,
+    assets: Option<&Path>,
+    out: &Path,
+    force: bool,
+) -> Result<(BTreeMap<String, u64>, Vec<String>), StudioError> {
     refuse_out(out, force)?;
-    let doc = build_document(bp, assets)?;
+    let (doc, warnings) = build_document_warnings(bp, assets)?;
     if force && out.exists() {
         fs::remove_dir_all(out).map_err(io_err)?;
     }
@@ -78,7 +99,7 @@ pub fn build_project(
     for (rel, bytes) in files {
         digest.insert(rel, fnv1a64(&[&bytes]));
     }
-    Ok(digest)
+    Ok((digest, warnings))
 }
 
 pub fn digest_hex(map: &BTreeMap<String, u64>) -> String {

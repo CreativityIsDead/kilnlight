@@ -14,9 +14,10 @@ use std::path::Path;
 pub struct GenOut {
     pub pixels: PixelBuffer,
     pub normals: Option<PixelBuffer>,
+    pub warnings: Vec<String>,
 }
 
-/// Raster returns `E_BP_RASTER` until pass B.
+/// Raster layers read `assets/<file>`, quantize onto `bbox`, and paste at the bbox origin.
 ///
 /// ```
 /// use kilnlight_studio::generators::generate;
@@ -28,7 +29,7 @@ pub struct GenOut {
 pub fn generate(
     layer: &BpLayer,
     bp: &Blueprint,
-    _assets: Option<&Path>,
+    assets: Option<&Path>,
 ) -> Result<GenOut, StudioError> {
     let (w, h) = (bp.canvas.width, bp.canvas.height);
     let seed = fnv1a64(&[&bp.meta.seed.to_le_bytes(), layer.id.as_bytes()]);
@@ -44,14 +45,16 @@ pub fn generate(
         })?;
         Ok(ramp_colors(&bp.palette.colors, idx))
     };
-    Ok(match &layer.source {
+    let out = match &layer.source {
         Source::Empty => GenOut {
             pixels: PixelBuffer::new(w, h).expect("canvas"),
             normals: None,
+            warnings: Vec::new(),
         },
         Source::Sky { ramp: name, bands } => GenOut {
             pixels: sky::sky(w, h, &ramp(name)?, *bands, bp.palette.dither),
             normals: None,
+            warnings: Vec::new(),
         },
         Source::Skyline {
             ramp: name,
@@ -60,6 +63,7 @@ pub fn generate(
         } => GenOut {
             pixels: sky::skyline(w, h, &ramp(name)?, *min_h, *max_h, &mut rng),
             normals: None,
+            warnings: Vec::new(),
         },
         Source::BrickWall {
             ramp: name,
@@ -123,13 +127,109 @@ pub fn generate(
             corners,
             beam,
         } => props::foreground_frame(w, h, &ramp(name)?, *corners, *beam, &mut rng),
-        Source::Raster { .. } => {
-            return Err(StudioError::new(
-                "E_BP_RASTER",
-                format!("/layers/{}/source", layer.id),
-                "raster layers need pass B / --assets",
-                "replace the raster source with a generator, or wait for quantize",
-            ));
+        Source::Raster {
+            file,
+            bbox,
+            outline,
+        } => raster(layer, bp, assets, file, *bbox, *outline)?,
+    };
+    if out.pixels.width() != w || out.pixels.height() != h {
+        return Err(StudioError::new(
+            "E_BP_RASTER",
+            format!("/layers/{}/source", layer.id),
+            "generator output size does not match the canvas",
+            "rebuild the layer",
+        ));
+    }
+    Ok(out)
+}
+
+fn raster(
+    layer: &BpLayer,
+    bp: &Blueprint,
+    assets: Option<&Path>,
+    file: &str,
+    bbox: [u32; 4],
+    outline: bool,
+) -> Result<GenOut, StudioError> {
+    use crate::quantize::{Confidence, Options, quantize};
+    use kilnlight_core::lights::SnapMode;
+    use kilnlight_core::palette::Palette;
+    use kilnlight_io::paths::safe_relative;
+    use kilnlight_io::png::decode_png;
+    use std::fs;
+
+    let path_ptr = format!("/layers/{}/source/file", layer.id);
+    let assets = assets.ok_or_else(|| {
+        StudioError::new(
+            "E_BP_RASTER",
+            &path_ptr,
+            "raster layers need --assets",
+            "pass --assets <dir> with the source PNG",
+        )
+    })?;
+    let rel = safe_relative(file).map_err(|e| {
+        StudioError::new(
+            "E_BP_RASTER",
+            &path_ptr,
+            e.to_string(),
+            "use a relative path inside --assets",
+        )
+    })?;
+    let bytes = fs::read(assets.join(rel)).map_err(|e| {
+        StudioError::new(
+            "E_BP_RASTER",
+            &path_ptr,
+            e.to_string(),
+            "check the raster file exists under --assets",
+        )
+    })?;
+    let input = decode_png(&bytes).map_err(|e| {
+        StudioError::new(
+            "E_BP_RASTER",
+            &path_ptr,
+            e.to_string(),
+            "raster sources must be PNG",
+        )
+    })?;
+    let palette = Palette::new(bp.palette.colors.clone()).map_err(|e| {
+        StudioError::new("E_BP_LIMIT", "", e.to_string(), "fix the blueprint palette")
+    })?;
+    let (sprite, report) = quantize(
+        &input,
+        &palette,
+        None,
+        &Options {
+            target: [bbox[2], bbox[3]],
+            grid: None,
+            outline,
+            clean: true,
+            min_island: 4,
+            snap: SnapMode::Oklab,
+        },
+    )?;
+    let mut canvas = PixelBuffer::new(bp.canvas.width, bp.canvas.height)
+        .map_err(|e| StudioError::new("E_BP_LIMIT", "", e.to_string(), "fix the canvas size"))?;
+    for y in 0..sprite.height() {
+        for x in 0..sprite.width() {
+            let px = sprite.get(x, y).unwrap();
+            if px.a == 0 {
+                continue;
+            }
+            let _ = canvas.set(bbox[0] + x, bbox[1] + y, px);
         }
+    }
+    let mut warnings = Vec::new();
+    if let Confidence::Low(reasons) = &report.confidence {
+        warnings.push(format!(
+            "layer {}: quantize confidence low ({})",
+            layer.id,
+            reasons.join(", ")
+        ));
+    }
+    Ok(GenOut {
+        pixels: canvas,
+        normals: None,
+        warnings,
     })
 }

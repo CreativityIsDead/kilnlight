@@ -19,6 +19,7 @@ pub fn lantern(w: u32, h: u32, ramp: &[Rgba8], x: u32, y: u32, count: u8, spacin
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -54,6 +55,7 @@ pub fn clock_face(w: u32, h: u32, ramp: &[Rgba8], cx: u32, cy: u32, r: u16) -> G
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -75,6 +77,7 @@ pub fn gear(w: u32, h: u32, ramp: &[Rgba8], cx: u32, cy: u32, r: u16, teeth: u8)
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -94,6 +97,7 @@ pub fn railing(w: u32, h: u32, ramp: &[Rgba8], y: u32, x0: u32, x1: u32, post_ga
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -130,6 +134,7 @@ pub fn foreground_frame(
     GenOut {
         pixels,
         normals: None,
+        warnings: Vec::new(),
     }
 }
 
