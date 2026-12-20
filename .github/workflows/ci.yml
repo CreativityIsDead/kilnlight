@@ -29,4 +29,4 @@ jobs:
       - run: cargo clippy -p kilnlight-web --target wasm32-unknown-unknown -- -D warnings
       - run: sh scripts/web/build.sh
       - run: test -s web/pkg/kilnlight_web_bg.wasm
-      - run: node --check web/main.js
+      - run: for f in web/main.js web/ui/*.js; do node --check "$f"; done

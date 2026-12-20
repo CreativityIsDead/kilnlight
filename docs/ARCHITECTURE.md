@@ -98,8 +98,9 @@ regions }], summary: { errors, warnings, infos, ok } }`. Every check is always l
 ## Agent interface
 Typed ops with JSON Schemas first. `kilnlight-mcp` (stdio) calls the CLI library's command functions; tool inputs
 are generated from the same Rust types as the published schemas; all paths are confined to `--root` (ADR 0007,
-`planning/implementation-plan/mcp/`). The browser viewer runs Core, I/O, and Light as WebAssembly and edits through
-the same typed operations (ADR 0008). Instruction files stay short; rules live as small cards under `docs/rules/`
+`planning/implementation-plan/mcp/`). The browser viewer runs Core, I/O, and Light as WebAssembly, imports
+`.aseprite`/PNG/palette bytes and exports PNGs in memory, and edits through the same typed operations (ADRs 0008,
+0010). Instruction files stay short; rules live as small cards under `docs/rules/`
 (added when needed) and are looked up on demand.
 
 ## Testing strategy

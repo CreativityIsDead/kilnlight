@@ -1,5 +1,5 @@
 use kilnlight_core::pixels::PixelBuffer;
-use kilnlight_io::png::{decode_png, encode_png};
+use kilnlight_io::png::{decode_png, encode_png, png_document};
 use png::{BitDepth, ColorType, Encoder};
 
 /// Writes a PNG with an arbitrary colour type and depth, so no binary fixtures are committed.
@@ -155,5 +155,35 @@ fn empty_buffer_cannot_be_encoded() {
     assert_eq!(
         encode_png(&PixelBuffer::default()).unwrap_err().code(),
         "E_PNG_ENCODE"
+    );
+}
+
+#[test]
+fn png_document_is_one_image_layer_with_default_lights() {
+    let mut img = PixelBuffer::new(3, 2).unwrap();
+    img.set(
+        1,
+        1,
+        kilnlight_core::color::Rgba8 {
+            r: 9,
+            g: 8,
+            b: 7,
+            a: 255,
+        },
+    )
+    .unwrap();
+    let doc = png_document(&encode_png(&img).unwrap()).unwrap();
+    assert_eq!((doc.width, doc.height, doc.frames.len()), (3, 2, 1));
+    assert_eq!(doc.layers.len(), 1);
+    assert_eq!(
+        (doc.layers[0].name.as_str(), doc.layers[0].source.as_str()),
+        ("image", "layers/image.png")
+    );
+    assert_eq!(doc.layers[0].pixels, img);
+    assert!(doc.palette.colors().is_empty());
+    assert_eq!(doc.lights, kilnlight_core::lights::Lights::default());
+    assert_eq!(
+        png_document(b"not a png").unwrap_err().code(),
+        "E_PNG_DECODE"
     );
 }

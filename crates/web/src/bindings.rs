@@ -1,6 +1,6 @@
 //! `wasm-bindgen` wrapper over [`Session`]: type conversion only. Errors cross as the JSON of [`ViewError`].
 
-use crate::session::{Session, ViewError};
+use crate::session::{Session, ViewError, effect_defaults, palette_from_file};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
@@ -53,6 +53,65 @@ impl Viewer {
         let files = std::mem::take(&mut self.staged);
         self.session = Some(Session::open(manifest_json, &files).map_err(js)?);
         Ok(())
+    }
+
+    /// Opens `.aseprite`/`.ase` bytes as a new project (starter lights applied as the first undo step).
+    pub fn open_aseprite(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        self.session = Some(Session::import_aseprite(bytes).map_err(js)?);
+        Ok(())
+    }
+
+    /// Opens a PNG as a one-layer project; `palette_name`/`palette_text` (both or neither) give its palette.
+    pub fn open_png(
+        &mut self,
+        bytes: &[u8],
+        palette_name: Option<String>,
+        palette_text: Option<String>,
+    ) -> Result<(), JsValue> {
+        let palette = match (palette_name, palette_text) {
+            (Some(name), Some(text)) => Some(palette_from_file(&name, &text).map_err(js)?),
+            _ => None,
+        };
+        self.session = Some(Session::import_png(bytes, palette).map_err(js)?);
+        Ok(())
+    }
+
+    /// Replaces the palette from palette file text (one undo step); returns the colour count.
+    pub fn load_palette(&mut self, file_name: &str, text: &str) -> Result<usize, JsValue> {
+        self.session()?.load_palette(file_name, text).map_err(js)
+    }
+
+    /// Default effect blocks and key light as JSON (works without an open project).
+    pub fn effect_defaults(&self) -> String {
+        effect_defaults()
+    }
+
+    /// RGBA bytes of one frame lit with `lights_json` instead of the document's lights (nothing is applied).
+    pub fn preview_lights(&mut self, index: usize, lights_json: &str) -> Result<Vec<u8>, JsValue> {
+        Ok(self
+            .session()?
+            .preview_lights(index, lights_json)
+            .map_err(js)?
+            .into_bytes())
+    }
+
+    /// PNG bytes of one frame (lit or not) upscaled by `scale`.
+    pub fn frame_png(&mut self, index: usize, lit: bool, scale: u32) -> Result<Vec<u8>, JsValue> {
+        self.session()?.frame_png(index, lit, scale).map_err(js)
+    }
+
+    /// Encodes the lit sprite sheet; read the result with `save_path(i)` / `save_bytes(i)`, `export.json` last.
+    pub fn prepare_export(&mut self, scale: u32, normals: bool) -> Result<usize, JsValue> {
+        self.save = self.session()?.export_sheet(scale, normals).map_err(js)?;
+        Ok(self.save.len())
+    }
+
+    pub fn can_undo(&mut self) -> Result<bool, JsValue> {
+        Ok(self.session()?.can_undo())
+    }
+
+    pub fn can_redo(&mut self) -> Result<bool, JsValue> {
+        Ok(self.session()?.can_redo())
     }
 
     /// The current document as manifest JSON (layers, frames, tags, palette, lights; no pixels).

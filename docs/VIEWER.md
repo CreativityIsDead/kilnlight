@@ -1,7 +1,8 @@
 # Browser viewer
 
-The viewer opens an existing Kilnlight project in a browser. Import `.aseprite` or PNG files with the CLI first;
-the page accepts project folders, not source-art formats.
+The viewer is a small lighting studio in the browser. It opens `.aseprite` and `.png` files, palettes and Kilnlight
+project folders directly; lights them with the same engine as the CLI; and downloads lit PNGs, sprite sheets and
+normal maps. Every edit is a typed operation, so Undo/Redo covers every control.
 
 ## Build and serve
 
@@ -13,85 +14,87 @@ python3 -m http.server -d web 8000
 ```
 
 Open `http://localhost:8000`. The generated `web/pkg/` files are build output and are not tracked.
+`sh scripts/web/smoke.sh` runs a headless Chrome check of the main flows and fails on any console error.
 
-## Open, edit, and save
+## Open
 
-Use **Open project folder** to choose a project. The viewer previews frames lit or unlit, plays document tags, and
-supports integer zoom. The layer panel selects a drawing layer and changes visibility or opacity. The palette
-swatches choose a pencil colour (the transparent swatch erases); a completed stroke is one undoable operation.
-The light controls edit ambient, key, and point lights. Undo and redo are also available through Ctrl+Z and
-Ctrl+Shift+Z.
-The **Effects** checkbox toggles shadows, haze, shafts, bloom and dust for the preview only. It does not add an
-operation or change the saved project; shading, dither and palette snap remain active.
-The Demo chooser includes `conservatory` (32×20, roof aperture, shafts, haze and dust) and `clocktower` (32×24,
-emissive clock face, bloom and gear shadows), in addition to the smaller import examples.
-While Lit preview is enabled, **Show light sources** draws a numbered crosshair and radius ring at each
-point light. A source outside the frame is shown at the nearest canvas edge. The markers are preview-only
-overlays and are not saved in the project or exported pixels.
+- **Open file** or drop onto the canvas:
+  - `.aseprite` / `.ase` opens as a new project. Layers named `<name>_normal` become the authored normals of layer
+    `<name>` (as `kilnlight import-aseprite --auto-normal-layers`).
+  - `.png` opens as a one-layer project (as `kilnlight import-png`). Drop or pick a `.gpl`, `.hex` or `.json`
+    palette together with it to use that palette.
+  - A palette file on its own replaces the open project's palette (one undo step).
+- **Open folder** or drop a folder: opens a Kilnlight project (`project.kiln.json` plus its layer files).
+- **Demos**: `walker`, `crate`, `night`, `conservatory`, `clocktower` (serve `web/` over HTTP).
 
-Chromium-based browsers can use **Open folder for saving** and **Save** to write the project files back. In other
-browsers, use **Download edits** to save an `ops.json` file, then apply it to a project directory:
+A new `.aseprite` or `.png` that still has default lights (ambient 64, no lights) gets the built-in `overcast`
+preset as its first undo step, so it is evenly lit on open; press Ctrl+Z to remove it. Projects and demos keep
+their own lights. Without a palette, lit colours are not snapped; a notice says so until a palette is loaded.
 
-```sh
-kilnlight op --project <dir> --ops-file ops.json
-```
+## Tools and canvas
 
-The CLI applies the full operation list in order and saves only when every operation succeeds.
+| key | tool | use |
+|---|---|---|
+| `V` | Move / lights (default) | drag to pan; drag a point light or its radius ring; wheel to zoom |
+| `B` | Pencil | paint the selected layer with the chosen swatch; the checkered swatch erases |
+| `I` | Eyedropper | pick a colour from the unlit image |
 
-## Normals and lighting presets
+Space+drag or the middle button pans with any tool. Zoom is whole steps from 1× to 16× (`+`, `-`, `0` fits).
+Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. A light drag and a pencil stroke are one undo step each.
+**Gizmos** shows numbered point-light markers and radius rings in the Lit view; they are never exported.
 
-- **Load normal PNG** attaches a PNG strip as the selected layer's authored normals. The PNG must match the layer's
-  strip size (`E_SIZE_MISMATCH` otherwise). It is one undoable step.
-- **Clear normals** is enabled only when the selected layer has authored normals. It is one undoable step; the
-  layer's normals are derived from its silhouette again.
-- **View normals** shows the selected layer's normal map for the current frame instead of the lit image.
-- **Lighting preset** applies a document or built-in preset to the lights as one undoable step.
-- **Compare preset** renders the lit preview with a preset without changing the project, the history, or the saved
-  files. Choose "current lights" to return to the project's lights.
-- The viewer has no snap or dither controls; set them with an operation (`set_lights`) through the CLI or MCP.
+The top bar switches **Lit**, **Unlit** and **Normals** (selected layer's normals). **Effects** turns shadows,
+shafts, bloom, haze and dust on or off for the preview and downloads only; it never changes the project.
+**Preset** with **Compare** previews a preset without applying it; **Apply** applies it as one undo step.
 
-These controls are not yet covered by the Chromium and Firefox checklist above.
+## Inspector
+
+- **Light**: ambient; key light with a direction dial (0° from the right, 90° from above) and elevation; point
+  lights with height, radius, intensity and colour. Sliders preview while dragged and commit on release; byte values
+  show a percentage and the exact engine value.
+- **Effects**: palette swatches (pencil colour) and **Load palette**; bands, snap (`RGB`, `OKLab`, `Ramp`) and
+  Bayer dither (only visible when bands is above 0); ramp editor; Shadows, Light shafts, Emissive bloom, Depth haze
+  and Dust motes, each with an on switch and its engine settings.
+- **Layers**: visibility, opacity, depth (0 near, 255 far) and the flags Casts shadow, Receives shadow, Aperture
+  and Emissive; normals for the selected layer (Load normal PNG / Clear normals).
+
+## Export and save
+
+**Export** offers a scale (1×, 2×, 4×) and:
+
+- **Lit PNG**: the current frame as shown.
+- **Sprite sheet PNG**: every lit frame in one row as `flat.png`, plus `export.json` when ticked. It matches
+  `kilnlight export --lit` for the same scale and effects setting; the manifest also lists per-layer sheets, which
+  only the CLI writes.
+- **Normal map PNG**: `normals.png`, laid out like the sheet (authored normals, else derived).
+- **Save project…**: writes the project folder (Chromium-based browsers). An imported file asks for a folder first.
+- **Export edit ops (JSON)**: the ops applied since opening, for `kilnlight op --project <dir> --ops-file ops.json`.
+  For an imported `.aseprite`, apply them to a project made with `kilnlight import-aseprite --auto-normal-layers`.
 
 ## Errors
 
-Errors show a stable code, message, and hint. `E_NOT_OPEN` means a viewer action needs a project; `E_TAG_NOT_FOUND`
-means the selected playback tag is absent. `E_BAD_OP` indicates an invalid operation payload.
-`E_INDEX_OUT_OF_RANGE` indicates an invalid frame or save-file index; prepare the save list first, then use an index
-below its returned count.
+Errors show a stable code, message and hint. `E_NOT_OPEN`: open a project first. `E_TAG_NOT_FOUND`: the playback
+tag is absent. `E_BAD_OP`: an invalid operation or lights payload. `E_INDEX_OUT_OF_RANGE`: an invalid frame,
+scale or save-file index. `E_UNKNOWN_FORMAT` / `E_PALETTE_PARSE`: an unsupported or empty palette file.
+`E_SAVE_UNSUPPORTED`: this browser cannot write folders; use Export edit ops instead.
 
 ## Browser checklist
 
-Run this checklist in Chromium and Firefox:
+Run in Chromium and Firefox (Firefox has no folder saving).
 
 | check | Chromium | Firefox |
 |---|---|---|
-| open `generated-rgba` project folder; frame 0 shows | Pass | Pass |
-| lit/unlit toggle changes the image; zoom 1–16 stays crisp | Pass | Pass |
-| play each tag; ping-pong does not repeat end frames | Pass | Pass |
-| hide a layer, change opacity, undo, redo (buttons and Ctrl+Z / Ctrl+Shift+Z) | Pass | Pass |
-| pencil stroke on the selected layer; one undo removes the whole stroke | Pass | Pass |
-| add a point light, change ambient | Pass | Pass |
-| add a point light and see its numbered source marker and radius | Pass | Pass |
-| change point-light x/y; marker moves to the new position | Pass | Pass |
-| move a point light outside frame bounds; marker clamps to the nearest canvas edge | Pass | Pass |
-| toggle Show light sources off and on | Pass | Pass |
-| disable Lit; source markers disappear while the edit remains in the lights panel | Pass | Pass |
-| Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | Pass | Pass |
+| drop `generated-rgba.aseprite`; it opens lit (overcast notice); Ctrl+Z returns to ambient-only | Pass | Pass |
+| drop a `.png` alone: no-palette notice; drop `.png` + `.hex` together: palette swatches appear | Pass | Pass |
+| Load palette on an open project; one Ctrl+Z restores the old palette | Pass | Pass |
+| V: drag to pan, wheel zooms 1×–16× crisp around the cursor; Space+drag pans in Pencil | Pass | Pass |
+| add a point light; drag it and its ring; one undo per drag | Pass | Pass |
+| key dial and elevation preview live and commit once on release | Pass | Pass |
+| B paints a stroke (one undo); I picks a colour; transparent swatch erases | Pass | Pass |
+| Effects tab: snap, dither (hint at bands 0), ramp save/delete, each effect block on/off | Pass | Pass |
+| Layers tab: visibility, opacity, depth, four flag chips; badges follow state | Pass | Pass |
+| Compare a preset, then Apply; Lit/Unlit/Normals switch | Pass | Pass |
+| Export lit PNG at 1×/2×/4×, sprite sheet + export.json, normal map | Pass | Pass |
+| demos `walker`, `crate`, `night`, `conservatory`, `clocktower` open with effects on and off | Pass | Pass |
+| Save project… (Chromium) then reopen the folder; Export edit ops → `kilnlight op --ops-file` gives the same files | Pass | Firefox folder saving is unavailable |
 | a bad edit shows `code: message` and hint; nothing changes | Pass | Pass |
-| pick each Demo (walker, crate, night) when served over HTTP; it opens, lights, and plays | Pass | Pass |
-| pick `conservatory` or `clocktower`; it opens and renders with effects enabled and disabled | Pending owner verification | Pending owner verification |
-
-Owner verification run: Debian Linux, `generated-rgba` project, CLI-exported result, browser zoom `16x`.
-No browser-specific or export-CLI issue was reported for Chromium or Firefox.
-
-### Point-light source markers
-
-1. Open a project and enable Lit.
-2. Add a point light near the visible sprite.
-3. Confirm the preview shows a numbered crosshair and dashed radius ring.
-4. Change the point-light x and y values and confirm the crosshair moves.
-5. Change zoom and confirm the marker and ring stay aligned with the document coordinates.
-6. Set x or y outside the frame and confirm a numbered marker appears at the nearest canvas edge.
-7. Toggle **Show light sources** off and on.
-8. Disable Lit and confirm the marker disappears; re-enable Lit and confirm it returns.
-9. Undo and redo the point-light edit and confirm the marker follows the document state.

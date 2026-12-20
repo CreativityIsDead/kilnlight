@@ -7,8 +7,9 @@ use kilnlight_io::aseprite::read_aseprite;
 use kilnlight_io::export::{ExportOptions, export};
 use kilnlight_io::png::{decode_png, encode_png};
 use kilnlight_io::project::{MANIFEST, project_files};
+use kilnlight_light::presets::builtin;
 use kilnlight_light::render::{render_lit, render_lit_with_effects};
-use kilnlight_web::session::{Session, ViewError};
+use kilnlight_web::session::{STARTER_PRESET, Session, ViewError};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -381,4 +382,156 @@ fn preview_frame_matches_applied_preset_and_leaves_history() {
         preview.preview_frame(9, "torch").unwrap_err().code,
         "E_INDEX_OUT_OF_RANGE"
     );
+}
+
+fn fixture_bytes() -> Vec<u8> {
+    fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURE)).unwrap()
+}
+
+#[test]
+fn import_aseprite_applies_starter_lights_as_one_undo_step() {
+    let mut session = Session::import_aseprite(&fixture_bytes()).unwrap();
+    let doc = fixture();
+    let starter = builtin(STARTER_PRESET, doc.width, doc.height)
+        .unwrap()
+        .lights;
+    assert_eq!(session.document().lights, starter);
+    assert_eq!(session.document().layers.len(), doc.layers.len());
+    assert!(session.can_undo() && !session.can_redo());
+    assert!(session.undo());
+    assert_eq!(session.document(), &doc);
+    assert!(!session.can_undo() && session.can_redo());
+    assert!(session.ops_json().starts_with("[]"));
+}
+
+#[test]
+fn opening_a_project_never_applies_starter_lights() {
+    let doc = fixture();
+    let session = open(&doc);
+    assert_eq!(session.document().lights, doc.lights);
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn import_png_with_palette_and_without() {
+    let mut img = PixelBuffer::new(4, 3).unwrap();
+    img.set(
+        1,
+        1,
+        Rgba8 {
+            r: 200,
+            g: 40,
+            b: 40,
+            a: 255,
+        },
+    )
+    .unwrap();
+    let png = encode_png(&img).unwrap();
+    let bare = Session::import_png(&png, None).unwrap();
+    assert!(bare.document().palette.colors().is_empty());
+    assert_eq!(bare.document().layers[0].pixels, img);
+    let palette = kilnlight_web::session::palette_from_file("p.hex", "ff0000\n000000\n").unwrap();
+    let mut with = Session::import_png(&png, Some(palette)).unwrap();
+    assert_eq!(with.document().palette.colors().len(), 2);
+    assert_eq!(
+        with.frame(0, true).unwrap().get(1, 1).unwrap().g,
+        0,
+        "lit pixel is snapped to the palette"
+    );
+    assert_eq!(
+        Session::import_png(b"nope", None).unwrap_err().code,
+        "E_PNG_DECODE"
+    );
+}
+
+#[test]
+fn palette_files_are_checked_and_one_undo_step() {
+    let err = kilnlight_web::session::palette_from_file("p.txt", "ff0000").unwrap_err();
+    assert_eq!(err.code, "E_UNKNOWN_FORMAT");
+    let err = kilnlight_web::session::palette_from_file("p.hex", "\n").unwrap_err();
+    assert_eq!(err.code, "E_PALETTE_PARSE");
+    let mut session = open(&fixture());
+    let before = session.document().clone();
+    assert_eq!(
+        session
+            .load_palette("p.gpl", "GIMP Palette\n255 0 0\n0 0 255\n")
+            .unwrap(),
+        2
+    );
+    assert_eq!(session.document().palette.colors().len(), 2);
+    assert!(session.undo());
+    assert_eq!(session.document(), &before);
+    assert!(session.load_palette("p.hex", "zz\n").is_err());
+    assert!(!session.can_undo(), "a failed palette load changes nothing");
+}
+
+#[test]
+fn preview_lights_matches_applied_lights_and_leaves_history() {
+    let mut session = open(&fixture());
+    let mut lights = session.document().lights.clone();
+    lights.ambient = 200;
+    let json = serde_json::to_string(&lights).unwrap();
+    let preview = session.preview_lights(1, &json).unwrap();
+    assert!(!session.can_undo());
+    session
+        .apply(&serde_json::json!({"type": "set_lights", "params": {"lights": lights}}).to_string())
+        .unwrap();
+    assert_eq!(preview, session.frame(1, true).unwrap());
+    assert_eq!(session.preview_lights(0, "{").unwrap_err().code, "E_BAD_OP");
+    let bad = r##"{"key":{"direction":[0,0,0],"color":"#ffffffff","intensity":1}}"##;
+    assert_eq!(
+        session.preview_lights(0, bad).unwrap_err().code,
+        "E_INVALID_DOCUMENT"
+    );
+    assert_eq!(
+        session.preview_lights(9, &json).unwrap_err().code,
+        "E_INDEX_OUT_OF_RANGE"
+    );
+}
+
+#[test]
+fn frame_png_is_the_scaled_frame() {
+    let mut session = open(&fixture());
+    let frame = session.frame(1, true).unwrap();
+    let png = session.frame_png(1, true, 4).unwrap();
+    assert_eq!(
+        decode_png(&png).unwrap(),
+        kilnlight_core::compose::scale(&frame, 4).unwrap()
+    );
+    assert_eq!(
+        session.frame_png(1, true, 17).unwrap_err().code,
+        "E_INDEX_OUT_OF_RANGE"
+    );
+}
+
+#[test]
+fn export_sheet_is_lit_frames_in_a_row_with_manifest_last() {
+    let doc = fixture();
+    let mut session = open(&doc);
+    let files = session.export_sheet(2, true).unwrap();
+    let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["flat.png", "normals.png", "export.json"]);
+    let sheet = decode_png(&files[0].1).unwrap();
+    assert_eq!(
+        (sheet.width(), sheet.height()),
+        (doc.strip_width() * 2, doc.height * 2)
+    );
+    for i in 0..doc.frames.len() {
+        let frame = kilnlight_core::compose::scale(&session.frame(i, true).unwrap(), 2).unwrap();
+        let x0 = i as u32 * doc.width * 2;
+        for y in 0..frame.height() {
+            for x in 0..frame.width() {
+                assert_eq!(frame.get(x, y), sheet.get(x0 + x, y), "frame {i} ({x},{y})");
+            }
+        }
+    }
+    let manifest: serde_json::Value = serde_json::from_slice(&files[2].1).unwrap();
+    assert_eq!(manifest["scale"], 2);
+    let plain: Vec<String> = session
+        .export_sheet(1, false)
+        .unwrap()
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(plain, ["flat.png", "export.json"]);
 }

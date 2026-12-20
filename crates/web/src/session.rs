@@ -1,16 +1,30 @@
-use kilnlight_core::compose::flatten;
+use kilnlight_core::compose::{NormalY, flatten, scale};
 use kilnlight_core::document::{Direction, Document};
 use kilnlight_core::error::Error as CoreError;
+use kilnlight_core::lights::{
+    BloomConfig, DepthHaze, DustMotes, KeyLight, LightShaft, Lights, ShadowConfig,
+};
 use kilnlight_core::ops::{History, Op, apply};
 use kilnlight_core::pixels::PixelBuffer;
+use kilnlight_io::aseprite::{AseOptions, read_aseprite_with};
 use kilnlight_io::error::Error as IoError;
+use kilnlight_io::export::{ExportOptions, NormalSheets, export_files};
 use kilnlight_io::normals::normal_edits_for;
+use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
+use kilnlight_io::png::{encode_png, png_document};
 use kilnlight_io::project::{load_project_with, project_files};
 use kilnlight_light::normals::derive_normals;
 use kilnlight_light::presets::{all_names, op_to_apply};
-use kilnlight_light::render::render_lit_with_effects;
+use kilnlight_light::render::{normal_strips, render_lit_with_effects};
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Built-in preset applied (as one undoable op) when an imported `.aseprite` or `.png` still has default lights.
+pub const STARTER_PRESET: &str = "overcast";
+
+/// Files kept from an in-memory export for the browser download (per-layer sheets are left to the CLI).
+const SHEET_FILES: [&str; 3] = ["flat.png", "normals.png", "export.json"];
 
 /// An error for the page, with the same fields as the CLI error object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +89,80 @@ fn crop_frame(doc: &Document, strip: &PixelBuffer, index: usize) -> Result<Pixel
     Ok(PixelBuffer::from_raw(w as u32, h as u32, bytes)?)
 }
 
+/// The visible layers of `doc`, lit (with or without cinematic passes) or not, flattened with their opacity.
+fn render_flat(doc: &Document, lit: bool, effects: bool) -> Result<PixelBuffer, ViewError> {
+    let strips: Vec<PixelBuffer> = if lit {
+        render_lit_with_effects(doc, effects)
+    } else {
+        doc.layers.iter().map(|l| l.pixels.clone()).collect()
+    };
+    let visible: Vec<_> = doc
+        .layers
+        .iter()
+        .zip(&strips)
+        .filter(|(l, _)| l.visible)
+        .map(|(l, s)| (s, l.opacity))
+        .collect();
+    Ok(flatten(doc.strip_width(), doc.height, &visible)?)
+}
+
+fn check_frame(doc: &Document, index: usize) -> Result<(), ViewError> {
+    if index >= doc.frames.len() {
+        return Err(CoreError::IndexOutOfRange {
+            index,
+            len: doc.frames.len(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+/// Parses palette file text, choosing the format from `file_name`'s extension (`.gpl`, `.hex`, `.json`). A file
+/// with no colours is `E_PALETTE_PARSE`.
+pub fn palette_from_file(
+    file_name: &str,
+    text: &str,
+) -> Result<kilnlight_core::palette::Palette, ViewError> {
+    let palette = parse_palette(text, PaletteFormat::from_path(Path::new(file_name))?)?;
+    if palette.colors().is_empty() {
+        return Err(ViewError::new(
+            "E_PALETTE_PARSE",
+            format!("{file_name} contains no colours"),
+            "use a palette file with at least one colour",
+        ));
+    }
+    Ok(palette)
+}
+
+/// Default values of every effect block plus a key light, as one JSON object the page merges under a document's
+/// lights (`Document::to_json` omits blocks still at their defaults). Keeps the defaults in Rust only.
+///
+/// ```
+/// let d: serde_json::Value = serde_json::from_str(&kilnlight_web::session::effect_defaults()).unwrap();
+/// assert_eq!(d["shadows"]["enabled"], false);
+/// ```
+pub fn effect_defaults() -> String {
+    let key = KeyLight {
+        direction: [-1, 1, 1],
+        color: kilnlight_core::color::Rgba8 {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        },
+        intensity: 255,
+    };
+    json!({
+        "key": key,
+        "shadows": ShadowConfig::default(),
+        "bloom": BloomConfig::default(),
+        "haze": DepthHaze::default(),
+        "dust": DustMotes::default(),
+        "shaft": LightShaft::default(),
+    })
+    .to_string()
+}
+
 /// One open project: undo history, the log of applied ops, and flattened strips cached until the next change.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -111,14 +199,63 @@ impl Session {
                 reason: "not in the opened folder".into(),
             })
         })?;
-        Ok(Session {
+        Ok(Session::from_document(doc))
+    }
+
+    fn from_document(doc: Document) -> Session {
+        Session {
             history: History::new(doc),
             applied: Vec::new(),
             redone: Vec::new(),
             flat: [None, None],
             preview: None,
             effects: true,
-        })
+        }
+    }
+
+    /// An imported document with [`STARTER_PRESET`] applied as the first undo step when its lights are still the
+    /// defaults (so new art is not shown at ambient 64 with no light). Core defaults are unchanged.
+    fn imported(doc: Document) -> Result<Session, ViewError> {
+        let mut session = Session::from_document(doc);
+        if session.document().lights == Lights::default() {
+            session.apply_preset(STARTER_PRESET)?;
+        }
+        Ok(session)
+    }
+
+    /// Opens `.aseprite`/`.ase` bytes as a new project, attaching `<name>_normal` layers as authored normals (as
+    /// `kilnlight import-aseprite --auto-normal-layers`), then applies the starter lights.
+    ///
+    /// ```
+    /// use kilnlight_web::session::Session;
+    /// assert_eq!(Session::import_aseprite(b"nope").unwrap_err().code, "E_ASE_FORMAT");
+    /// ```
+    pub fn import_aseprite(bytes: &[u8]) -> Result<Session, ViewError> {
+        let opts = AseOptions {
+            auto_normal_layers: true,
+        };
+        Session::imported(read_aseprite_with(bytes, &opts)?)
+    }
+
+    /// Opens a PNG as a one-layer project (as `kilnlight import-png`), with `palette` as its palette when given,
+    /// then applies the starter lights.
+    pub fn import_png(
+        bytes: &[u8],
+        palette: Option<kilnlight_core::palette::Palette>,
+    ) -> Result<Session, ViewError> {
+        let mut doc = png_document(bytes)?;
+        if let Some(p) = palette {
+            doc.palette = p;
+        }
+        Session::imported(doc)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.applied.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redone.is_empty()
     }
 
     pub fn document(&self) -> &Document {
@@ -146,24 +283,10 @@ impl Session {
     /// Cached until the next edit or a different preset.
     pub fn preview_frame(&mut self, index: usize, name: &str) -> Result<PixelBuffer, ViewError> {
         let doc = self.history.current();
-        if index >= doc.frames.len() {
-            return Err(CoreError::IndexOutOfRange {
-                index,
-                len: doc.frames.len(),
-            }
-            .into());
-        }
+        check_frame(doc, index)?;
         if self.preview.as_ref().is_none_or(|(n, _)| n != name) {
             let lit_doc = apply(doc, &op_to_apply(doc, name)?)?;
-            let strips = render_lit_with_effects(&lit_doc, self.effects);
-            let visible: Vec<_> = lit_doc
-                .layers
-                .iter()
-                .zip(&strips)
-                .filter(|(l, _)| l.visible)
-                .map(|(l, s)| (s, l.opacity))
-                .collect();
-            let flat = flatten(lit_doc.strip_width(), lit_doc.height, &visible)?;
+            let flat = render_flat(&lit_doc, true, self.effects)?;
             self.preview = Some((name.to_string(), flat));
         }
         let (_, strip) = self.preview.as_ref().expect("filled above");
@@ -174,30 +297,79 @@ impl Session {
     /// pixels `kilnlight export` writes for that frame at scale 1.
     pub fn frame(&mut self, index: usize, lit: bool) -> Result<PixelBuffer, ViewError> {
         let doc = self.history.current();
-        if index >= doc.frames.len() {
-            return Err(CoreError::IndexOutOfRange {
-                index,
-                len: doc.frames.len(),
-            }
-            .into());
-        }
+        check_frame(doc, index)?;
         if self.flat[lit as usize].is_none() {
-            let strips: Vec<PixelBuffer> = if lit {
-                render_lit_with_effects(doc, self.effects)
-            } else {
-                doc.layers.iter().map(|l| l.pixels.clone()).collect()
-            };
-            let visible: Vec<_> = doc
-                .layers
-                .iter()
-                .zip(&strips)
-                .filter(|(l, _)| l.visible)
-                .map(|(l, s)| (s, l.opacity))
-                .collect();
-            self.flat[lit as usize] = Some(flatten(doc.strip_width(), doc.height, &visible)?);
+            self.flat[lit as usize] = Some(render_flat(doc, lit, self.effects)?);
         }
         let strip = self.flat[lit as usize].as_ref().expect("filled above");
         crop_frame(doc, strip, index)
+    }
+
+    /// Frame `index` lit with `lights_json` (a `Lights` object) instead of the document's lights, for live
+    /// previews while a control is dragged. Nothing is applied, cached or added to undo; invalid lights are
+    /// `E_BAD_OP` or `E_INVALID_DOCUMENT`.
+    pub fn preview_lights(
+        &self,
+        index: usize,
+        lights_json: &str,
+    ) -> Result<PixelBuffer, ViewError> {
+        let doc = self.history.current();
+        check_frame(doc, index)?;
+        let lights: Lights = serde_json::from_str(lights_json).map_err(|e| {
+            ViewError::new(
+                "E_BAD_OP",
+                format!("invalid lights JSON: {e}"),
+                "match Lights in schemas/op.v1.schema.json",
+            )
+        })?;
+        let lit_doc = apply(doc, &Op::SetLights { lights })?;
+        crop_frame(doc, &render_flat(&lit_doc, true, self.effects)?, index)
+    }
+
+    /// Frame `index` as shown (lit or not, effects as toggled), upscaled by `factor` (1..=16) and encoded as PNG.
+    pub fn frame_png(
+        &mut self,
+        index: usize,
+        lit: bool,
+        factor: u32,
+    ) -> Result<Vec<u8>, ViewError> {
+        let frame = self.frame(index, lit)?;
+        Ok(encode_png(&scale(&frame, factor)?)?)
+    }
+
+    /// The lit sprite sheet of all frames in one row at `factor`, as `kilnlight export` lays it out, with
+    /// effects as toggled: `flat.png`, `normals.png` when `normals`, then `export.json`. The manifest also lists
+    /// the per-layer sheets, which only the CLI writes.
+    pub fn export_sheet(
+        &self,
+        factor: u32,
+        normals: bool,
+    ) -> Result<Vec<(String, Vec<u8>)>, ViewError> {
+        let doc = self.history.current();
+        let strips = render_lit_with_effects(doc, self.effects);
+        let normal_set = normals.then(|| normal_strips(doc, NormalY::Up));
+        let sheets = normal_set.as_deref().map(|strips| NormalSheets {
+            strips,
+            y: NormalY::Up,
+        });
+        let opts = ExportOptions {
+            scale: factor,
+            ..ExportOptions::default()
+        };
+        let (files, _) = export_files(doc, &strips, &opts, sheets)?;
+        Ok(files
+            .into_iter()
+            .filter(|(name, _)| SHEET_FILES.contains(&name.as_str()))
+            .collect())
+    }
+
+    /// Replaces the palette with a palette file's colours (see [`palette_from_file`]) as one undo step; returns
+    /// the colour count. On error nothing changes.
+    pub fn load_palette(&mut self, file_name: &str, text: &str) -> Result<usize, ViewError> {
+        let colors = palette_from_file(file_name, text)?;
+        let count = colors.colors().len();
+        self.apply_parsed(Op::SetPalette { colors })?;
+        Ok(count)
     }
 
     /// Parses one op (unknown fields rejected, `E_BAD_OP`) and applies it. On error nothing changes.

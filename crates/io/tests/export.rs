@@ -5,7 +5,7 @@ use kilnlight_core::ops::{Op, apply};
 use kilnlight_core::palette::Palette;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::export::{
-    ExportManifest, ExportOptions, NormalSheets, export, export_with_normals,
+    ExportManifest, ExportOptions, NormalSheets, export, export_files, export_with_normals,
 };
 use kilnlight_io::palette_formats::PaletteFormat;
 use kilnlight_io::png::decode_png;
@@ -332,4 +332,26 @@ fn bad_engine_options_write_nothing() {
     .unwrap_err();
     assert_eq!(e.code(), "E_SIZE_MISMATCH");
     assert!(!dir.0.exists());
+}
+
+#[test]
+fn export_files_match_written_files_and_end_with_manifest() {
+    let doc = sample();
+    let normals: Vec<PixelBuffer> = strips(&doc);
+    let sheets = NormalSheets {
+        strips: &normals,
+        y: NormalY::Up,
+    };
+    let out = scratch("in-memory");
+    let manifest =
+        export_with_normals(&doc, &strips(&doc), &out.0, &opts(2, 2), Some(sheets)).unwrap();
+    let (files, in_memory) = export_files(&doc, &strips(&doc), &opts(2, 2), Some(sheets)).unwrap();
+    assert_eq!(in_memory, manifest);
+    assert_eq!(files.last().unwrap().0, "export.json");
+    let mut names: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
+    names.sort();
+    assert_eq!(names, listing(&out.0));
+    for (name, bytes) in &files {
+        assert_eq!(&fs::read(out.0.join(name)).unwrap(), bytes, "{name}");
+    }
 }

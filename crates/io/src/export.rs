@@ -15,6 +15,8 @@ use std::path::Path;
 
 /// File name of the export manifest.
 pub const EXPORT_MANIFEST: &str = "export.json";
+/// One encoded export file: `(path relative to the output folder, bytes)`.
+pub type ExportFile = (String, Vec<u8>);
 /// Version of the `export.json` format.
 pub const EXPORT_SCHEMA_VERSION: u32 = 1;
 
@@ -155,6 +157,31 @@ pub fn export_with_normals(
     opts: &ExportOptions,
     normals: Option<NormalSheets<'_>>,
 ) -> Result<ExportManifest> {
+    let (files, manifest) = export_files(doc, strips, opts, normals)?;
+    for (name, bytes) in &files {
+        write_atomic(&out_dir.join(name), bytes)?;
+    }
+    Ok(manifest)
+}
+
+/// Every file [`export_with_normals`] writes, as `(relative path, bytes)` in write order with `export.json` last,
+/// plus the manifest. Checks and encodes everything; touches no filesystem (the browser viewer downloads these).
+///
+/// ```
+/// use kilnlight_core::{document::Document, ops::{apply, Op}};
+/// use kilnlight_io::export::{export_files, ExportOptions, EXPORT_MANIFEST};
+/// let doc = apply(&Document::new(4, 4).unwrap(), &Op::AddLayer { name: "ink".into(), index: None }).unwrap();
+/// let strips: Vec<_> = doc.layers.iter().map(|l| l.pixels.clone()).collect();
+/// let (files, manifest) = export_files(&doc, &strips, &ExportOptions::default(), None).unwrap();
+/// assert_eq!(files.last().unwrap().0, EXPORT_MANIFEST);
+/// assert_eq!(manifest.image, "flat.png");
+/// ```
+pub fn export_files(
+    doc: &Document,
+    strips: &[PixelBuffer],
+    opts: &ExportOptions,
+    normals: Option<NormalSheets<'_>>,
+) -> Result<(Vec<ExportFile>, ExportManifest)> {
     doc.validate()?;
     let (sw, h, n) = (doc.strip_width(), doc.height, doc.frames.len());
     let check = |set: &[PixelBuffer]| -> Result<()> {
@@ -286,10 +313,6 @@ pub fn export_with_normals(
     let mut json =
         serde_json::to_string_pretty(&manifest).expect("manifest is always serialisable");
     json.push('\n');
-
-    for (name, bytes) in &files {
-        write_atomic(&out_dir.join(name), bytes)?;
-    }
-    write_atomic(&out_dir.join(EXPORT_MANIFEST), json.as_bytes())?;
-    Ok(manifest)
+    files.push((EXPORT_MANIFEST.to_string(), json.into_bytes()));
+    Ok((files, manifest))
 }

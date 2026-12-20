@@ -3,51 +3,99 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kilnlight viewer</title>
+  <title>Kilnlight studio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Kilnlight viewer</h1>
-    <p>Open a demo or your own Kilnlight project folder, move the light, and download your edits.</p>
-    <label class="button">Open project folder <input id="open" type="file" webkitdirectory hidden></label>
-    <label>Demo <select id="demo"><option value="">choose…</option></select></label>
-    <button id="open-rw" hidden>Open folder for saving</button>
-    <span id="title"></span>
-  </header>
-  <main>
-    <section id="stage" aria-label="Preview">
-      <canvas id="canvas" width="1" height="1"></canvas>
-      <div id="timeline">
-        <label>Zoom <select id="zoom"></select></label>
-        <label>Frame <input id="frame" type="range" min="0" max="0" value="0"></label>
-        <button id="play">Play</button>
-        <label>Tag <select id="tag"><option value="">all frames</option></select></label>
-        <label><input id="lit" type="checkbox" checked> Lit</label>
-        <label><input id="effects" type="checkbox" checked> Effects</label>
-        <label>Compare preset <select id="preview"><option value="">current lights</option></select></label>
-        <label><input id="show-light-sources" type="checkbox" checked> Show light sources</label>
+  <header id="topbar">
+    <strong class="brand">Kilnlight</strong>
+    <div class="group">
+      <label class="button" title="Open .aseprite, .png or a palette file">Open file
+        <input id="open-file" type="file" accept=".aseprite,.ase,.png,.gpl,.hex,.json" multiple hidden></label>
+      <label class="button" title="Open a Kilnlight project folder">Open folder
+        <input id="open" type="file" webkitdirectory hidden></label>
+      <button id="open-rw" hidden title="Open a project folder with Save enabled">Open for saving</button>
+      <select id="demo" aria-label="Demos"><option value="">Demos…</option></select>
+    </div>
+    <div class="group">
+      <select id="preset" aria-label="Lighting preset"><option value="">Preset…</option></select>
+      <label class="toggle" title="Preview the preset without applying it"><input id="compare" type="checkbox"> Compare</label>
+      <button id="preset-apply" disabled>Apply</button>
+    </div>
+    <div class="group segmented" role="radiogroup" aria-label="View">
+      <label><input type="radio" name="view" value="lit" checked> Lit</label>
+      <label><input type="radio" name="view" value="unlit"> Unlit</label>
+      <label><input type="radio" name="view" value="normals"> Normals</label>
+    </div>
+    <label class="toggle" title="Shadows, shafts, bloom, haze and dust (preview and downloads only)"><input id="effects" type="checkbox" checked> Effects</label>
+    <div class="group" aria-label="Zoom">
+      <button id="zoom-out" title="Zoom out (-)">−</button>
+      <select id="zoom" aria-label="Zoom"></select>
+      <button id="zoom-in" title="Zoom in (+)">+</button>
+      <button id="zoom-fit" title="Fit to stage (0)">Fit</button>
+    </div>
+    <span id="title" class="muted"></span>
+    <details id="export-menu" class="menu">
+      <summary class="button primary">Export</summary>
+      <div class="menu-body">
+        <label>Scale <select id="export-scale"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <button id="export-frame">Download lit PNG (current frame)</button>
+        <button id="export-sheet">Download sprite sheet PNG</button>
+        <label class="toggle"><input id="export-json" type="checkbox" checked> with export.json</label>
+        <button id="export-normals">Download normal map PNG</button>
+        <hr>
+        <button id="save">Save project…</button>
+        <button id="download" class="secondary">Export edit ops (JSON)</button>
       </div>
-      <p id="error" role="alert"></p>
+    </details>
+  </header>
+
+  <div id="workspace">
+    <nav id="toolbar" aria-label="Tools">
+      <button class="tool" data-tool="move" title="Move / lights (V)" aria-pressed="true">V<span>Move</span></button>
+      <button class="tool" data-tool="pencil" title="Pencil (B)" aria-pressed="false">B<span>Pencil</span></button>
+      <button class="tool" data-tool="pick" title="Eyedropper (I)" aria-pressed="false">I<span>Pick</span></button>
+      <hr>
+      <button id="gizmos" title="Show light gizmos" aria-pressed="true">☼<span>Gizmos</span></button>
+      <hr>
+      <button id="undo" title="Undo (Ctrl+Z)" disabled>↶<span>Undo</span></button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>↷<span>Redo</span></button>
+      <div id="current-color" title="Pencil colour"></div>
+    </nav>
+
+    <section id="stage" aria-label="Canvas">
+      <div id="viewport" class="tool-move">
+        <canvas id="canvas" width="1" height="1"></canvas>
+        <div id="empty" class="hint">Drop an <b>.aseprite</b>, <b>.png</b>, palette or project folder here, or pick a demo.</div>
+        <div id="drop" hidden>Drop to open</div>
+      </div>
+      <div id="messages">
+        <p id="notice" hidden><span></span> <button id="notice-close" aria-label="Dismiss">×</button></p>
+        <p id="error" role="alert"></p>
+      </div>
+      <footer id="timeline">
+        <button id="play">Play</button>
+        <input id="frame" type="range" min="0" max="0" value="0" aria-label="Frame">
+        <span id="frame-label" class="muted">–</span>
+        <select id="tag" aria-label="Tag"><option value="">all frames</option></select>
+        <span id="cursor-label" class="muted"></span>
+      </footer>
     </section>
-    <aside>
-      <fieldset id="history"><legend>Edits</legend>
-        <button id="undo">Undo</button>
-        <button id="redo">Redo</button>
-        <button id="save" disabled>Save</button>
-        <button id="download">Download edits</button>
-      </fieldset>
-      <fieldset id="layers"><legend>Layers (pick one to draw on)</legend><div id="layer-rows"></div></fieldset>
-      <fieldset id="normals"><legend>Normals (selected layer)</legend>
-        <label class="button">Load normal PNG <input id="normals-file" type="file" accept="image/png" hidden></label>
-        <button id="normals-clear" disabled>Clear normals</button>
-        <label><input id="view-normals" type="checkbox"> View normals</label>
-      </fieldset>
-      <fieldset id="palette"><legend>Pencil colour</legend><div id="swatches"></div></fieldset>
-      <fieldset id="lights"><legend>Lights</legend><label>Lighting preset <select id="preset"><option value="">choose…</option></select></label><div id="light-rows"></div></fieldset>
+
+    <aside id="inspector">
+      <div role="tablist" class="tabs">
+        <button role="tab" data-tab="light" aria-selected="true">Light</button>
+        <button role="tab" data-tab="effects" aria-selected="false">Effects</button>
+        <button role="tab" data-tab="layers" aria-selected="false">Layers</button>
+      </div>
+      <div id="tab-light" class="tab" role="tabpanel"></div>
+      <div id="tab-effects" class="tab" role="tabpanel" hidden></div>
+      <div id="tab-layers" class="tab" role="tabpanel" hidden></div>
+      <input id="palette-file" type="file" accept=".gpl,.hex,.json" hidden>
+      <input id="normals-file" type="file" accept="image/png" hidden>
     </aside>
-  </main>
+  </div>
   <script type="module" src="main.js"></script>
 </body>
 </html>

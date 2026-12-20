@@ -12,7 +12,7 @@ use kilnlight_io::error::Error as IoError;
 use kilnlight_io::export::{ExportOptions, NormalSheets, export_with_normals};
 use kilnlight_io::normals::normal_edits_for;
 use kilnlight_io::palette_formats::{MAX_PALETTE_BYTES, PaletteFormat, parse_palette};
-use kilnlight_io::png::decode_png;
+use kilnlight_io::png::{decode_png, png_document};
 use kilnlight_io::project::{load_project, save_project};
 use kilnlight_light::presets::{all_names, op_to_apply};
 use kilnlight_light::render::{normal_strips, render_lit_with_effects};
@@ -537,16 +537,7 @@ fn preset_op(
 }
 
 pub fn import_png(input: &Path, palette: Option<&Path>, output: &Path) -> Result<Value, CliError> {
-    let pixels = decode_png(&read_file(input)?)?;
-    let blank = Document::new(pixels.width(), pixels.height())?;
-    let mut doc = apply(
-        &blank,
-        &Op::AddLayer {
-            name: "image".into(),
-            index: None,
-        },
-    )?;
-    doc.layers[0].pixels = pixels;
+    let mut doc = png_document(&read_file(input)?)?;
     if let Some(path) = palette {
         doc.palette = read_palette(path)?;
     }

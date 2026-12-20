@@ -1,5 +1,6 @@
 use crate::error::{Error, Result};
 use ::png::{BitDepth, ColorType, Compression, Decoder, Encoder, Filter, Limits, Transformations};
+use kilnlight_core::document::{Document, Layer};
 use kilnlight_core::pixels::PixelBuffer;
 use std::io::Cursor;
 
@@ -66,4 +67,25 @@ pub fn encode_png(img: &PixelBuffer) -> Result<Vec<u8>> {
     writer.write_image_data(img.as_bytes()).map_err(bad)?;
     writer.finish().map_err(bad)?;
     Ok(out)
+}
+
+/// A one-frame document whose single visible layer `image` (`layers/image.png`) holds the decoded PNG; empty
+/// palette and default lights. Shared by `kilnlight import-png` and the browser viewer.
+///
+/// ```
+/// use kilnlight_core::pixels::PixelBuffer;
+/// use kilnlight_io::png::{encode_png, png_document};
+/// let doc = png_document(&encode_png(&PixelBuffer::new(3, 2).unwrap()).unwrap()).unwrap();
+/// assert_eq!((doc.width, doc.height, doc.layers[0].name.as_str()), (3, 2, "image"));
+/// ```
+pub fn png_document(bytes: &[u8]) -> Result<Document> {
+    let pixels = decode_png(bytes)?;
+    let mut doc = Document::new(pixels.width(), pixels.height())?;
+    doc.layers.push(Layer::new(
+        "image".into(),
+        "layers/image.png".into(),
+        pixels,
+    ));
+    doc.validate()?;
+    Ok(doc)
 }
