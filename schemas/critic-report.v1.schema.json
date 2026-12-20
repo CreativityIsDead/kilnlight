@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CriticReport",
+  "type": "object",
+  "properties": {
+    "iteration": {
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
+    },
+    "notes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "patches": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PatchOp"
+      }
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "scores": {
+      "$ref": "#/$defs/Scores"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "iteration",
+    "scores"
+  ],
+  "$defs": {
+    "PatchKind": {
+      "type": "string",
+      "enum": [
+        "replace",
+        "add"
+      ]
+    },
+    "PatchOp": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "$ref": "#/$defs/PatchKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "value": true
+      },
+      "required": [
+        "op",
+        "path",
+        "value"
+      ]
+    },
+    "Scores": {
+      "type": "object",
+      "properties": {
+        "focal_readability": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "lighting_consistency": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "pixel_craft": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "prompt_fidelity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "value_hierarchy": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value_hierarchy",
+        "focal_readability",
+        "lighting_consistency",
+        "pixel_craft",
+        "prompt_fidelity"
+      ]
+    }
+  }
+}

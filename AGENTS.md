@@ -74,6 +74,7 @@ AGENTS.md  CLAUDE.md  GEMINI.md          agent instructions (this file is canoni
 planning/                                brief, status, plans, decisions, clean-room records
 docs/                                    architecture, structure, glossary
 Cargo.toml  crates/  schemas/           Rust workspace, one crate per layer; generated JSON Schemas
+studio/                                  Creative Director agent, skills, blueprint fixtures
 ```
 
 ## Definition of done

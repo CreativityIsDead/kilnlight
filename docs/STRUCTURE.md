@@ -24,9 +24,11 @@ kilnlight/
 ├─ docs/                          ARCHITECTURE, STRUCTURE, GLOSSARY
 ├─ Cargo.toml                     workspace root (ADR 0003)
 ├─ crates/<layer>/{src,tests}     kilnlight-core, -io, -light, … (created per milestone)
+├─ crates/studio/                 kilnlight-studio: blueprint, generators, quantizer, run, critic
 ├─ crates/web/                    WASM viewer session and JavaScript bindings (M9)
+├─ studio/                        agent, skills, blueprint fixtures, benchmarks
 ├─ web/                           static browser viewer page (M9)
-├─ schemas/                       generated JSON Schemas (document, op, export); do not hand-edit
+├─ schemas/                       generated JSON Schemas (document, op, export, blueprint, critic); do not hand-edit
 ├─ scripts/art/                   stdlib Python fixture generator, offline tooling only
 └─ scripts/web/build.sh           builds the viewer WASM bundle (M9)
 ```
@@ -36,7 +38,7 @@ done; external-tool verification for M5 remains open),
 `crates/light` (M4, implemented in `planning/implementation-plan/lighting/`), `crates/cli` (M6, done: library commands
 and `kilnlight` binary in `src/lib.rs` and `src/main.rs`, integration tests in `tests/cli.rs`), `crates/lint`
 (M7, plus `schemas/lint.v1.schema.json`), `crates/mcp` (M8), `crates/web` with the static page `web/` and
-`scripts/web/build.sh` (M9); see `planning/implementation-plan/{cli,lint,mcp,viewer}/`.
+`scripts/web/build.sh` (M9); `crates/studio` and `studio/` (M04, plan 0017); see `planning/implementation-plan/{cli,lint,mcp,viewer}/`.
 Dependencies point down only (`docs/ARCHITECTURE.md`).
 
 Skills are duplicated under `.claude/skills` and `.github/skills`; keep them identical

@@ -7,3 +7,4 @@ out/
 coverage/
 /target/
 web/pkg/
+crates/studio/tests/.studio-test-output/

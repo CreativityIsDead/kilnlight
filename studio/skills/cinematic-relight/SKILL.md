@@ -1,0 +1,25 @@
+---
+name: cinematic-relight
+description: Map a mood complaint onto lighting, variant and cinematic-flag patches.
+---
+
+# Cinematic relight
+
+## Inputs / outputs
+
+- In: preview PNG, lint line, current blueprint.
+- Out: a lighting/variant/flag patch. Commands: `kilnlight-studio blueprint patch`, `kilnlight-studio run --stage preview`, `kilnlight light`, `kilnlight preset`, `mcp:apply_preset`, `mcp:set_layer_cinematic`.
+
+## Which edit fixes which complaint
+
+| complaint | patch |
+|---|---|
+| shafts miss the room | raise `lighting.shafts` length/intensity; keep an aperture layer |
+| bloom missing | set `lighting.bloom.emissive_indices` and mark the source `is_emissive` |
+| no contact shadow | set `casts_shadow` on the caster and enable `lighting.shadows` |
+| hero lost in haze | lower far-layer depth or `lighting.haze.max_strength` |
+| mood variant | edit `/variants/<name>` rather than the base lights |
+
+## Handoff
+
+Preview with `kilnlight-studio run --stage preview`. Do not edit `project.kiln.json`.

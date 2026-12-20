@@ -4,14 +4,18 @@ use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
 use kilnlight_io::png::{decode_png, encode_png};
 use kilnlight_studio::blueprint::{Blueprint, Source};
 use kilnlight_studio::build::{build_project_warnings, digest_hex};
+use kilnlight_studio::critic::diff::diff_snapshots;
+use kilnlight_studio::critic::repair::repair_project;
+use kilnlight_studio::critic::{gate, restore};
 use kilnlight_studio::error::StudioError;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::quantize::{Options, quantize, report_json};
+use kilnlight_studio::run::{RunOptions, Stage, run as run_studio};
 use kilnlight_studio::validate::parse_and_validate;
 use serde_json::{Value, json};
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -25,6 +29,11 @@ commands:
   build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
   quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
+  run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
+  critic gate --project <dir> --blueprint <bp.json> --report <critic-report.json> --state <state.json> [--snapshots <dir>]
+  critic repair --project <dir>
+  critic diff --a <snapshot-dir> --b <snapshot-dir>
+  critic restore --snapshots <dir> --iter N --project <dir> --blueprint <bp.json>
 
 --json prints one JSON object on stdout.
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 validation ran and found errors.";
@@ -68,6 +77,11 @@ fn main() -> ExitCode {
             }
             ExitCode::from(if errors.iter().any(|e| e.code.starts_with("E_BP_")) {
                 3
+            } else if errors
+                .iter()
+                .any(|e| e.code == "E_CRITIC_REPORT" || e.code == "E_CLI_USAGE")
+            {
+                2
             } else {
                 1
             })
@@ -88,6 +102,8 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "blueprint" => blueprint(&args[1..]),
         "build" => build(&args[1..]),
         "quantize" => quantize_cmd(&args[1..]),
+        "run" => run_cmd(&args[1..]),
+        "critic" => critic_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command {other:?}"))),
     }
 }
@@ -292,6 +308,71 @@ fn quantize_cmd(args: &[String]) -> Result<Value, Fail> {
         "output": out,
         "report": report
     }))
+}
+
+fn run_cmd(args: &[String]) -> Result<Value, Fail> {
+    let blueprint = need(args, "--blueprint")?;
+    let out = need(args, "--out")?;
+    let stage = Stage::parse(need(args, "--stage")?).map_err(|e| Fail::Usage(e.message))?;
+    let assets = flag(args, "--assets").map(Path::new);
+    run_studio(&RunOptions {
+        blueprint: Path::new(blueprint),
+        out: Path::new(out),
+        assets,
+        stage,
+    })
+    .map_err(|e| Fail::Studio(vec![e]))
+}
+
+fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        return Err(Fail::Usage(
+            "critic needs gate, repair, diff or restore".into(),
+        ));
+    };
+    match cmd {
+        "gate" => {
+            let project = need(args, "--project")?;
+            let blueprint = need(args, "--blueprint")?;
+            let report = need(args, "--report")?;
+            let state = need(args, "--state")?;
+            let snapshots = flag(args, "--snapshots")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    Path::new(state)
+                        .parent()
+                        .unwrap_or(Path::new("."))
+                        .join("snapshots")
+                });
+            let value = gate(
+                Path::new(project),
+                Path::new(blueprint),
+                Path::new(report),
+                Path::new(state),
+                &snapshots,
+            )
+            .map_err(|e| Fail::Studio(vec![e]))?;
+            Ok(value)
+        }
+        "repair" => {
+            repair_project(Path::new(need(args, "--project")?)).map_err(|e| Fail::Studio(vec![e]))
+        }
+        "diff" => diff_snapshots(Path::new(need(args, "--a")?), Path::new(need(args, "--b")?))
+            .map_err(|e| Fail::Studio(vec![e])),
+        "restore" => {
+            let iter: u8 = need(args, "--iter")?
+                .parse()
+                .map_err(|_| Fail::Usage("--iter must be a whole number".into()))?;
+            restore(
+                Path::new(need(args, "--snapshots")?),
+                iter,
+                Path::new(need(args, "--project")?),
+                Path::new(need(args, "--blueprint")?),
+            )
+            .map_err(|e| Fail::Studio(vec![e]))
+        }
+        other => Err(Fail::Usage(format!("unknown critic command {other:?}"))),
+    }
 }
 
 fn parse_size(s: &str) -> Result<(u32, u32), Fail> {

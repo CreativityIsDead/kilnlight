@@ -1,0 +1,427 @@
+use kilnlight_core::color::Rgba8;
+use kilnlight_io::png::{decode_png, encode_png};
+use kilnlight_io::project::{load_project, save_project};
+use kilnlight_lint::lint::lint_document;
+use kilnlight_studio::build::build_project;
+use kilnlight_studio::critic::diff::diff_snapshots;
+use kilnlight_studio::critic::gate::{Entry, State, Verdict, best_iter, decide};
+use kilnlight_studio::critic::repair::repair_project;
+use kilnlight_studio::critic::report::{CRITIC_SCHEMA, CriticReport, Scores};
+use kilnlight_studio::critic::{copy_dir, gate, restore};
+use kilnlight_studio::patch::{PatchKind, PatchOp};
+use kilnlight_studio::validate::parse_and_validate;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/.studio-test-output")
+        .join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn blank_bp() -> PathBuf {
+    root().join("studio/blueprints/blank.blueprint.json")
+}
+
+fn greenhouse_bp() -> PathBuf {
+    root().join("studio/blueprints/victorian-greenhouse.blueprint.json")
+}
+
+fn entry(iter: u8, digest: u64, errors: u32, score: u8) -> Entry {
+    let scores = Scores::all(score);
+    Entry {
+        iter,
+        blueprint_digest: digest,
+        project_digest: digest,
+        lint_errors: errors,
+        lint_warnings: 0,
+        stray: 0,
+        composite: scores.composite(),
+        scores,
+    }
+}
+
+fn empty_state() -> State {
+    State {
+        max_iterations: 3,
+        min_score: 4,
+        history: vec![],
+        best: None,
+        malformed: 0,
+    }
+}
+
+fn built_blank(dir: &Path) -> (PathBuf, PathBuf) {
+    let bp = dir.join("scene-blueprint.json");
+    fs::copy(blank_bp(), &bp).unwrap();
+    let project = dir.join("project");
+    let parsed = parse_and_validate(&fs::read(&bp).unwrap()).unwrap();
+    build_project(&parsed, None, &project, false).unwrap();
+    (bp, project)
+}
+
+fn write_report(path: &Path, iter: u8, score: u8, patches: Vec<PatchOp>) {
+    let mut notes = BTreeMap::new();
+    if score < 4 {
+        for axis in [
+            "value_hierarchy",
+            "focal_readability",
+            "lighting_consistency",
+            "pixel_craft",
+            "prompt_fidelity",
+        ] {
+            notes.insert(axis.into(), "raise contrast".into());
+        }
+    }
+    let report = CriticReport {
+        schema: CRITIC_SCHEMA,
+        iteration: iter,
+        scores: Scores::all(score),
+        notes,
+        patches,
+    };
+    fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+}
+
+#[test]
+fn decide_table() {
+    let pass = decide(&empty_state(), &entry(1, 1, 0, 5));
+    assert_eq!(pass.verdict, Verdict::Pass);
+
+    let mut state = empty_state();
+    state.history.push(entry(1, 7, 0, 3));
+    let repeat = decide(&state, &entry(2, 7, 0, 3));
+    assert_eq!(repeat.verdict, Verdict::StopRepeat);
+
+    let mut state = empty_state();
+    state.history.push(entry(1, 1, 0, 3));
+    state.history.push(entry(2, 2, 0, 3));
+    let max = decide(&state, &entry(3, 3, 0, 3));
+    assert_eq!(max.verdict, Verdict::StopMaxIter);
+
+    let mut state = empty_state();
+    state.history.push(entry(1, 1, 0, 4));
+    let stall = decide(&state, &entry(2, 2, 0, 3));
+    assert_eq!(stall.verdict, Verdict::StopNoProgress);
+    assert_eq!(stall.restore, Some(1));
+
+    let lint = decide(&empty_state(), &entry(1, 1, 2, 5));
+    assert_eq!(lint.verdict, Verdict::RepairLint);
+
+    let repair = decide(&empty_state(), &entry(1, 1, 0, 3));
+    assert_eq!(repair.verdict, Verdict::Repair);
+
+    let tied = [entry(1, 1, 0, 4), entry(2, 2, 0, 4)];
+    assert_eq!(best_iter(&tied), Some(1));
+
+    let dirty = [entry(1, 1, 3, 5), entry(2, 2, 1, 2), entry(3, 3, 1, 4)];
+    assert_eq!(best_iter(&dirty), Some(3));
+}
+
+#[test]
+fn never_exceeds_three() {
+    for a in 1..=5 {
+        for b in 1..=5 {
+            for c in 1..=5 {
+                for d in 1..=5 {
+                    for e in 1..=5 {
+                        let scores = Scores {
+                            value_hierarchy: a,
+                            focal_readability: b,
+                            lighting_consistency: c,
+                            pixel_craft: d,
+                            prompt_fidelity: e,
+                        };
+                        let mut state = empty_state();
+                        let mut last = Verdict::Repair;
+                        for iter in 1..=3 {
+                            let cur = Entry {
+                                iter,
+                                blueprint_digest: u64::from(iter),
+                                project_digest: u64::from(iter),
+                                lint_errors: 0,
+                                lint_warnings: 0,
+                                stray: 0,
+                                composite: scores.composite(),
+                                scores: scores.clone(),
+                            };
+                            last = decide(&state, &cur).verdict;
+                            if matches!(
+                                last,
+                                Verdict::Pass
+                                    | Verdict::StopMaxIter
+                                    | Verdict::StopRepeat
+                                    | Verdict::StopNoProgress
+                            ) {
+                                break;
+                            }
+                            state.history.push(cur);
+                        }
+                        assert!(
+                            matches!(
+                                last,
+                                Verdict::Pass
+                                    | Verdict::StopMaxIter
+                                    | Verdict::StopRepeat
+                                    | Verdict::StopNoProgress
+                            ),
+                            "loop continued after 3: {scores:?} {last:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn repeat_blueprint_stops() {
+    let mut state = empty_state();
+    state.history.push(entry(1, 42, 0, 3));
+    assert_eq!(
+        decide(&state, &entry(2, 42, 0, 3)).verdict,
+        Verdict::StopRepeat
+    );
+}
+
+#[test]
+fn regression_restores_best() {
+    let dir = scratch("critic-restore");
+    let (bp, project) = built_blank(&dir);
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+
+    write_report(&report, 1, 3, vec![]);
+    let g1 = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(g1["verdict"], "repair");
+    let snap1 = fs::read(snaps.join("iter_1/project/layers/sky.png")).unwrap();
+
+    let mut img = decode_png(&fs::read(project.join("layers/sky.png")).unwrap()).unwrap();
+    img.set(
+        1,
+        1,
+        Rgba8 {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        },
+    )
+    .unwrap();
+    fs::write(project.join("layers/sky.png"), encode_png(&img).unwrap()).unwrap();
+    let mut next = parse_and_validate(&fs::read(&bp).unwrap()).unwrap();
+    next.lighting.ambient = next.lighting.ambient.saturating_sub(1);
+    fs::write(&bp, serde_json::to_vec_pretty(&next).unwrap()).unwrap();
+
+    write_report(&report, 2, 3, vec![]);
+    let g2 = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(g2["verdict"], "stop_no_progress");
+    assert_eq!(g2["restore"], 1);
+    restore(&snaps, 1, &project, &bp).unwrap();
+    assert_eq!(fs::read(project.join("layers/sky.png")).unwrap(), snap1);
+}
+
+#[test]
+fn patch_whitelist() {
+    let dir = scratch("critic-patch");
+    let (bp, project) = built_blank(&dir);
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+
+    let bad = |path: &str| {
+        write_report(
+            &report,
+            1,
+            3,
+            vec![PatchOp {
+                op: PatchKind::Replace,
+                path: path.into(),
+                value: serde_json::json!(1),
+            }],
+        );
+        gate(&project, &bp, &report, &state, &snaps).unwrap_err()
+    };
+    assert_eq!(bad("/palette/colors/0").code, "E_BP_PATCH_PATH");
+    assert_eq!(bad("/meta/seed").code, "E_BP_PATCH_PATH");
+    assert!(!state.exists());
+
+    let nine: Vec<_> = (0..9)
+        .map(|_| PatchOp {
+            op: PatchKind::Replace,
+            path: "/lighting/ambient".into(),
+            value: serde_json::json!(40),
+        })
+        .collect();
+    write_report(&report, 1, 3, nine);
+    assert_eq!(
+        gate(&project, &bp, &report, &state, &snaps)
+            .unwrap_err()
+            .code,
+        "E_BP_PATCH_LIMIT"
+    );
+
+    write_report(
+        &report,
+        1,
+        3,
+        vec![PatchOp {
+            op: PatchKind::Replace,
+            path: "/lighting/ambient".into(),
+            value: serde_json::json!(9999),
+        }],
+    );
+    assert!(gate(&project, &bp, &report, &state, &snaps).is_err());
+    assert!(!state.exists());
+}
+
+#[test]
+fn malformed_cap() {
+    let dir = scratch("critic-malformed");
+    let (bp, project) = built_blank(&dir);
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+    fs::write(&report, b"{").unwrap();
+    assert_eq!(
+        gate(&project, &bp, &report, &state, &snaps)
+            .unwrap_err()
+            .code,
+        "E_CRITIC_REPORT"
+    );
+    assert_eq!(
+        gate(&project, &bp, &report, &state, &snaps)
+            .unwrap_err()
+            .code,
+        "E_CRITIC_REPORT"
+    );
+    let third = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(third["verdict"], "stop_no_progress");
+}
+
+#[test]
+fn repair_idempotent() {
+    let dir = scratch("critic-repair");
+    let bp = parse_and_validate(
+        &fs::read(root().join("studio/blueprints/victorian-greenhouse.blueprint.json")).unwrap(),
+    )
+    .unwrap();
+    let assets = root().join("studio/assets");
+    let project = dir.join("project");
+    build_project(&bp, Some(&assets), &project, false).unwrap();
+    let mut doc = load_project(&project).unwrap();
+    let cat = doc.layers.iter_mut().find(|l| l.name == "cat").unwrap();
+    let mut n = 0;
+    for y in 0..cat.pixels.height() {
+        for x in 0..cat.pixels.width() {
+            let px = cat.pixels.get(x, y).unwrap();
+            if px.a != 0 && n < 5 {
+                cat.pixels
+                    .set(
+                        x,
+                        y,
+                        Rgba8 {
+                            r: 1,
+                            g: 2,
+                            b: 3,
+                            a: 255,
+                        },
+                    )
+                    .unwrap();
+                n += 1;
+            }
+        }
+    }
+    // Three isolated opaque pixels in empty corners of the cat layer.
+    for (x, y) in [(0, 0), (2, 0), (0, 2)] {
+        cat.pixels.set(x, y, doc.palette.colors()[0]).unwrap();
+    }
+    save_project(&doc, &project).unwrap();
+    assert!(
+        lint_document(&load_project(&project).unwrap())
+            .unwrap()
+            .summary
+            .errors
+            > 0
+    );
+    repair_project(&project).unwrap();
+    let after = lint_document(&load_project(&project).unwrap()).unwrap();
+    assert_eq!(after.summary.errors, 0);
+    let bytes = fs::read(project.join("layers/cat.png")).unwrap();
+    let second = repair_project(&project).unwrap();
+    assert_eq!(second["changed_px"], 0);
+    assert_eq!(fs::read(project.join("layers/cat.png")).unwrap(), bytes);
+}
+
+#[test]
+fn diff_stable() {
+    let dir = scratch("critic-diff");
+    let assets = root().join("studio/assets");
+    let mut bp = parse_and_validate(&fs::read(greenhouse_bp()).unwrap()).unwrap();
+    let a = dir.join("a");
+    let b = dir.join("b");
+    fs::create_dir_all(&a).unwrap();
+    fs::create_dir_all(&b).unwrap();
+    fs::write(
+        a.join("blueprint.json"),
+        serde_json::to_vec_pretty(&bp).unwrap(),
+    )
+    .unwrap();
+    build_project(&bp, Some(&assets), &a.join("project"), false).unwrap();
+    bp.lighting.haze.max_strength = bp.lighting.haze.max_strength.saturating_add(20);
+    fs::write(
+        b.join("blueprint.json"),
+        serde_json::to_vec_pretty(&bp).unwrap(),
+    )
+    .unwrap();
+    build_project(&bp, Some(&assets), &b.join("project"), false).unwrap();
+    let diff = diff_snapshots(&a, &b).unwrap();
+    let paths: Vec<&str> = diff["blueprint"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["path"].as_str())
+        .collect();
+    assert!(
+        paths.iter().all(|p| p.starts_with("/lighting/haze")),
+        "{paths:?}"
+    );
+    assert_eq!(diff["layers"].as_array().unwrap().len(), 0);
+    let same = diff_snapshots(&a, &a).unwrap();
+    assert_eq!(same["blueprint"].as_array().unwrap().len(), 0);
+    assert_eq!(same["layers"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn schema_is_current() {
+    let path = root().join("schemas/critic-report.v1.schema.json");
+    let generated =
+        serde_json::to_string_pretty(&schemars::schema_for!(CriticReport)).unwrap() + "\n";
+    if std::env::var_os("KILN_BLESS").is_some() {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &generated).unwrap();
+    }
+    let committed = fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        committed == generated,
+        "critic-report.v1.schema.json is stale; rerun with KILN_BLESS=1"
+    );
+}
+
+#[test]
+fn copy_dir_roundtrip() {
+    let dir = scratch("critic-copy");
+    fs::write(dir.join("a.txt"), b"x").unwrap();
+    let dest = scratch("critic-copy-out");
+    copy_dir(&dir, &dest).unwrap();
+    assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"x");
+}

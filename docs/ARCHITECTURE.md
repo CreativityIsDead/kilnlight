@@ -8,10 +8,13 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 ```
  cli ─┐
  app ─┼─▶ ops ─▶ light ─▶ core
- mcp ─┘     └──▶ io ─────▶ core
+ mcp ─┤     └──▶ io ─────▶ core
+ studio ┘
  web ───────────────▶ io/light/core (WASM)
  lint ──────────────────▶ core        (lint reads pixels only; no dependency on light/ops)
 ```
+
+`studio` sits beside `cli` / `mcp`. Nothing depends on studio. Engine crates contain no model, network or clock.
 
 | layer | responsibility | notes |
 |---|---|---|
@@ -21,6 +24,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; MCP depends on that library; one function per command returns the `--json` object |
+| `studio` | blueprint validate/build/quantize/run and the critic gate | `kilnlight-studio`; no AI in this crate or in the engine crates |
 | `web` | WASM session over core, io, and light; static page | browser viewer/editor with no pixel logic in JavaScript |
 
 ## Document
