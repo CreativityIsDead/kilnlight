@@ -23,20 +23,35 @@ Use the built binary path and the folder the agent may work in:
 
 ## Tools
 
-Each tool returns the matching CLI JSON object. Path arguments below are root-relative.
+The server exposes 13 tools. Each returns the matching CLI JSON object. Path arguments below are root-relative.
 
 | Tool | Arguments | Example |
 |---|---|---|
-| `import_aseprite` | `input`, `output` | `{"input":"hero.aseprite","output":"hero"}` |
+| `import_aseprite` | `input`, `output`, optional `auto_normal_layers` | `{"input":"hero.aseprite","output":"hero","auto_normal_layers":true}` |
 | `import_png` | `input`, `output`, optional `palette` | `{"input":"hero.png","palette":"palette.gpl","output":"hero"}` |
 | `apply_op` | `project`, `op` | `{"project":"hero","op":{"type":"set_layer_visible","params":{"name":"shine","visible":false}}}` |
-| `light` | `project`, `output` | `{"project":"hero","output":"lit"}` |
-| `export` | `project`, `output`, optional `lit`, `scale`, `columns`, `palettes` | `{"project":"hero","output":"export","lit":true,"scale":2,"columns":2,"palettes":["gpl"]}` |
+| `set_layer_normals` | `project`, `layer`, `file` (PNG strip, exactly the layer strip size) | `{"project":"hero","layer":"shell","file":"shell-normal.png"}` |
+| `set_layer_cinematic` | `project`, `layer`, optional `depth`, `casts_shadow`, `receives_shadow`, `is_aperture_mask`, `is_emissive`; omitted fields remain unchanged | `{"project":"hero","layer":"shell","depth":200,"is_emissive":true}` |
+| `clear_layer_normals` | `project`, `layer` | `{"project":"hero","layer":"shell"}` |
+| `light` | `project`, `output`, optional `preset`, optional `effects` (`on` or `off`; render-only) | `{"project":"hero","output":"lit","preset":"torch","effects":"off"}` |
+| `export` | `project`, `output`, optional `lit`, `preset` (requires `lit`), `effects`, `scale`, `columns`, `palettes`, `normals`, `normal_y`, `padding`, `extrude` | `{"project":"hero","output":"export","lit":true,"effects":"on","scale":2,"columns":2,"palettes":["gpl"],"normals":true,"padding":1,"extrude":true}` |
+| `export_variants` | `project`, `output`, optional `variants`, `effects`, `grid`, `scale`, `columns`, `palettes` | `{"project":"hero","output":"variants","variants":["torch","sunset"],"effects":"off","grid":true}` |
+| `list_presets` | `project` | `{"project":"hero"}` |
+| `apply_preset` | `project`, `name` (document preset or built-in) | `{"project":"hero","name":"moonlight"}` |
 | `lint` | exactly one of `project` or `png`; optional `frame_width`, `palette` for PNG | `{"project":"hero"}` |
 | `inspect` | `project` | `{"project":"hero"}` |
 
 `apply_op.op` accepts a typed operation matching `schemas/op.v1.schema.json`. The other tools reject unknown input
 fields. `lint` reads without changing the source; PNG lint may specify a frame width and palette path.
+
+Notes:
+
+- MCP has no `snap` or `dither` arguments. To set them, use `apply_op` with a `set_lights` operation.
+- The optional `effects` values on `light`, `export` and `export_variants` are `"on"` or `"off"`; they only
+  affect that render and do not update the project's lighting settings.
+- `export` with `extrude` needs `padding` of at least 1; `padding` is 0 to 16.
+- `export_variants` has no padding or engine-normal arguments, matching the CLI.
+- `apply_preset` changes the project and saves it; `light` and `export` with `preset` do not.
 
 ## Results and errors
 

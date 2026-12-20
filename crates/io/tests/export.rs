@@ -1,10 +1,12 @@
 use kilnlight_core::color::Rgba8;
-use kilnlight_core::compose::scale;
+use kilnlight_core::compose::{NormalY, scale};
 use kilnlight_core::document::{Direction, Document, Frame, Tag};
 use kilnlight_core::ops::{Op, apply};
 use kilnlight_core::palette::Palette;
 use kilnlight_core::pixels::PixelBuffer;
-use kilnlight_io::export::{ExportManifest, ExportOptions, export};
+use kilnlight_io::export::{
+    ExportManifest, ExportOptions, NormalSheets, export, export_with_normals,
+};
 use kilnlight_io::palette_formats::PaletteFormat;
 use kilnlight_io::png::decode_png;
 use std::fs;
@@ -77,6 +79,7 @@ fn opts(scale: u32, columns: u32) -> ExportOptions {
         scale,
         columns,
         palettes: vec![PaletteFormat::Gpl, PaletteFormat::Hex],
+        ..ExportOptions::default()
     }
 }
 
@@ -241,4 +244,92 @@ fn layer_files_use_safe_unique_stems() {
         files,
         ["layers/a_b.png", "layers/a_b-2.png", "layers/___up.png"]
     );
+}
+
+#[test]
+fn defaults_write_no_new_manifest_keys_and_no_normal_files() {
+    let dir = scratch("engine-defaults");
+    export(&sample(), &strips(&sample()), &dir.0, &opts(1, 0)).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.0.join("export.json")).unwrap()).unwrap();
+    for key in ["padding", "extrude", "normals", "normal_y"] {
+        assert!(json.get(key).is_none(), "{key}");
+    }
+    assert!(json["layers"][0].get("normal_file").is_none());
+    assert!(listing(&dir.0).iter().all(|f| !f.contains("normals")));
+}
+
+#[test]
+fn padding_offsets_rects_and_scales_after_padding() {
+    let dir = scratch("engine-padding");
+    let doc = sample();
+    let normals: Vec<PixelBuffer> = strips(&doc); // any same-sized strips exercise the layout
+    let o = ExportOptions {
+        padding: 2,
+        extrude: true,
+        ..opts(2, 2)
+    };
+    let m = export_with_normals(
+        &doc,
+        &strips(&doc),
+        &dir.0,
+        &o,
+        Some(NormalSheets {
+            strips: &normals,
+            y: NormalY::Down,
+        }),
+    )
+    .unwrap();
+    assert_eq!((m.frame_width, m.frame_height, m.columns), (6, 4, 2));
+    assert_eq!((m.padding, m.extrude), (Some(4), Some(true)));
+    assert_eq!(
+        (m.normals.as_deref(), m.normal_y.as_deref()),
+        (Some("normals.png"), Some("down"))
+    );
+    // cell = (3+4) x (2+4) unscaled, content at +2; x2 for scale
+    assert_eq!((m.frames[0].x, m.frames[0].y), (4, 4));
+    assert_eq!((m.frames[1].x, m.frames[1].y), (4 + 14, 4));
+    assert_eq!((m.frames[2].x, m.frames[2].y), (4, 4 + 12));
+    let flat = decode_png(&fs::read(dir.0.join("flat.png")).unwrap()).unwrap();
+    assert_eq!((flat.width(), flat.height()), (2 * 7 * 2, 3 * 6 * 2));
+    let nrm = decode_png(&fs::read(dir.0.join("normals.png")).unwrap()).unwrap();
+    assert_eq!((nrm.width(), nrm.height()), (flat.width(), flat.height()));
+    for l in &m.layers {
+        assert!(dir.0.join(l.normal_file.as_ref().unwrap()).is_file());
+    }
+}
+
+#[test]
+fn bad_engine_options_write_nothing() {
+    let dir = scratch("engine-reject");
+    let doc = sample();
+    let code = |o: ExportOptions| export(&doc, &strips(&doc), &dir.0, &o).unwrap_err().code();
+    assert_eq!(
+        code(ExportOptions {
+            extrude: true,
+            ..opts(1, 0)
+        }),
+        "E_INVALID_DOCUMENT"
+    );
+    assert_eq!(
+        code(ExportOptions {
+            padding: 17,
+            ..opts(1, 0)
+        }),
+        "E_INDEX_OUT_OF_RANGE"
+    );
+    let short = &strips(&doc)[..2];
+    let e = export_with_normals(
+        &doc,
+        &strips(&doc),
+        &dir.0,
+        &opts(1, 0),
+        Some(NormalSheets {
+            strips: short,
+            y: NormalY::Up,
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(e.code(), "E_SIZE_MISMATCH");
+    assert!(!dir.0.exists());
 }

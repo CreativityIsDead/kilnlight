@@ -3,6 +3,7 @@
 pub mod aseprite;
 pub mod error;
 pub mod export;
+pub mod normals;
 pub mod palette_formats;
 pub mod paths;
 pub mod png;

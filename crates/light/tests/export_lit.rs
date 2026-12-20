@@ -43,6 +43,7 @@ fn lit_export_differs_from_unlit_and_uses_palette() {
         scale: 1,
         columns: 0,
         palettes: vec![],
+        ..ExportOptions::default()
     };
     export(&doc, &render_lit(&doc), &dir, &opts).unwrap();
     let flat = decode_png(&fs::read(dir.join("flat.png")).unwrap());

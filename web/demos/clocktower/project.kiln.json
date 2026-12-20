@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "width": 32,
+  "height": 24,
+  "palette": [
+    "#00000000",
+    "#26324aff",
+    "#b8c1ccff",
+    "#8a4d3fff",
+    "#d8b66aff",
+    "#f6e8a3ff",
+    "#4a6f88ff",
+    "#7f8fa3ff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "name": "far-roofs",
+      "source": "layers/far-roofs.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 220
+    },
+    {
+      "name": "tower",
+      "source": "layers/tower.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 150,
+      "casts_shadow": true
+    },
+    {
+      "name": "clock",
+      "source": "layers/clock.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 100,
+      "is_emissive": true
+    },
+    {
+      "name": "gears",
+      "source": "layers/gears.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 90
+    }
+  ],
+  "lights": {
+    "ambient": 64,
+    "key": {
+      "direction": [-1, 1, 1],
+      "color": "#f6e8a3ff",
+      "intensity": 220
+    },
+    "points": [],
+    "bands": 3,
+    "bloom": {
+      "enabled": true,
+      "radius": 5,
+      "intensity": 180,
+      "bands": 3,
+      "threshold": 120,
+      "emissive_indices": []
+    },
+    "shadows": {
+      "enabled": true,
+      "max_distance": 64,
+      "strength": 160
+    },
+    "haze": {
+      "enabled": true,
+      "color": "#7f8fa3ff",
+      "near": 80,
+      "far": 220,
+      "max_strength": 100,
+      "bands": 2
+    },
+    "dust": {
+      "enabled": false,
+      "count": 0,
+      "seed": 2205,
+      "color": "#f6e8a3cc",
+      "size": 1,
+      "depth_range": [0, 255]
+    }
+  }
+}

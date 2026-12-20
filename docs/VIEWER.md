@@ -21,6 +21,10 @@ supports integer zoom. The layer panel selects a drawing layer and changes visib
 swatches choose a pencil colour (the transparent swatch erases); a completed stroke is one undoable operation.
 The light controls edit ambient, key, and point lights. Undo and redo are also available through Ctrl+Z and
 Ctrl+Shift+Z.
+The **Effects** checkbox toggles shadows, haze, shafts, bloom and dust for the preview only. It does not add an
+operation or change the saved project; shading, dither and palette snap remain active.
+The Demo chooser includes `conservatory` (32×20, roof aperture, shafts, haze and dust) and `clocktower` (32×24,
+emissive clock face, bloom and gear shadows), in addition to the smaller import examples.
 While Lit preview is enabled, **Show light sources** draws a numbered crosshair and radius ring at each
 point light. A source outside the frame is shown at the nearest canvas edge. The markers are preview-only
 overlays and are not saved in the project or exported pixels.
@@ -33,6 +37,20 @@ kilnlight op --project <dir> --ops-file ops.json
 ```
 
 The CLI applies the full operation list in order and saves only when every operation succeeds.
+
+## Normals and lighting presets
+
+- **Load normal PNG** attaches a PNG strip as the selected layer's authored normals. The PNG must match the layer's
+  strip size (`E_SIZE_MISMATCH` otherwise). It is one undoable step.
+- **Clear normals** is enabled only when the selected layer has authored normals. It is one undoable step; the
+  layer's normals are derived from its silhouette again.
+- **View normals** shows the selected layer's normal map for the current frame instead of the lit image.
+- **Lighting preset** applies a document or built-in preset to the lights as one undoable step.
+- **Compare preset** renders the lit preview with a preset without changing the project, the history, or the saved
+  files. Choose "current lights" to return to the project's lights.
+- The viewer has no snap or dither controls; set them with an operation (`set_lights`) through the CLI or MCP.
+
+These controls are not yet covered by the Chromium and Firefox checklist above.
 
 ## Errors
 
@@ -61,6 +79,7 @@ Run this checklist in Chromium and Firefox:
 | Download edits → `kilnlight op --ops-file` gives the same files as Save (Chromium) | Pass | Pass |
 | a bad edit shows `code: message` and hint; nothing changes | Pass | Pass |
 | pick each Demo (walker, crate, night) when served over HTTP; it opens, lights, and plays | Pass | Pass |
+| pick `conservatory` or `clocktower`; it opens and renders with effects enabled and disabled | Pending owner verification | Pending owner verification |
 
 Owner verification run: Debian Linux, `generated-rgba` project, CLI-exported result, browser zoom `16x`.
 No browser-specific or export-CLI issue was reported for Chromium or Firefox.

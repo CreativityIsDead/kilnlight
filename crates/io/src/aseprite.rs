@@ -1,6 +1,7 @@
 //! Reader for `.ase` / `.aseprite` files, written from the public file-format specification.
 
 use crate::error::{Error, Result};
+use crate::normals::attach_normal_layers;
 use crate::paths::{file_stems, unique};
 use crate::png::MAX_SIDE;
 use flate2::read::ZlibDecoder;
@@ -40,6 +41,25 @@ const LAYER_BACKGROUND: u16 = 8;
 /// assert_eq!(read_aseprite(b"not an aseprite file").unwrap_err().code(), "E_ASE_FORMAT");
 /// ```
 pub fn read_aseprite(bytes: &[u8]) -> Result<Document> {
+    read_aseprite_with(bytes, &AseOptions::default())
+}
+
+/// Import switches. `Default` reproduces v1.0 behaviour exactly.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AseOptions {
+    /// Attach `<name>_normal` layers to layer `<name>` as authored normals (see
+    /// [`crate::normals::attach_normal_layers`]).
+    pub auto_normal_layers: bool,
+}
+
+/// [`read_aseprite`] with import switches.
+///
+/// ```
+/// use kilnlight_io::aseprite::{read_aseprite_with, AseOptions};
+/// let opts = AseOptions { auto_normal_layers: true };
+/// assert_eq!(read_aseprite_with(b"nope", &opts).unwrap_err().code(), "E_ASE_FORMAT");
+/// ```
+pub fn read_aseprite_with(bytes: &[u8], opts: &AseOptions) -> Result<Document> {
     let mut b = Bytes::new(bytes);
     let header = Header::read(&mut b)?;
     let chunks = split_chunks(&mut b, header.frames)?;
@@ -113,15 +133,18 @@ pub fn read_aseprite(bytes: &[u8]) -> Result<Document> {
             extra.insert("aseprite_blend_mode".into(), Value::from(info.blend_mode));
         }
         doc.layers.push(Layer {
-            name: unique(base, &mut names),
-            source: format!("layers/{stem}.png"),
             visible: info.visible,
             opacity: info.opacity,
-            normals: None,
-            pixels: PixelBuffer::from_raw(strip_w, header.height, strip)?,
-            normal_pixels: None,
             extra,
+            ..Layer::new(
+                unique(base, &mut names),
+                format!("layers/{stem}.png"),
+                PixelBuffer::from_raw(strip_w, header.height, strip)?,
+            )
         });
+    }
+    if opts.auto_normal_layers {
+        attach_normal_layers(&mut doc);
     }
     doc.validate()?;
     Ok(doc)

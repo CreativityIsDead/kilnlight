@@ -10,6 +10,13 @@
       "format": "uint32",
       "minimum": 0
     },
+    "extrude": {
+      "description": "`true` when the padding holds extruded edge pixels; absent otherwise.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "frame_height": {
       "type": "integer",
       "format": "uint32",
@@ -36,6 +43,29 @@
       "items": {
         "$ref": "#/$defs/ExportLayer"
       }
+    },
+    "normal_y": {
+      "description": "`\"up\"` or `\"down\"`: direction of the green channel in the normal sheets.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "normals": {
+      "description": "The flattened normal sheet (`normals.png`), laid out like `image`; absent without normals.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "padding": {
+      "description": "Padding around every frame in output pixels; absent when 0.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0
     },
     "palettes": {
       "description": "Palette file names, in the order requested.",
@@ -89,6 +119,7 @@
       ]
     },
     "ExportFrame": {
+      "description": "Content rectangle of each frame in every sheet (padding excluded).",
       "type": "object",
       "properties": {
         "duration_ms": {
@@ -134,6 +165,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "normal_file": {
+          "description": "Relative path of the layer's normal sheet (`normals/<stem>.png`); absent without normals.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "opacity": {
           "type": "integer",

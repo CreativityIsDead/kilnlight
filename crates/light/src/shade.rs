@@ -1,4 +1,7 @@
-use crate::normals::{FLAT, decode, div_round, unit127};
+use crate::{
+    dither::threshold,
+    normals::{FLAT, decode, div_round, unit127},
+};
 use kilnlight_core::{color::Rgba8, lights::Lights, pixels::PixelBuffer};
 
 /// Full light: a factor of `FULL` leaves a channel unchanged. Factors never exceed it (lighting only darkens).
@@ -28,16 +31,56 @@ pub fn shade(
     lights: &Lights,
     frame_width: u32,
 ) -> PixelBuffer {
+    shade_factors(base, normals, lights, frame_width).0
+}
+
+/// As [`shade`], and also returns each pixel's mean final channel factor (0..=[`FULL`], row-major, 0 for
+/// transparent pixels). Dither: when `lights.bands > 0` and `lights.dither != None`, the pre-banding factor of
+/// every channel is moved by `threshold · FULL / (2 · bands · 128)` (at most half a band) and clamped to
+/// `0..=FULL`. With `bands == 0` or `Dither::None` the output equals v1.0 byte for byte.
+pub fn shade_factors(
+    base: &PixelBuffer,
+    normals: &PixelBuffer,
+    lights: &Lights,
+    frame_width: u32,
+) -> (PixelBuffer, Vec<u32>) {
+    shade_factors_masked(base, normals, lights, frame_width, None)
+}
+
+/// As [`shade_factors`], with an optional shadow mask: one byte per pixel of `base` (row-major, strip-wide), 255 =
+/// fully lit, 0 = key and point light fully blocked. The mask scales the key and point contribution only, never
+/// the ambient term, and acts before banding. `None` and an all-255 mask give exactly the unmasked result.
+/// Panics if the mask length is not `width * height`, plus the panics of [`shade_factors`].
+///
+/// ```
+/// use kilnlight_core::{lights::Lights, pixels::PixelBuffer};
+/// use kilnlight_light::{normals::derive_normals, shade::shade_factors_masked};
+/// let base = PixelBuffer::from_raw(1, 1, vec![200, 100, 50, 255]).unwrap();
+/// let l = Lights { ambient: 0, ..Lights::default() };
+/// let (lit, _) = shade_factors_masked(&base, &derive_normals(&base, 1), &l, 1, Some(&[0]));
+/// assert_eq!(lit.as_bytes(), &[0, 0, 0, 255]);
+/// ```
+pub fn shade_factors_masked(
+    base: &PixelBuffer,
+    normals: &PixelBuffer,
+    lights: &Lights,
+    frame_width: u32,
+    shadow: Option<&[u8]>,
+) -> (PixelBuffer, Vec<u32>) {
     assert_eq!(
         (base.width(), base.height()),
         (normals.width(), normals.height())
     );
     assert!(frame_width > 0 && base.width() % frame_width == 0);
+    if let Some(s) = shadow {
+        assert_eq!(s.len(), base.width() as usize * base.height() as usize);
+    }
     let key = lights.key.as_ref().map(|k| {
         let d = k.direction.map(i32::from);
         (unit127(d), weights(k.color, k.intensity))
     });
     let mut out = base.clone();
+    let mut factors = vec![0u32; base.width() as usize * base.height() as usize];
     for y in 0..base.height() {
         for x in 0..base.width() {
             let px = base.get(x, y).expect("in bounds");
@@ -48,9 +91,9 @@ pub fn shade(
                 .get(x, y)
                 .and_then(decode)
                 .unwrap_or(decode(FLAT).expect("opaque"));
-            let mut factor = [i64::from(lights.ambient) * 255; 3];
+            let mut direct = [0i64; 3];
             if let Some((l, w)) = &key {
-                add(&mut factor, w, lambert(n, *l), 1, 1);
+                add(&mut direct, w, lambert(n, *l), 1, 1);
             }
             // Doubled coordinates keep the pixel centre (x + ½, y + ½) on the integer grid.
             let (fx, fy) = (i64::from(x % frame_width) * 2 + 1, i64::from(y) * 2 + 1);
@@ -64,23 +107,45 @@ pub fn shade(
                 // Inside the radius every component is at most 2 · 65 535, so the i32 vector cannot overflow.
                 let l = to_light([dx, -dy, i64::from(p.height) * 2]);
                 add(
-                    &mut factor,
+                    &mut direct,
                     &weights(p.color, p.intensity),
                     lambert(n, l),
                     reach - d,
                     reach,
                 );
             }
+            let m = shadow.map_or(255, |s| {
+                i64::from(s[y as usize * base.width() as usize + x as usize])
+            });
+            // m == 255 adds the direct sum untouched, so an unmasked render equals the pre-mask code exactly.
+            let mut factor = [i64::from(lights.ambient) * 255; 3];
+            for i in 0..3 {
+                factor[i] += if m == 255 {
+                    direct[i]
+                } else {
+                    direct[i] * m / 255
+                };
+            }
+            let nudge = if lights.bands > 0 {
+                i64::from(threshold(lights.dither, x % frame_width, y)) * FULL
+                    / (2 * i64::from(lights.bands) * 128)
+            } else {
+                0
+            };
             let c = [px.r, px.g, px.b];
             let mut lit = [0u8; 3];
+            let mut sum = 0i64;
             for i in 0..3 {
                 let mut f = factor[i].min(FULL);
                 if lights.bands > 0 {
                     let b = i64::from(lights.bands);
+                    f = (f + nudge).clamp(0, FULL);
                     f = div_round(div_round(f * b, FULL) * FULL, b);
                 }
                 lit[i] = div_round(i64::from(c[i]) * f, FULL) as u8;
+                sum += f;
             }
+            factors[y as usize * base.width() as usize + x as usize] = div_round(sum, 3) as u32;
             out.set(
                 x,
                 y,
@@ -94,7 +159,7 @@ pub fn shade(
             .expect("in bounds");
         }
     }
-    out
+    (out, factors)
 }
 
 /// `intensity · color[c]` per channel, so `weight · lambert / 127²` is in factor units.

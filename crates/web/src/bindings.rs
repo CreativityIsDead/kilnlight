@@ -69,6 +69,59 @@ impl Viewer {
         self.session()?.apply(op_json).map_err(js)
     }
 
+    pub fn set_effects(&mut self, enabled: bool) -> Result<(), JsValue> {
+        self.session()?.set_effects(enabled);
+        Ok(())
+    }
+
+    pub fn effects_enabled(&mut self) -> Result<bool, JsValue> {
+        Ok(self.session()?.effects_enabled())
+    }
+
+    /// JSON array of preset names (document presets and built-ins).
+    pub fn preset_names(&mut self) -> Result<String, JsValue> {
+        Ok(serde_json::to_string(&self.session()?.preset_names())
+            .expect("strings always serialise"))
+    }
+
+    /// Applies a preset as one undo step.
+    pub fn apply_preset(&mut self, name: &str) -> Result<(), JsValue> {
+        self.session()?.apply_preset(name).map_err(js)
+    }
+
+    /// RGBA bytes of one frame lit with preset `name` (preview only; nothing is applied or added to undo).
+    pub fn preview_frame(&mut self, index: usize, name: &str) -> Result<Vec<u8>, JsValue> {
+        Ok(self
+            .session()?
+            .preview_frame(index, name)
+            .map_err(js)?
+            .into_bytes())
+    }
+
+    /// Attaches a PNG strip as `layer`'s authored normals (one undo step).
+    pub fn set_layer_normals_png(&mut self, layer: &str, png: &[u8]) -> Result<(), JsValue> {
+        self.session()?
+            .set_layer_normals_png(layer, png)
+            .map_err(js)
+    }
+
+    pub fn clear_layer_normals(&mut self, layer: &str) -> Result<(), JsValue> {
+        self.session()?.clear_layer_normals(layer).map_err(js)
+    }
+
+    /// RGBA bytes of one frame of the layer's normals (authored, else derived), `width * height * 4`.
+    pub fn normals_frame_rgba(&mut self, layer: &str, index: usize) -> Result<Vec<u8>, JsValue> {
+        Ok(self
+            .session()?
+            .normals_frame(layer, index)
+            .map_err(js)?
+            .into_bytes())
+    }
+
+    pub fn has_authored_normals(&mut self, layer: &str) -> Result<bool, JsValue> {
+        self.session()?.has_authored_normals(layer).map_err(js)
+    }
+
     pub fn undo(&mut self) -> Result<bool, JsValue> {
         Ok(self.session()?.undo())
     }

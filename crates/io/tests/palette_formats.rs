@@ -1,5 +1,7 @@
 use kilnlight_core::{color::Rgba8, palette::Palette};
-use kilnlight_io::palette_formats::{PaletteFormat, parse_palette, write_palette};
+use kilnlight_io::palette_formats::{
+    MAX_PALETTE_BYTES, PaletteFormat, parse_palette, write_palette,
+};
 use std::path::Path;
 
 fn rgba(r: u8, g: u8, b: u8, a: u8) -> Rgba8 {
@@ -120,4 +122,110 @@ fn format_comes_from_the_extension() {
             "E_UNKNOWN_FORMAT"
         );
     }
+}
+
+#[test]
+fn lospec_object_equals_bare_array() {
+    let lospec = parse_palette(
+        r##"{"name":"Duo","author":"a","colors":["ff0000","#00ff0080"]}"##,
+        PaletteFormat::Json,
+    )
+    .unwrap();
+    assert_eq!(
+        lospec.colors(),
+        [rgba(255, 0, 0, 255), rgba(0, 255, 0, 128)]
+    );
+    let bare = parse_palette(r##"["#ff0000","#00ff0080"]"##, PaletteFormat::Json).unwrap();
+    assert_eq!(lospec, bare);
+}
+
+#[test]
+fn lospec_accepts_colours_spelling_and_leading_whitespace() {
+    let p = parse_palette("\n  \t{\"colours\":[\"102030\"]}", PaletteFormat::Json).unwrap();
+    assert_eq!(p.colors(), [rgba(16, 32, 48, 255)]);
+}
+
+#[test]
+fn lospec_ignores_unknown_keys() {
+    let p = parse_palette(
+        r#"{"name":"x","author":"y","license":"CC0","tags":[1,2],"colors":["000000"]}"#,
+        PaletteFormat::Json,
+    )
+    .unwrap();
+    assert_eq!(p.colors(), [rgba(0, 0, 0, 255)]);
+}
+
+#[test]
+fn lospec_257_colours_rejected_and_256_accepted() {
+    let colors = |n: usize| serde_json::to_string(&vec!["000000"; n]).unwrap();
+    let ok = parse_palette(
+        &format!("{{\"colors\":{}}}", colors(256)),
+        PaletteFormat::Json,
+    );
+    assert_eq!(ok.unwrap().colors().len(), 256);
+    let (code, _) = parse_err(
+        &format!("{{\"colors\":{}}}", colors(257)),
+        PaletteFormat::Json,
+    );
+    assert_eq!(code, "E_PALETTE_TOO_LARGE");
+}
+
+#[test]
+fn lospec_bad_entries_report_the_index() {
+    let cases = [
+        r#"{"colors":["zz"]}"#,
+        r#"{"colors":["ff0000","fffff"]}"#,
+        "{\"colors\":[\"ff00ffé\"]}",
+        r#"{"colors":[12]}"#,
+        r#"{"colors":[null]}"#,
+    ];
+    for text in cases {
+        let (code, msg) = parse_err(text, PaletteFormat::Json);
+        assert_eq!(code, "E_PALETTE_PARSE", "{text}");
+        assert!(!msg.is_empty(), "{text}");
+    }
+    let (_, msg) = parse_err(r#"{"colors":["zz"]}"#, PaletteFormat::Json);
+    assert!(msg.contains("colors[0]"), "{msg}");
+    let (_, msg) = parse_err(r#"{"colors":["ff0000","fffff"]}"#, PaletteFormat::Json);
+    assert!(msg.contains("colors[1]"), "{msg}");
+}
+
+#[test]
+fn lospec_without_colors_is_a_parse_error() {
+    for text in [r#"{}"#, r#"{"name":"x"}"#, r#"{"colors":"ff0000"}"#] {
+        assert_eq!(
+            parse_err(text, PaletteFormat::Json).0,
+            "E_PALETTE_PARSE",
+            "{text}"
+        );
+    }
+    assert_eq!(
+        parse_err(
+            r#"{"colors":["ff0000"],"colours":["00ff00"]}"#,
+            PaletteFormat::Json
+        )
+        .0,
+        "E_PALETTE_PARSE"
+    );
+}
+
+#[test]
+fn bare_array_errors_unchanged() {
+    let (code, msg) = parse_err("[\"#ff0000\",\n\"#zz\"]", PaletteFormat::Json);
+    assert_eq!(code, "E_PALETTE_PARSE");
+    assert!(msg.starts_with("palette line 2:"), "{msg}");
+}
+
+#[test]
+fn text_over_one_mib_is_rejected_before_parsing() {
+    let text = " ".repeat(MAX_PALETTE_BYTES + 1);
+    for format in [PaletteFormat::Gpl, PaletteFormat::Hex, PaletteFormat::Json] {
+        assert_eq!(parse_err(&text, format).0, "E_PALETTE_PARSE", "{format:?}");
+    }
+}
+
+#[test]
+fn lospec_object_with_bom_parses() {
+    let p = parse_palette("\u{feff}{\"colors\":[\"ff0000\"]}", PaletteFormat::Json).unwrap();
+    assert_eq!(p.colors(), [rgba(255, 0, 0, 255)]);
 }

@@ -1,6 +1,10 @@
 use crate::root::Root;
-use kilnlight_cli::{CliError, apply_operation, export_project, import_aseprite, import_png};
-use kilnlight_cli::{inspect_project, light_project, lint_png, lint_project, palette_format};
+use kilnlight_cli::variants::{export_variants, normalize_names};
+use kilnlight_cli::{CliError, LightOverrides, apply_operation, import_aseprite, import_png};
+use kilnlight_cli::{
+    engine_options, export_project_full, inspect_project, light_project_with, lint_png,
+    lint_project, normals_clear, normals_set, palette_format, preset_apply, preset_list,
+};
 use kilnlight_core::document::Document;
 use kilnlight_core::ops::Op;
 use kilnlight_io::error::Error as IoError;
@@ -31,6 +35,9 @@ pub struct ImportAsepriteArgs {
     pub input: String,
     /// Root-relative project folder to create or overwrite.
     pub output: String,
+    /// Attach `<name>_normal` layers to layer `<name>` as authored normals.
+    #[serde(default)]
+    pub auto_normal_layers: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -57,6 +64,11 @@ pub struct ApplyOpArgs {
 pub struct LightArgs {
     pub project: String,
     pub output: String,
+    /// Render with this document preset or built-in instead of the project's saved lights; the project is not changed.
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub effects: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -66,6 +78,11 @@ pub struct ExportArgs {
     pub output: String,
     #[serde(default)]
     pub lit: bool,
+    /// With `lit`: render with this preset instead of the saved lights. Without `lit` it is an `E_CLI_USAGE` error.
+    #[serde(default)]
+    pub preset: Option<String>,
+    #[serde(default)]
+    pub effects: Option<String>,
     /// Whole-number upscale, 1 to 16.
     #[serde(default = "one")]
     pub scale: u32,
@@ -75,6 +92,43 @@ pub struct ExportArgs {
     /// Any of "gpl", "hex", "json".
     #[serde(default)]
     pub palettes: Vec<String>,
+    /// Also write `normals.png` and `normals/<layer>.png`: ADR 0005 normal maps (authored, else derived), laid out
+    /// like the colour sheets.
+    #[serde(default)]
+    pub normals: bool,
+    /// With `normals`: "up" (default, +y up as stored) or "down" (green inverted for y-down engines).
+    #[serde(default)]
+    pub normal_y: Option<String>,
+    /// Transparent pixels around every frame, 0 to 16, applied before `scale`.
+    #[serde(default)]
+    pub padding: u32,
+    /// Copy each frame's edge pixels one pixel into the padding; needs `padding` of at least 1.
+    #[serde(default)]
+    pub extrude: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExportVariantsArgs {
+    pub project: String,
+    pub output: String,
+    /// Preset names to export besides the unlit set; empty or ["all"] means every document preset and built-in.
+    #[serde(default)]
+    pub variants: Vec<String>,
+    /// Also write `variant-grid.png`, a labelled comparison of frame 0 of every variant.
+    #[serde(default)]
+    pub grid: bool,
+    /// Whole-number upscale, 1 to 16.
+    #[serde(default = "one")]
+    pub scale: u32,
+    /// Sheet columns; with `grid` also the grid columns. 0 means one row (a near-square grid).
+    #[serde(default)]
+    pub columns: u32,
+    /// Any of "gpl", "hex", "json".
+    #[serde(default)]
+    pub palettes: Vec<String>,
+    #[serde(default)]
+    pub effects: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -98,11 +152,63 @@ pub struct InspectArgs {
     pub project: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyPresetArgs {
+    pub project: String,
+    /// A document preset or one of: hit-flash, moonlight, overcast, sunset, torch, underwater.
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetLayerNormalsArgs {
+    pub project: String,
+    pub layer: String,
+    /// Root-relative PNG strip, exactly the size of the project's layer strips.
+    pub file: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClearLayerNormalsArgs {
+    pub project: String,
+    pub layer: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetLayerCinematicArgs {
+    pub project: String,
+    pub layer: String,
+    #[serde(default)]
+    pub depth: Option<u8>,
+    #[serde(default)]
+    pub casts_shadow: Option<bool>,
+    #[serde(default)]
+    pub receives_shadow: Option<bool>,
+    #[serde(default)]
+    pub is_aperture_mask: Option<bool>,
+    #[serde(default)]
+    pub is_emissive: Option<bool>,
+}
+
+fn effects_override(value: Option<&str>) -> Result<Option<bool>, CliError> {
+    match value {
+        None => Ok(None),
+        Some("on") => Ok(Some(true)),
+        Some("off") => Ok(Some(false)),
+        Some(other) => Err(CliError::usage(format!(
+            "effects must be on or off, got {other:?}"
+        ))),
+    }
+}
+
 fn one() -> u32 {
     1
 }
 
-/// The MCP server: seven tools over the CLI command functions, sandboxed to one root folder.
+/// The MCP server: thirteen tools over the CLI command functions, sandboxed to one root folder.
 #[derive(Debug, Clone)]
 pub struct Kilnlight {
     root: Root,
@@ -182,7 +288,11 @@ impl Kilnlight {
             (Ok(i), Ok(o)) => (i, o),
             (Err(e), _) | (_, Err(e)) => return failed(e),
         };
-        finish(Some(a.output), move || import_aseprite(&input, &output)).await
+        let auto = a.auto_normal_layers;
+        finish(Some(a.output), move || {
+            import_aseprite(&input, &output, auto)
+        })
+        .await
     }
 
     #[tool(
@@ -217,6 +327,65 @@ impl Kilnlight {
     }
 
     #[tool(
+        description = "Attach a PNG strip as a layer's authored normal map (128 + component per channel); undoable via ops, project saved."
+    )]
+    async fn set_layer_normals(
+        &self,
+        Parameters(a): Parameters<SetLayerNormalsArgs>,
+    ) -> CallToolResult {
+        let (project, file) = match (self.project(&a.project), self.at(&a.file)) {
+            (Ok(p), Ok(f)) => (p, f),
+            (Err(e), _) | (_, Err(e)) => return failed(e),
+        };
+        finish(Some(a.project), move || {
+            normals_set(&project, &a.layer, &file)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Set one layer's depth and cinematic flags; omitted fields are unchanged."
+    )]
+    async fn set_layer_cinematic(
+        &self,
+        Parameters(a): Parameters<SetLayerCinematicArgs>,
+    ) -> CallToolResult {
+        let project = match self.project(&a.project) {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        let op = serde_json::json!({
+            "type": "set_layer_cinematic",
+            "params": {
+                "layer": a.layer,
+                "depth": a.depth,
+                "casts_shadow": a.casts_shadow,
+                "receives_shadow": a.receives_shadow,
+                "is_aperture_mask": a.is_aperture_mask,
+                "is_emissive": a.is_emissive
+            }
+        });
+        finish(Some(a.project), move || {
+            apply_operation(&project, &op.to_string())
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Remove a layer's authored normals so they are derived from its silhouette again."
+    )]
+    async fn clear_layer_normals(
+        &self,
+        Parameters(a): Parameters<ClearLayerNormalsArgs>,
+    ) -> CallToolResult {
+        let project = match self.project(&a.project) {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        finish(Some(a.project), move || normals_clear(&project, &a.layer)).await
+    }
+
+    #[tool(
         description = "Render the project's lit frames into an output folder. Never changes the project."
     )]
     async fn light(&self, Parameters(a): Parameters<LightArgs>) -> CallToolResult {
@@ -224,11 +393,23 @@ impl Kilnlight {
             (Ok(p), Ok(o)) => (p, o),
             (Err(e), _) | (_, Err(e)) => return failed(e),
         };
-        finish(Some(a.output), move || light_project(&project, &output)).await
+        let effects = match effects_override(a.effects.as_deref()) {
+            Ok(e) => e,
+            Err(e) => return failed(e),
+        };
+        let ov = LightOverrides {
+            preset: a.preset,
+            effects,
+            ..LightOverrides::default()
+        };
+        finish(Some(a.output), move || {
+            light_project_with(&project, &output, &ov)
+        })
+        .await
     }
 
     #[tool(
-        description = "Export layer strips, a flattened sheet, a manifest and palettes into an output folder."
+        description = "Export layer strips, a flattened sheet, a manifest and palettes into an output folder; optionally normal maps, frame padding and edge extrusion."
     )]
     async fn export(&self, Parameters(a): Parameters<ExportArgs>) -> CallToolResult {
         let (project, output) = match (self.project(&a.project), self.at(&a.output)) {
@@ -239,13 +420,76 @@ impl Kilnlight {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
+        if a.preset.is_some() && !a.lit {
+            return failed(CliError::usage("`preset` needs `lit`"));
+        }
+        let effects = match effects_override(a.effects.as_deref()) {
+            Ok(e) => e,
+            Err(e) => return failed(e),
+        };
+        if effects.is_some() && !a.lit {
+            return failed(CliError::usage("`effects` needs `lit`"));
+        }
+        let normals = match engine_options(a.normals, a.normal_y.as_deref(), a.padding, a.extrude) {
+            Ok(n) => n,
+            Err(e) => return failed(e),
+        };
         let opts = ExportOptions {
             scale: a.scale,
             columns: a.columns,
             palettes,
+            padding: a.padding,
+            extrude: a.extrude,
+        };
+        let ov = LightOverrides {
+            preset: a.preset,
+            effects,
+            ..LightOverrides::default()
         };
         finish(Some(a.output), move || {
-            export_project(&project, &output, a.lit, &opts)
+            export_project_full(&project, &output, a.lit, &opts, &ov, normals)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Export the unlit project and one lit set per preset into <output>/unlit and <output>/<preset>, plus variants.json and, with grid, variant-grid.png. Never changes the project."
+    )]
+    async fn export_variants(
+        &self,
+        Parameters(a): Parameters<ExportVariantsArgs>,
+    ) -> CallToolResult {
+        let (project, output) = match (self.project(&a.project), self.at(&a.output)) {
+            (Ok(p), Ok(o)) => (p, o),
+            (Err(e), _) | (_, Err(e)) => return failed(e),
+        };
+        let palettes = match a.palettes.iter().map(|n| palette_format(n)).collect() {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        let names = match normalize_names(&a.variants) {
+            Ok(n) => n,
+            Err(e) => return failed(e),
+        };
+        let opts = ExportOptions {
+            scale: a.scale,
+            columns: a.columns,
+            palettes,
+            ..ExportOptions::default()
+        };
+        let effects = match effects_override(a.effects.as_deref()) {
+            Ok(e) => e,
+            Err(e) => return failed(e),
+        };
+        finish(Some(a.output), move || {
+            export_variants(
+                &project,
+                &output,
+                &names,
+                a.grid,
+                &opts,
+                effects.unwrap_or(true),
+            )
         })
         .await
     }
@@ -283,6 +527,28 @@ impl Kilnlight {
             Err(e) => return failed(e),
         };
         finish(None, move || inspect_project(&project)).await
+    }
+
+    #[tool(
+        description = "List lighting presets: document presets and the six built-ins. Never writes."
+    )]
+    async fn list_presets(&self, Parameters(a): Parameters<InspectArgs>) -> CallToolResult {
+        let project = match self.project(&a.project) {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        finish(Some(a.project), move || preset_list(&project)).await
+    }
+
+    #[tool(
+        description = "Apply a lighting preset (document preset or built-in) to the project's lights and save it."
+    )]
+    async fn apply_preset(&self, Parameters(a): Parameters<ApplyPresetArgs>) -> CallToolResult {
+        let project = match self.project(&a.project) {
+            Ok(p) => p,
+            Err(e) => return failed(e),
+        };
+        finish(Some(a.project), move || preset_apply(&project, &a.name)).await
     }
 }
 

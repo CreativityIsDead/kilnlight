@@ -13,6 +13,8 @@ pub enum Error {
     DuplicateLayer(String),
     UnsupportedSchema(u32),
     InvalidDocument(String),
+    InvalidNormal { x: u32, y: u32 },
+    PresetNotFound(String),
 }
 
 impl Error {
@@ -28,6 +30,8 @@ impl Error {
             Error::DuplicateLayer(_) => "E_DUPLICATE_LAYER",
             Error::UnsupportedSchema(_) => "E_UNSUPPORTED_SCHEMA",
             Error::InvalidDocument(_) => "E_INVALID_DOCUMENT",
+            Error::InvalidNormal { .. } => "E_NORMAL_INVALID",
+            Error::PresetNotFound(_) => "E_PRESET_NOT_FOUND",
         }
     }
 
@@ -44,6 +48,12 @@ impl Error {
             Error::DuplicateLayer(_) => "pick a layer name that is not already used",
             Error::UnsupportedSchema(_) => "upgrade Kilnlight or migrate the document",
             Error::InvalidDocument(_) => "fix the field named in the message",
+            Error::InvalidNormal { .. } => {
+                "encode normals as 128 + component, so every channel of a normal pixel is 1 to 255"
+            }
+            Error::PresetNotFound(_) => {
+                "list presets with `kilnlight preset list`; built-in presets cannot be deleted"
+            }
         }
     }
 }
@@ -65,6 +75,10 @@ impl fmt::Display for Error {
             Error::DuplicateLayer(n) => write!(f, "layer {n:?} already exists"),
             Error::UnsupportedSchema(v) => write!(f, "schema version {v} is not supported"),
             Error::InvalidDocument(m) => write!(f, "invalid document: {m}"),
+            Error::InvalidNormal { x, y } => {
+                write!(f, "normal pixel ({x}, {y}) has a zero colour channel")
+            }
+            Error::PresetNotFound(n) => write!(f, "no lighting preset named {n:?}"),
         }
     }
 }

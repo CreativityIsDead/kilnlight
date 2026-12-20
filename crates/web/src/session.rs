@@ -1,11 +1,14 @@
 use kilnlight_core::compose::flatten;
 use kilnlight_core::document::{Direction, Document};
 use kilnlight_core::error::Error as CoreError;
-use kilnlight_core::ops::{History, Op};
+use kilnlight_core::ops::{History, Op, apply};
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::error::Error as IoError;
+use kilnlight_io::normals::normal_edits_for;
 use kilnlight_io::project::{load_project_with, project_files};
-use kilnlight_light::render::render_lit;
+use kilnlight_light::normals::derive_normals;
+use kilnlight_light::presets::{all_names, op_to_apply};
+use kilnlight_light::render::render_lit_with_effects;
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -52,6 +55,26 @@ impl From<IoError> for ViewError {
     }
 }
 
+fn crop_frame(doc: &Document, strip: &PixelBuffer, index: usize) -> Result<PixelBuffer, ViewError> {
+    if index >= doc.frames.len() {
+        return Err(CoreError::IndexOutOfRange {
+            index,
+            len: doc.frames.len(),
+        }
+        .into());
+    }
+    let (w, h) = (doc.width as usize, doc.height as usize);
+    let row = doc.strip_width() as usize * 4;
+    let bytes = (0..h)
+        .flat_map(|y| {
+            let start = y * row + index * w * 4;
+            &strip.as_bytes()[start..start + w * 4]
+        })
+        .copied()
+        .collect();
+    Ok(PixelBuffer::from_raw(w as u32, h as u32, bytes)?)
+}
+
 /// One open project: undo history, the log of applied ops, and flattened strips cached until the next change.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -60,6 +83,9 @@ pub struct Session {
     redone: Vec<Op>,
     /// Flattened visible strip, `[unlit, lit]`; `None` until first drawn after a change.
     flat: [Option<PixelBuffer>; 2],
+    /// Flattened lit strip with a preset applied in memory: `(preset name, strip)`. Never touches the history.
+    preview: Option<(String, PixelBuffer)>,
+    effects: bool,
 }
 
 impl Session {
@@ -90,11 +116,58 @@ impl Session {
             applied: Vec::new(),
             redone: Vec::new(),
             flat: [None, None],
+            preview: None,
+            effects: true,
         })
     }
 
     pub fn document(&self) -> &Document {
         self.history.current()
+    }
+
+    fn invalidate(&mut self) {
+        self.flat = [None, None];
+        self.preview = None;
+    }
+
+    pub fn set_effects(&mut self, enabled: bool) {
+        if self.effects != enabled {
+            self.effects = enabled;
+            self.invalidate();
+        }
+    }
+
+    pub fn effects_enabled(&self) -> bool {
+        self.effects
+    }
+
+    /// Frame `index` lit with preset `name` applied in memory (document preset, else built-in), flattened like
+    /// [`Session::frame`]. The document, undo history and ops log are not changed; `E_PRESET_NOT_FOUND` if unknown.
+    /// Cached until the next edit or a different preset.
+    pub fn preview_frame(&mut self, index: usize, name: &str) -> Result<PixelBuffer, ViewError> {
+        let doc = self.history.current();
+        if index >= doc.frames.len() {
+            return Err(CoreError::IndexOutOfRange {
+                index,
+                len: doc.frames.len(),
+            }
+            .into());
+        }
+        if self.preview.as_ref().is_none_or(|(n, _)| n != name) {
+            let lit_doc = apply(doc, &op_to_apply(doc, name)?)?;
+            let strips = render_lit_with_effects(&lit_doc, self.effects);
+            let visible: Vec<_> = lit_doc
+                .layers
+                .iter()
+                .zip(&strips)
+                .filter(|(l, _)| l.visible)
+                .map(|(l, s)| (s, l.opacity))
+                .collect();
+            let flat = flatten(lit_doc.strip_width(), lit_doc.height, &visible)?;
+            self.preview = Some((name.to_string(), flat));
+        }
+        let (_, strip) = self.preview.as_ref().expect("filled above");
+        crop_frame(self.history.current(), strip, index)
     }
 
     /// Frame `index` of the visible layers flattened with their opacity, lit with `render_lit` or not; the same
@@ -108,10 +181,9 @@ impl Session {
             }
             .into());
         }
-        let (w, h) = (doc.width as usize, doc.height as usize);
         if self.flat[lit as usize].is_none() {
             let strips: Vec<PixelBuffer> = if lit {
-                render_lit(doc)
+                render_lit_with_effects(doc, self.effects)
             } else {
                 doc.layers.iter().map(|l| l.pixels.clone()).collect()
             };
@@ -125,15 +197,7 @@ impl Session {
             self.flat[lit as usize] = Some(flatten(doc.strip_width(), doc.height, &visible)?);
         }
         let strip = self.flat[lit as usize].as_ref().expect("filled above");
-        let row = doc.strip_width() as usize * 4;
-        let bytes = (0..h)
-            .flat_map(|y| {
-                let start = y * row + index * w * 4;
-                &strip.as_bytes()[start..start + w * 4]
-            })
-            .copied()
-            .collect();
-        Ok(PixelBuffer::from_raw(w as u32, h as u32, bytes)?)
+        crop_frame(doc, strip, index)
     }
 
     /// Parses one op (unknown fields rejected, `E_BAD_OP`) and applies it. On error nothing changes.
@@ -145,18 +209,72 @@ impl Session {
                 "match schemas/op.v1.schema.json",
             )
         })?;
+        self.apply_parsed(op)
+    }
+
+    /// Names of document presets plus built-ins, sorted.
+    pub fn preset_names(&self) -> Vec<String> {
+        all_names(self.history.current())
+    }
+
+    /// Applies preset `name` as one undo step (`E_PRESET_NOT_FOUND` if unknown). On error nothing changes.
+    pub fn apply_preset(&mut self, name: &str) -> Result<(), ViewError> {
+        let op = op_to_apply(self.history.current(), name)?;
+        self.apply_parsed(op)
+    }
+
+    fn apply_parsed(&mut self, op: Op) -> Result<(), ViewError> {
         self.history.apply(&op)?;
         self.applied.push(op);
         self.redone.clear();
-        self.flat = [None, None];
+        self.invalidate();
         Ok(())
+    }
+
+    /// Decodes a PNG strip with `normal_edits_for` (size mismatch is `E_SIZE_MISMATCH`) and applies
+    /// `SetLayerNormals` as one undo step. On error nothing changes.
+    pub fn set_layer_normals_png(&mut self, layer: &str, png: &[u8]) -> Result<(), ViewError> {
+        let doc = self.history.current();
+        doc.layer_index(layer)?;
+        let normals = normal_edits_for(doc, png)?;
+        self.apply_parsed(Op::SetLayerNormals {
+            layer: layer.into(),
+            normals,
+        })
+    }
+
+    pub fn clear_layer_normals(&mut self, layer: &str) -> Result<(), ViewError> {
+        self.apply_parsed(Op::ClearLayerNormals {
+            layer: layer.into(),
+        })
+    }
+
+    pub fn has_authored_normals(&self, layer: &str) -> Result<bool, ViewError> {
+        let doc = self.history.current();
+        Ok(doc.layers[doc.layer_index(layer)?].normal_pixels.is_some())
+    }
+
+    /// Frame `index` of `layer`'s authored normals, else the normals derived from its silhouette (what
+    /// `render_lit` uses), as RGBA for the "View normals" mode.
+    pub fn normals_frame(&self, layer: &str, index: usize) -> Result<PixelBuffer, ViewError> {
+        let doc = self.history.current();
+        let l = &doc.layers[doc.layer_index(layer)?];
+        let derived;
+        let strip = match &l.normal_pixels {
+            Some(authored) => authored,
+            None => {
+                derived = derive_normals(&l.pixels, doc.width);
+                &derived
+            }
+        };
+        crop_frame(doc, strip, index)
     }
 
     pub fn undo(&mut self) -> bool {
         let done = self.history.undo();
         if done {
             self.redone.extend(self.applied.pop());
-            self.flat = [None, None];
+            self.invalidate();
         }
         done
     }
@@ -165,7 +283,7 @@ impl Session {
         let done = self.history.redo();
         if done {
             self.applied.extend(self.redone.pop());
-            self.flat = [None, None];
+            self.invalidate();
         }
         done
     }

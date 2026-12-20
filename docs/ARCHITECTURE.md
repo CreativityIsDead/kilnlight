@@ -16,8 +16,8 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | layer | responsibility | notes |
 |---|---|---|
 | `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
-| `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap | CPU only; implementation: `planning/implementation-plan/lighting/` |
-| `io` | PNG read/write, palette formats (GPL/HEX/JSON), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors; `load_project_with` reads through a caller-provided function and `project_files` returns encoded project files |
+| `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap (`rgb`, `oklab`, `ramp`), Bayer dither, built-in presets (`presets.rs`) | CPU only; implementation: `planning/implementation-plan/lighting/`; M02 controls: `planning/plans/0013-m02-artist-lighting-controls/` |
+| `io` | PNG read/write, palette formats (GPL/HEX/JSON; Lospec-style JSON object; 1 MiB and 256 colours), authored normal import (`normals.rs`), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors; `load_project_with` reads through a caller-provided function and `project_files` returns encoded project files |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
 | `cli` / `mcp` / `app` | thin adapters over `ops`, `io`, `lint` | CLI is implemented as the `kilnlight` binary over the `kilnlight-cli` library; MCP depends on that library; one function per command returns the `--json` object |
@@ -27,17 +27,62 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 A project is a directory:
 
 ```
-project.kiln.json     versioned manifest: schema version, frame size, palette (inline), frames, layers, tags, lights
-layers/*.png          one PNG strip per layer (all frames side by side), plus optional normal-map strips;
-                      never overwritten by lighting. Paths are relative to the project folder.
+project.kiln.json     versioned manifest: schema version, frame size, palette (inline), ramps, presets, frames,
+                      layers (each with an optional normals path), tags, lights
+layers/*.png          one PNG strip per layer (all frames side by side), plus optional authored normal-map strips
+                      named layers/<layer>_normal.png; never overwritten by lighting. Paths are relative to the
+                      project folder.
 out/                  derived outputs (ignored by git)
 ```
 
 Rules: documents are plain JSON validated by a schema; unknown fields are preserved; every file records
 `schema` and `tool` versions; migrations run once per version step.
 
+Document fields added in v1.1 (M02) are additive and default-skipped, so `schema` stays `1` and v1.0 projects load
+unchanged:
+
+- `ramps`: name → palette indices, darkest first (2 to 32 entries, all opaque). Used by `lights.snap = ramp`.
+- `presets`: name → `LightingPreset` (`lights`, and optional `palette` and `ramps`). Built-in presets are code, not
+  document data, and are not stored in the manifest.
+- `lights` gains `snap` (`rgb` default, `oklab`, `ramp`) and `dither` (`none` default, `bayer2`, `bayer4`). `dither`
+  has no effect while `bands` is 0.
+- A layer's `normals` path is set only while the layer has authored normals.
+
+**Occluder shadows (plan 0014 step 02).** `depth` 0 is nearest the viewer; a caster shadows a receiver only when
+`caster.depth < receiver.depth` (strict), and a caster must be visible with `casts_shadow` (its opacity is ignored).
+Each receiver gets at most one mask per layer: rays run in the sprite plane toward each light, one integer step per
+pixel along the dominant axis, and the mask scales the key and point light only, never the ambient term. Shadows are
+hard-edged and ignore N·L and light colour when weighting lights. A receiver with no eligible caster has no mask.
+
+**Depth haze (plan 0014 step 03).** Each layer gets one weight from its `depth`: 0 at or below `haze.near`,
+`haze.max_strength` at or above `haze.far`, linear (rounded) between, then banded with `passes::band` and clamped to
+`max_strength`, so the weight never exceeds it. A hazed layer's lit pixels move toward `haze.color` (alpha and
+transparent pixels untouched). Haze runs on the lit colour before shafts and bloom; layers at or below `near` are
+byte-identical to the render without haze.
+
+**Light shafts (plan 0014 step 04).** Each shaft is a cone from `origin` along `direction`, tested with an integer
+slope table (`shafts::tan_1024`, `round(tan(a°)·1024)`) plus a half-pixel widening, and limited to `length` by straight
+distance. Energy fades linearly from 255 at the origin to 0 at `length`, then bands with `passes::band`. Light enters
+only through the opaque pixels of `is_aperture_mask` layers (or everywhere in the cone when no layer is tagged), and
+a visible `casts_shadow` layer nearer than `depth_range[0]` blocks the beam behind it. The shaft tints the lit colour of
+layers in `depth_range` (inclusive), except aperture layers; shafts apply in list order, after haze and before bloom,
+and alpha is untouched. No shaft with `intensity > 0` means no pass, so output is byte-identical to step 03.
+
+**Emissive bloom, dust and adapter gate (plan 0014 steps 05–07).** Effects run after shading in fixed order:
+shadow masks → haze → shafts → bloom → dust → dither → snap. Bloom reads only visible emissive sources and mixes
+RGB on farther receiving layers. Dust uses a seeded SplitMix64 generator; positions are frame-local, and shaft
+energy can constrain them to at most eight attempts per mote. Dust paints the topmost visible opaque pixel in its
+depth range, with `color.a` as strength. Every cinematic pass preserves source alpha and transparent pixels.
+Adapters may disable the cinematic pass gate with an effects-off render option; shading, dither and snapping remain
+unchanged. This gate is render-only for CLI, MCP and viewer runs and does not mutate documents.
+
 ## Operations
 `{ type, params }` in, `{ ok, result | error{code,message,hint} }` out. Pure given (document, params, seed).
+
+Operations (`schemas/op.v1.schema.json`): `add_layer`, `remove_layer`, `rename_layer`, `set_layer_visible`,
+`set_layer_opacity`, `set_palette`, `set_pixels`, `set_lights`, `set_layer_normals`, `clear_layer_normals`, `set_ramp`,
+`delete_ramp`, `set_preset`, `delete_preset`, `apply_preset`. Layers are addressed by name, not by id. Normal edits are
+sparse per-pixel lists keyed by layer name.
 Used identically by CLI (`kiln <type> --json`), MCP tools, tests and any UI. Undo/redo restores whole-document snapshots (ADR 0003), so every op only needs a forward `apply`.
 
 ## Determinism

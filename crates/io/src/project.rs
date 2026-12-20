@@ -117,9 +117,10 @@ fn layer_paths(doc: &Document) -> impl Iterator<Item = &String> {
         .flat_map(|l| std::iter::once(&l.source).chain(&l.normals))
 }
 
-/// Write to `<path>.tmp`, then rename, so the final name never holds a half-written file.
+/// Write to `<path>.tmp`, then rename, so the final name never holds a half-written file. Creates parent folders.
+/// Also used by the CLI for `variants.json` and the grid image.
 // shortcut: no fsync and no multi-file transaction; add both if partial saves are seen after power loss.
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let err = |e: std::io::Error| Error::Write {
         path: path.to_path_buf(),
         reason: e.to_string(),

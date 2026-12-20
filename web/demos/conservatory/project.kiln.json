@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "width": 32,
+  "height": 20,
+  "palette": [
+    "#00000000",
+    "#20354aff",
+    "#edf1dfff",
+    "#4f7c55ff",
+    "#88a96aff",
+    "#3b2f2aff",
+    "#c39a62ff",
+    "#7da6b8ff"
+  ],
+  "frames": [
+    {
+      "duration_ms": 100
+    }
+  ],
+  "layers": [
+    {
+      "name": "far-wall",
+      "source": "layers/far-wall.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 220
+    },
+    {
+      "name": "roof",
+      "source": "layers/roof.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 120,
+      "casts_shadow": true,
+      "is_aperture_mask": true
+    },
+    {
+      "name": "plants",
+      "source": "layers/plants.png",
+      "visible": true,
+      "opacity": 255,
+      "depth": 40,
+      "casts_shadow": true
+    },
+    {
+      "name": "aperture",
+      "source": "layers/aperture.png",
+      "visible": true,
+      "opacity": 255
+    }
+  ],
+  "lights": {
+    "ambient": 64,
+    "key": {
+      "direction": [-1, 1, 1],
+      "color": "#edf1dfff",
+      "intensity": 220
+    },
+    "points": [],
+    "bands": 3,
+    "shafts": [
+      {
+        "origin": [
+          0,
+          2
+        ],
+        "direction": [
+          1,
+          1
+        ],
+        "spread": 18,
+        "length": 300,
+        "color": "#edf1dfff",
+        "intensity": 160,
+        "bands": 3,
+        "depth_range": [
+          80,
+          255
+        ]
+      }
+    ],
+    "shadows": {
+      "enabled": true,
+      "max_distance": 64,
+      "strength": 160
+    },
+    "haze": {
+      "enabled": true,
+      "color": "#7da6b8ff",
+      "near": 80,
+      "far": 220,
+      "max_strength": 100,
+      "bands": 2
+    },
+    "dust": {
+      "enabled": true,
+      "count": 48,
+      "seed": 1405,
+      "color": "#edf1dfcc",
+      "size": 1,
+      "depth_range": [
+        80,
+        255
+      ]
+    }
+  }
+}

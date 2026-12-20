@@ -85,3 +85,84 @@ fn render_uses_author_normals_over_derived() {
     // Left edge: derived normal tilts away from the light; author normal faces it.
     assert!(authored[0].get(0, 4).unwrap().r > derived[0].get(0, 4).unwrap().r);
 }
+
+#[test]
+fn snap_to_oklab_keeps_alpha_and_emits_palette_colours() {
+    use kilnlight_light::snap::snap_to_oklab;
+    let p = palette(&["#000000", "#555555", "#aaaaaa", "#ffffff"]);
+    let mut img = gradient();
+    snap_to_oklab(&mut img, &p);
+    let allowed: Vec<u8> = p.colors().iter().map(|c| c.r).collect();
+    for px in img.as_bytes().chunks(4) {
+        assert!(allowed.contains(&px[0]));
+        assert_eq!(px[3], 255);
+    }
+}
+
+#[test]
+fn ramp_shift_follows_the_light_factor() {
+    use kilnlight_light::shade::FULL;
+    use kilnlight_light::snap::snap_to_ramps;
+    let p = palette(&["#000000", "#555555", "#aaaaaa", "#ffffff"]);
+    let ramps = std::collections::BTreeMap::from([("g".to_string(), vec![0u8, 1, 2, 3])]);
+    let base = PixelBuffer::from_raw(1, 1, vec![255, 255, 255, 255]).unwrap();
+    for (f, want) in [(FULL as u32, 3u8), ((FULL / 2) as u32, 1), (0, 0)] {
+        let mut lit = base.clone();
+        snap_to_ramps(&mut lit, &base, &[f], &p, &ramps);
+        assert_eq!(
+            lit.as_bytes()[0],
+            p.colors()[usize::from(want)].r,
+            "factor {f}"
+        );
+    }
+}
+
+#[test]
+fn base_in_no_ramp_falls_back_to_oklab_of_the_lit_colour() {
+    use kilnlight_light::snap::snap_to_ramps;
+    let p = palette(&["#000000", "#555555", "#aaaaaa", "#ffffff"]);
+    let ramps = std::collections::BTreeMap::from([("g".to_string(), vec![0u8, 1])]);
+    let base = PixelBuffer::from_raw(1, 1, vec![0xaa, 0xaa, 0xaa, 255]).unwrap();
+    let mut lit = PixelBuffer::from_raw(1, 1, vec![0x60, 0x60, 0x60, 255]).unwrap();
+    snap_to_ramps(&mut lit, &base, &[65025], &p, &ramps);
+    assert_eq!(lit.as_bytes(), &[0x55, 0x55, 0x55, 255]);
+}
+
+#[test]
+fn first_ramp_in_name_order_wins_for_a_shared_colour() {
+    use kilnlight_light::snap::snap_to_ramps;
+    let p = palette(&["#000000", "#555555", "#aaaaaa", "#ffffff"]);
+    let ramps = std::collections::BTreeMap::from([
+        ("a".to_string(), vec![2u8, 3]),
+        ("b".to_string(), vec![0u8, 3]),
+    ]);
+    let base = PixelBuffer::from_raw(1, 1, vec![255, 255, 255, 255]).unwrap();
+    let mut lit = base.clone();
+    snap_to_ramps(&mut lit, &base, &[0], &p, &ramps);
+    assert_eq!(lit.as_bytes()[0], 0xaa);
+}
+
+#[test]
+fn ramp_mode_without_ramps_equals_oklab_through_render_lit() {
+    use kilnlight_core::lights::SnapMode;
+    let mut doc = Document::new(8, 8).unwrap();
+    doc = apply(
+        &doc,
+        &Op::AddLayer {
+            name: "ink".into(),
+            index: None,
+        },
+    )
+    .unwrap();
+    doc.palette = palette(&["#000000", "#555555", "#aaaaaa", "#ffffff"]);
+    doc.layers[0].pixels = gradient();
+    doc.lights = Lights {
+        ambient: 40,
+        bands: 3,
+        snap: SnapMode::Oklab,
+        ..Lights::default()
+    };
+    let oklab = render_lit(&doc);
+    doc.lights.snap = SnapMode::Ramp;
+    assert_eq!(render_lit(&doc), oklab);
+}

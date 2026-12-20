@@ -25,6 +25,8 @@
         <button id="play">Play</button>
         <label>Tag <select id="tag"><option value="">all frames</option></select></label>
         <label><input id="lit" type="checkbox" checked> Lit</label>
+        <label><input id="effects" type="checkbox" checked> Effects</label>
+        <label>Compare preset <select id="preview"><option value="">current lights</option></select></label>
         <label><input id="show-light-sources" type="checkbox" checked> Show light sources</label>
       </div>
       <p id="error" role="alert"></p>
@@ -37,8 +39,13 @@
         <button id="download">Download edits</button>
       </fieldset>
       <fieldset id="layers"><legend>Layers (pick one to draw on)</legend><div id="layer-rows"></div></fieldset>
+      <fieldset id="normals"><legend>Normals (selected layer)</legend>
+        <label class="button">Load normal PNG <input id="normals-file" type="file" accept="image/png" hidden></label>
+        <button id="normals-clear" disabled>Clear normals</button>
+        <label><input id="view-normals" type="checkbox"> View normals</label>
+      </fieldset>
       <fieldset id="palette"><legend>Pencil colour</legend><div id="swatches"></div></fieldset>
-      <fieldset id="lights"><legend>Lights</legend><div id="light-rows"></div></fieldset>
+      <fieldset id="lights"><legend>Lights</legend><label>Lighting preset <select id="preset"><option value="">choose…</option></select></label><div id="light-rows"></div></fieldset>
     </aside>
   </main>
   <script type="module" src="main.js"></script>

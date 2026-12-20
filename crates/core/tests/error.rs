@@ -16,6 +16,8 @@ fn every_variant() -> Vec<Error> {
         Error::DuplicateLayer("a".into()),
         Error::UnsupportedSchema(9),
         Error::InvalidDocument("x".into()),
+        Error::InvalidNormal { x: 1, y: 2 },
+        Error::PresetNotFound("torch".into()),
     ]
 }
 

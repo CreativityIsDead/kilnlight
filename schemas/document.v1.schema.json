@@ -37,6 +37,26 @@
       "$ref": "#/$defs/Palette",
       "default": []
     },
+    "presets": {
+      "description": "Named lighting presets (`ops::Op::ApplyPreset` copies one into `lights`).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/LightingPreset"
+      }
+    },
+    "ramps": {
+      "description": "Named palette ramps: palette indices, darkest first. Used by `lights.snap = ramp`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      }
+    },
     "schema": {
       "type": "integer",
       "format": "uint32",
@@ -64,6 +84,100 @@
     "frames"
   ],
   "$defs": {
+    "BloomConfig": {
+      "description": "Glow around emissive pixels: opaque pixels of `is_emissive` layers, or whose base colour is one of `emissive_indices`.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "emissive_indices": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels, 0..=16.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "threshold": {
+          "description": "Minimum source brightness (0..=255) for a pixel to glow.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DepthHaze": {
+      "description": "Distant layers fade toward `color`. `near`/`far` are layer depths; `bands` 0 = smooth.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#8090a8ff"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "far": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 224,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max_strength": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "near": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "Direction": {
       "type": "string",
       "enum": [
@@ -72,6 +186,67 @@
         "ping_pong",
         "ping_pong_reverse"
       ]
+    },
+    "Dither": {
+      "description": "Ordered dither matrix applied to the light factor before banding.",
+      "type": "string",
+      "enum": [
+        "none",
+        "bayer2",
+        "bayer4"
+      ]
+    },
+    "DustMotes": {
+      "description": "Seeded motes. Same seed and document give the same motes on every machine.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff4d6ff"
+        },
+        "count": {
+          "description": "0..=2048 per frame.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 48,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "depth_range": {
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "seed": {
+          "type": "integer",
+          "format": "uint64",
+          "default": 1,
+          "minimum": 0
+        },
+        "size": {
+          "description": "Mote edge in pixels.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 1,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "Frame": {
       "type": "object",
@@ -121,6 +296,25 @@
     "Layer": {
       "type": "object",
       "properties": {
+        "casts_shadow": {
+          "description": "Opaque pixels of this layer shadow layers behind them (needs `lights.shadows.enabled`). Default false.",
+          "type": "boolean"
+        },
+        "depth": {
+          "description": "Distance plane for cinematic effects: 0 = nearest the viewer, 255 = farthest. Default 128.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "is_aperture_mask": {
+          "description": "Opaque pixels are the opening light shafts pass through. Default false.",
+          "type": "boolean"
+        },
+        "is_emissive": {
+          "description": "Opaque pixels are glow sources for bloom. Default false.",
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -138,6 +332,10 @@
           "maximum": 255,
           "minimum": 0
         },
+        "receives_shadow": {
+          "description": "Default true; false exempts the layer from occluder shadows.",
+          "type": "boolean"
+        },
         "source": {
           "description": "Path of the layer's PNG strip, relative to the project directory.",
           "type": "string"
@@ -151,6 +349,128 @@
       "required": [
         "name",
         "source"
+      ]
+    },
+    "LightShaft": {
+      "description": "One light shaft. Frame-pixel coordinates (y down); `origin` may lie outside the frame.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff0c8ff"
+        },
+        "depth_range": {
+          "description": "Inclusive layer-depth range the shaft is visible on.",
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "direction": {
+          "description": "Not [0, 0].",
+          "type": "array",
+          "default": [
+            1,
+            1
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 128,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "length": {
+          "description": "Pixels, at least 1.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 128,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "origin": {
+          "type": "array",
+          "default": [
+            0,
+            0
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "spread": {
+          "description": "Half-angle in degrees, 0..=90.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 12,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "LightingPreset": {
+      "description": "A named lighting setup. `palette` and `ramps`, when present, replace the document's on apply.",
+      "type": "object",
+      "properties": {
+        "lights": {
+          "$ref": "#/$defs/Lights"
+        },
+        "palette": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Palette"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ramps": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "lights"
       ]
     },
     "Lights": {
@@ -173,6 +493,22 @@
           "maximum": 255,
           "minimum": 0
         },
+        "bloom": {
+          "description": "Emissive bloom.",
+          "$ref": "#/$defs/BloomConfig"
+        },
+        "dither": {
+          "description": "Ordered dithering of the banded light factor; has no effect while `bands` is 0. Default `none`.",
+          "$ref": "#/$defs/Dither"
+        },
+        "dust": {
+          "description": "Dust motes.",
+          "$ref": "#/$defs/DustMotes"
+        },
+        "haze": {
+          "description": "Depth haze.",
+          "$ref": "#/$defs/DepthHaze"
+        },
         "key": {
           "anyOf": [
             {
@@ -190,6 +526,21 @@
           "items": {
             "$ref": "#/$defs/PointLight"
           }
+        },
+        "shadows": {
+          "description": "Occluder shadows.",
+          "$ref": "#/$defs/ShadowConfig"
+        },
+        "shafts": {
+          "description": "Light shafts. Empty = off.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightShaft"
+          }
+        },
+        "snap": {
+          "description": "How lit colours are matched to the palette. Default `rgb` (v1.0 behaviour).",
+          "$ref": "#/$defs/SnapMode"
         }
       }
     },
@@ -249,6 +600,53 @@
     "Rgba8": {
       "type": "string",
       "pattern": "^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "ShadowConfig": {
+      "description": "Occluder shadows: layers with `casts_shadow` shadow layers behind them (larger `depth`).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "max_distance": {
+          "description": "Longest ray in pixels, 0..=512.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 64,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "strength": {
+          "description": "Darkening of a fully shadowed pixel's key/point light, 0..=255.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "SnapMode": {
+      "description": "Colour-matching rule used after shading.",
+      "oneOf": [
+        {
+          "description": "Nearest palette entry by squared RGB distance (v1.0).",
+          "type": "string",
+          "const": "rgb"
+        },
+        {
+          "description": "Nearest palette entry by squared OKLab distance.",
+          "type": "string",
+          "const": "oklab"
+        },
+        {
+          "description": "Step along a document ramp by the pixel's light level; falls back to `oklab` for colours in no ramp.",
+          "type": "string",
+          "const": "ramp"
+        }
+      ]
     },
     "Tag": {
       "description": "A named frame range, inclusive on both ends.",

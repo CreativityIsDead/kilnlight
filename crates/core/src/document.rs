@@ -1,11 +1,11 @@
 use crate::error::{Error, Result};
-use crate::lights::Lights;
+use crate::lights::{LightingPreset, Lights, valid_preset_name};
 use crate::palette::Palette;
 use crate::pixels::PixelBuffer;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -26,10 +26,25 @@ pub struct Document {
     /// Named frame ranges (animation tags).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<Tag>,
+    /// Named palette ramps: palette indices, darkest first. Used by `lights.snap = ramp`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ramps: BTreeMap<String, Vec<u8>>,
     #[serde(default)]
     pub lights: Lights,
+    /// Named lighting presets (`ops::Op::ApplyPreset` copies one into `lights`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub presets: BTreeMap<String, LightingPreset>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// `[a-z0-9][a-z0-9_-]{0,31}`: names that are safe as folder names (ramps and presets).
+pub(crate) fn is_slug(s: &str) -> bool {
+    let b = s.as_bytes();
+    (1..=32).contains(&b.len())
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -72,6 +87,21 @@ pub struct Layer {
     /// Path of the layer's normal-map strip, relative to the project directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub normals: Option<String>,
+    /// Distance plane for cinematic effects: 0 = nearest the viewer, 255 = farthest. Default 128.
+    #[serde(default = "default_depth", skip_serializing_if = "is_default_depth")]
+    pub depth: u8,
+    /// Opaque pixels of this layer shadow layers behind them (needs `lights.shadows.enabled`). Default false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub casts_shadow: bool,
+    /// Default true; false exempts the layer from occluder shadows.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub receives_shadow: bool,
+    /// Opaque pixels are the opening light shafts pass through. Default false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_aperture_mask: bool,
+    /// Opaque pixels are glow sources for bloom. Default false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_emissive: bool,
     /// Not serialised; filled by the loader from `source`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -84,12 +114,58 @@ pub struct Layer {
     pub extra: Map<String, Value>,
 }
 
+/// Default `Layer.depth`: mid-scene. 0 is nearest to the viewer, 255 farthest.
+pub const DEFAULT_DEPTH: u8 = 128;
+
+fn default_depth() -> u8 {
+    DEFAULT_DEPTH
+}
+
+fn is_default_depth(d: &u8) -> bool {
+    *d == DEFAULT_DEPTH
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 fn yes() -> bool {
     true
 }
 
 fn opaque() -> u8 {
     255
+}
+
+impl Layer {
+    /// A visible, fully opaque layer with default cinematic flags and no authored normals.
+    ///
+    /// ```
+    /// use kilnlight_core::{document::Layer, pixels::PixelBuffer};
+    /// let l = Layer::new("a".into(), "layers/a.png".into(), PixelBuffer::new(2, 2).unwrap());
+    /// assert_eq!((l.depth, l.casts_shadow, l.receives_shadow), (128, false, true));
+    /// ```
+    pub fn new(name: String, source: String, pixels: PixelBuffer) -> Layer {
+        Layer {
+            name,
+            source,
+            visible: true,
+            opacity: 255,
+            normals: None,
+            depth: DEFAULT_DEPTH,
+            casts_shadow: false,
+            receives_shadow: true,
+            is_aperture_mask: false,
+            is_emissive: false,
+            pixels,
+            normal_pixels: None,
+            extra: Map::new(),
+        }
+    }
 }
 
 impl Document {
@@ -113,7 +189,9 @@ impl Document {
             frames: vec![Frame { duration_ms: 100 }],
             layers: Vec::new(),
             tags: Vec::new(),
+            ramps: BTreeMap::new(),
             lights: Lights::default(),
+            presets: BTreeMap::new(),
             extra: Map::new(),
         };
         doc.check_structure()?;
@@ -196,16 +274,81 @@ impl Document {
                 )));
             }
         }
-        if self
-            .lights
-            .key
-            .as_ref()
-            .is_some_and(|k| k.direction == [0, 0, 0])
-        {
-            return Err(Error::InvalidDocument(
-                "key light direction must not be [0, 0, 0]".into(),
-            ));
+        self.lights.validate()?;
+        check_emissive(&self.lights, &self.palette, "")?;
+        check_ramps(&self.ramps, &self.palette, "")?;
+        for (name, p) in &self.presets {
+            if !valid_preset_name(name) {
+                return Err(Error::InvalidDocument(format!(
+                    "preset name {name:?} must match [a-z0-9][a-z0-9_-]{{0,31}}"
+                )));
+            }
+            p.lights
+                .validate()
+                .map_err(|e| Error::InvalidDocument(format!("preset {name:?}: {e}")))?;
+            let palette = p.palette.as_ref().unwrap_or(&self.palette);
+            check_emissive(&p.lights, palette, &format!("preset {name:?}: "))?;
+            if let Some(ramps) = &p.ramps {
+                check_ramps(ramps, palette, &format!("preset {name:?}: "))?;
+            }
         }
         Ok(())
     }
+}
+
+/// `bloom.emissive_indices` must address real, opaque palette entries; `ctx` prefixes the message.
+fn check_emissive(lights: &Lights, palette: &Palette, ctx: &str) -> Result<()> {
+    let colors = palette.colors();
+    for &i in &lights.bloom.emissive_indices {
+        match colors.get(usize::from(i)) {
+            None => {
+                return Err(Error::InvalidDocument(format!(
+                    "{ctx}lights.bloom.emissive_indices uses palette index {i} but the palette has {} colours; fix the list or the palette",
+                    colors.len()
+                )));
+            }
+            Some(c) if c.a == 0 => {
+                return Err(Error::InvalidDocument(format!(
+                    "{ctx}lights.bloom.emissive_indices uses palette index {i}, which is transparent"
+                )));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// Ramp rules shared by `Document.ramps` and `LightingPreset.ramps`; `ctx` prefixes every message.
+fn check_ramps(ramps: &BTreeMap<String, Vec<u8>>, palette: &Palette, ctx: &str) -> Result<()> {
+    for (name, indices) in ramps {
+        if !is_slug(name) {
+            return Err(Error::InvalidDocument(format!(
+                "{ctx}ramp name {name:?} must match [a-z0-9][a-z0-9_-]{{0,31}}"
+            )));
+        }
+        if !(2..=32).contains(&indices.len()) {
+            return Err(Error::InvalidDocument(format!(
+                "{ctx}ramp {name:?} needs 2 to 32 palette indices, has {}",
+                indices.len()
+            )));
+        }
+        let colors = palette.colors();
+        for &i in indices {
+            match colors.get(usize::from(i)) {
+                None => {
+                    return Err(Error::InvalidDocument(format!(
+                        "{ctx}ramp {name:?} uses palette index {i} but the palette has {} colours; fix the ramp or the palette",
+                        colors.len()
+                    )));
+                }
+                Some(c) if c.a == 0 => {
+                    return Err(Error::InvalidDocument(format!(
+                        "{ctx}ramp {name:?} uses palette index {i}, which is transparent"
+                    )));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(())
 }

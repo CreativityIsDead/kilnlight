@@ -1,10 +1,13 @@
+use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::{Direction, Document, Frame, Tag};
+use kilnlight_core::lights::{DustMotes, Lights};
+use kilnlight_core::ops::{Op, apply};
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::aseprite::read_aseprite;
 use kilnlight_io::export::{ExportOptions, export};
-use kilnlight_io::png::decode_png;
+use kilnlight_io::png::{decode_png, encode_png};
 use kilnlight_io::project::{MANIFEST, project_files};
-use kilnlight_light::render::render_lit;
+use kilnlight_light::render::{render_lit, render_lit_with_effects};
 use kilnlight_web::session::{Session, ViewError};
 use std::collections::BTreeMap;
 use std::fs;
@@ -58,6 +61,7 @@ fn frames_match_export_flat_strip() {
         scale: 1,
         columns: 0,
         palettes: Vec::new(),
+        ..ExportOptions::default()
     };
     for lit in [false, true] {
         let strips: Vec<PixelBuffer> = if lit {
@@ -90,6 +94,47 @@ fn frames_match_export_flat_strip() {
         session.frame(2, false).unwrap_err().code,
         "E_INDEX_OUT_OF_RANGE"
     );
+}
+
+#[test]
+fn effects_toggle_invalidates_lit_cache_without_changing_history() {
+    let mut doc = apply(
+        &Document::new(8, 8).unwrap(),
+        &Op::AddLayer {
+            name: "wall".into(),
+            index: None,
+        },
+    )
+    .unwrap();
+    doc.layers[0].pixels = PixelBuffer::from_raw(8, 8, [32, 53, 74, 255].repeat(64)).unwrap();
+    doc.lights = Lights {
+        ambient: 255,
+        dust: DustMotes {
+            enabled: true,
+            count: 1,
+            seed: 0,
+            color: Rgba8 {
+                r: 255,
+                g: 255,
+                b: 255,
+                a: 255,
+            },
+            ..DustMotes::default()
+        },
+        ..Lights::default()
+    };
+    doc.validate().unwrap();
+
+    let mut session = open(&doc);
+    let with_effects = session.frame(0, true).unwrap();
+    session.set_effects(false);
+    let without_effects = session.frame(0, true).unwrap();
+    assert_eq!(without_effects, render_lit_with_effects(&doc, false)[0]);
+    assert_ne!(with_effects, without_effects);
+    assert_eq!(session.document(), &doc);
+    assert_eq!(session.ops_json(), "[]");
+    assert!(!session.undo());
+    assert!(!session.redo());
 }
 
 #[test]
@@ -202,7 +247,7 @@ fn save_file_index_errors_are_structured() {
 #[test]
 fn bundled_demos_open_and_render_lit() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/demos");
-    for name in ["walker", "crate", "night"] {
+    for name in ["walker", "crate", "night", "conservatory", "clocktower"] {
         let dir = root.join(name);
         let manifest = fs::read_to_string(dir.join(MANIFEST)).unwrap();
         let doc: serde_json::Value = serde_json::from_str(&manifest).unwrap();
@@ -214,4 +259,126 @@ fn bundled_demos_open_and_render_lit() {
         let mut session = Session::open(&manifest, &files).unwrap();
         session.frame(0, true).unwrap();
     }
+}
+
+fn strip_png(doc: &Document, px: [u8; 4]) -> Vec<u8> {
+    let n = doc.strip_width() as usize * doc.height as usize;
+    let img = PixelBuffer::from_raw(doc.strip_width(), doc.height, px.repeat(n)).unwrap();
+    encode_png(&img).unwrap()
+}
+
+#[test]
+fn normals_set_undo_redo_round_trip() {
+    let doc = fixture();
+    let mut session = open(&doc);
+    session
+        .set_layer_normals_png("shell", &strip_png(&doc, [128, 128, 255, 255]))
+        .unwrap();
+    assert!(session.has_authored_normals("shell").unwrap());
+    assert!(session.undo());
+    assert!(!session.has_authored_normals("shell").unwrap());
+    assert!(session.redo());
+    assert!(session.has_authored_normals("shell").unwrap());
+}
+
+#[test]
+fn wrong_size_normal_png_changes_nothing() {
+    let doc = fixture();
+    let mut session = open(&doc);
+    let ops_before = session.ops_json();
+    let small =
+        encode_png(&PixelBuffer::from_raw(1, 1, vec![128, 128, 255, 255]).unwrap()).unwrap();
+    let error = session.set_layer_normals_png("shell", &small).unwrap_err();
+    assert_eq!(error.code, "E_SIZE_MISMATCH");
+    assert_eq!(session.ops_json(), ops_before);
+    assert!(!session.has_authored_normals("shell").unwrap());
+    assert!(!session.undo());
+}
+
+#[test]
+fn normals_frame_falls_back_to_derived_then_matches_authored() {
+    let doc = fixture();
+    let mut session = open(&doc);
+    let derived = session.normals_frame("shell", 1).unwrap();
+    assert_eq!((derived.width(), derived.height()), (doc.width, doc.height));
+    session
+        .set_layer_normals_png("shell", &strip_png(&doc, [128, 128, 255, 255]))
+        .unwrap();
+    let authored = session.normals_frame("shell", 1).unwrap();
+    assert_ne!(authored, derived);
+    assert!(
+        authored
+            .as_bytes()
+            .chunks(4)
+            .all(|c| c == [128, 128, 255, 255])
+    );
+}
+
+#[test]
+fn apply_preset_is_one_undo_step_for_builtin_and_document_preset() {
+    use kilnlight_core::lights::{LightingPreset, Lights};
+    use kilnlight_core::ops::Op;
+    let mut session = open(&fixture());
+    session.apply_preset("torch").unwrap();
+    assert_eq!(session.document().lights.bands, 4);
+    assert!(session.undo());
+    assert_eq!(session.document().lights, Lights::default());
+    assert!(session.redo());
+
+    let mut doc = fixture();
+    doc.presets.insert(
+        "mine".into(),
+        LightingPreset {
+            lights: Lights {
+                ambient: 7,
+                ..Lights::default()
+            },
+            palette: None,
+            ramps: None,
+        },
+    );
+    let mut session = open(&doc);
+    session.apply_preset("mine").unwrap();
+    assert_eq!(session.document().lights.ambient, 7);
+    assert!(session.undo());
+    assert_ne!(session.document().lights.ambient, 7);
+    assert!(session.redo());
+    let ops: Vec<Op> = serde_json::from_str(&session.ops_json()).unwrap();
+    assert_eq!(
+        ops,
+        vec![Op::ApplyPreset {
+            name: "mine".into()
+        }]
+    );
+    assert_eq!(
+        session.apply_preset("nope").unwrap_err().code,
+        "E_PRESET_NOT_FOUND"
+    );
+}
+
+#[test]
+fn preview_frame_matches_applied_preset_and_leaves_history() {
+    let mut preview = open(&fixture());
+    let mut applied = open(&fixture());
+    applied.apply_preset("torch").unwrap();
+    let want = applied.frame(0, true).unwrap();
+    assert_eq!(preview.preview_frame(0, "torch").unwrap(), want);
+
+    assert!(!preview.undo());
+    assert_eq!(preview.ops_json(), "[]");
+    assert_eq!(preview.document(), &fixture());
+
+    let before = preview.preview_frame(0, "torch").unwrap();
+    preview.apply(HIDE_SHINE).unwrap();
+    let after = preview.preview_frame(0, "torch").unwrap();
+    assert_ne!(before, after, "an edit must invalidate the preview");
+
+    assert_eq!(
+        preview.preview_frame(0, "nope").unwrap_err().code,
+        "E_PRESET_NOT_FOUND"
+    );
+    assert_eq!(
+        preview.preview_frame(9, "torch").unwrap_err().code,
+        "E_INDEX_OUT_OF_RANGE"
+    );
 }

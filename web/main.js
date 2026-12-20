@@ -17,6 +17,18 @@ function showError(e) {
   }
 }
 
+function refreshPresets() {
+  const names = attempt(() => JSON.parse(viewer.preset_names())) ?? [];
+  $("preset").replaceChildren(new Option("choose…", ""), ...names.map((n) => new Option(n, n)));
+  const kept = names.includes($("preview").value) ? $("preview").value : "";
+  $("preview").replaceChildren(new Option("current lights", ""), ...names.map((n) => new Option(n, n, false, n === kept)));
+}
+
+$("preset").addEventListener("change", () => {
+  const name = $("preset").value;
+  if (name && attempt(() => (viewer.apply_preset(name), true))) refresh();
+});
+
 function attempt(fn) {
   try {
     const out = fn();
@@ -46,7 +58,7 @@ async function openFiles(entries) {
   return true;
 }
 
-const DEMOS = ["walker", "crate", "night"];
+const DEMOS = ["walker", "crate", "night", "conservatory", "clocktower"];
 for (const d of DEMOS) $("demo").add(new Option(d, d));
 
 // Fetch a bundled demo project: its manifest plus every layer file the manifest names.
@@ -96,7 +108,9 @@ if (window.showDirectoryPicker) {
 function draw() {
   if (!state.doc) return;
   const { width, height } = state.doc;
-  const bytes = attempt(() => viewer.frame(state.frame, $("lit").checked));
+  const viewing = $("view-normals").checked && state.layer !== null;
+  const preview = $("lit").checked && !viewing ? $("preview").value : "";
+  const bytes = attempt(() => (viewing ? viewer.normals_frame_rgba(state.layer, state.frame) : preview ? viewer.preview_frame(state.frame, preview) : viewer.frame(state.frame, $("lit").checked)));
   if (!bytes) return;
   const tile = new OffscreenCanvas(width, height);
   tile.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(bytes), width, height), 0, 0);
@@ -111,7 +125,7 @@ function draw() {
 }
 
 function drawLightMarkers(ctx) {
-  if (!state.doc || !$("lit").checked || !$("show-light-sources").checked) return;
+  if (!state.doc || !$("lit").checked || !$("show-light-sources").checked || $("view-normals").checked || $("preview").value) return;
 
   const points = state.doc.lights?.points ?? [];
   ctx.save();
@@ -222,13 +236,18 @@ function refreshLayers() {
   for (const layer of [...state.doc.layers].reverse()) {
     const name = layer.name;
     const pick = input("radio", name === state.layer, { name: "pencil-layer", title: "draw on this layer" });
-    pick.addEventListener("change", () => (state.layer = name));
+    pick.addEventListener("change", () => ((state.layer = name), refreshNormals(), draw()));
     const visible = input("checkbox", layer.visible ?? true, { title: "visible" });
     visible.addEventListener("change", () => apply({ type: "set_layer_visible", params: { name, visible: visible.checked } }));
     const opacity = input("range", layer.opacity ?? 255, { min: 0, max: 255, title: "opacity" });
     opacity.addEventListener("change", () => apply({ type: "set_layer_opacity", params: { name, opacity: Number(opacity.value) } }));
     row(rows, pick, visible, opacity, name);
   }
+}
+
+function refreshNormals() {
+  const authored = state.layer !== null && attempt(() => viewer.has_authored_normals(state.layer)) === true;
+  $("normals-clear").disabled = !authored;
 }
 
 function refreshPalette() {
@@ -300,7 +319,9 @@ function refresh() {
   const tag = $("tag").value;
   $("tag").replaceChildren(new Option("all frames", ""), ...(state.doc.tags ?? []).map((t) => new Option(t.name, t.name, false, t.name === tag)));
   refreshLayers();
+  refreshNormals();
   refreshPalette();
+  refreshPresets();
   refreshLights();
   draw();
 }
@@ -368,6 +389,22 @@ $("save").addEventListener("click", () => save().catch((e) => showError(String(e
 $("download").addEventListener("click", downloadEdits);
 $("play").addEventListener("click", play);
 $("lit").addEventListener("change", draw);
+$("effects").addEventListener("change", () => {
+  attempt(() => (viewer.set_effects($("effects").checked), true));
+  draw();
+});
+$("preview").addEventListener("change", draw);
+$("normals-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || state.layer === null) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (attempt(() => (viewer.set_layer_normals_png(state.layer, bytes), true))) refresh();
+});
+$("normals-clear").addEventListener("click", () => {
+  if (state.layer !== null && attempt(() => (viewer.clear_layer_normals(state.layer), true))) refresh();
+});
+$("view-normals").addEventListener("change", draw);
 $("show-light-sources").addEventListener("change", draw);
 $("zoom").addEventListener("change", () => ((state.zoom = Number($("zoom").value)), draw()));
 $("frame").addEventListener("input", () => ((state.frame = Number($("frame").value)), draw()));

@@ -168,3 +168,145 @@ fn transparent_pixels_stay_untouched() {
     };
     assert_eq!(shade(&b, &derive_normals(&b, 2), &l, 2), b);
 }
+
+#[test]
+fn shade_factors_base_matches_shade() {
+    use kilnlight_light::shade::shade_factors;
+    let (b, n) = base();
+    let l = Lights {
+        ambient: 90,
+        bands: 3,
+        ..Lights::default()
+    };
+    let (out, factors) = shade_factors(&b, &n, &l, 4);
+    assert_eq!(out, shade(&b, &n, &l, 4));
+    assert_eq!(factors.len(), 4);
+    assert!(factors.iter().all(|&f| f <= FULL as u32));
+}
+
+#[test]
+fn bayer4_without_bands_equals_none() {
+    use kilnlight_core::lights::Dither;
+    let (b, n) = base();
+    let none = Lights {
+        ambient: 90,
+        ..Lights::default()
+    };
+    let bayer = Lights {
+        dither: Dither::Bayer4,
+        ..none.clone()
+    };
+    assert_eq!(shade(&b, &n, &none, 4), shade(&b, &n, &bayer, 4));
+}
+
+#[test]
+fn bayer4_breaks_up_a_flat_band() {
+    use kilnlight_core::lights::Dither;
+    use kilnlight_light::shade::shade_factors;
+    let grey = PixelBuffer::from_raw(4, 4, [128u8, 128, 128, 255].repeat(16)).unwrap();
+    let flat = [FLAT.r, FLAT.g, FLAT.b, FLAT.a].repeat(16);
+    let normals = PixelBuffer::from_raw(4, 4, flat).unwrap();
+    let mut l = Lights {
+        ambient: 100,
+        bands: 4,
+        ..Lights::default()
+    };
+    let distinct = |out: &PixelBuffer| {
+        out.as_bytes()
+            .chunks(4)
+            .map(|p| p[0])
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    assert_eq!(distinct(&shade(&grey, &normals, &l, 4)), 1);
+    l.dither = Dither::Bayer4;
+    let (out, factors) = shade_factors(&grey, &normals, &l, 4);
+    assert!(distinct(&out) >= 2);
+    assert!(factors.iter().all(|&f| f <= FULL as u32));
+}
+
+#[test]
+fn transparent_pixels_have_zero_factor() {
+    use kilnlight_core::lights::Dither;
+    use kilnlight_light::shade::shade_factors;
+    let bytes = [200u8, 200, 200, 0, 200, 200, 200, 255].to_vec();
+    let b = PixelBuffer::from_raw(2, 1, bytes).unwrap();
+    let flat = [FLAT.r, FLAT.g, FLAT.b, FLAT.a].repeat(2);
+    let n = PixelBuffer::from_raw(2, 1, flat).unwrap();
+    let l = Lights {
+        ambient: 255,
+        bands: 2,
+        dither: Dither::Bayer2,
+        ..Lights::default()
+    };
+    let (_, factors) = shade_factors(&b, &n, &l, 2);
+    assert_eq!(factors[0], 0);
+    assert!(factors[1] > 0);
+}
+
+fn one_pixel(px: [u8; 4]) -> (PixelBuffer, PixelBuffer) {
+    let base = PixelBuffer::from_raw(1, 1, px.to_vec()).unwrap();
+    let normals = PixelBuffer::from_raw(1, 1, vec![FLAT.r, FLAT.g, FLAT.b, 255]).unwrap();
+    (base, normals)
+}
+
+fn full_key() -> Lights {
+    Lights {
+        ambient: 0,
+        key: Some(KeyLight {
+            direction: [0, 0, 1],
+            color: Rgba8 {
+                r: 255,
+                g: 255,
+                b: 255,
+                a: 255,
+            },
+            intensity: 255,
+        }),
+        ..Lights::default()
+    }
+}
+
+#[test]
+fn masked_shading_without_a_mask_or_with_full_light_is_unchanged() {
+    use kilnlight_light::shade::{shade_factors, shade_factors_masked};
+    let (base, normals) = one_pixel([200, 100, 50, 255]);
+    let l = full_key();
+    let plain = shade_factors(&base, &normals, &l, 1);
+    assert_eq!(shade_factors_masked(&base, &normals, &l, 1, None), plain);
+    assert_eq!(
+        shade_factors_masked(&base, &normals, &l, 1, Some(&[255])),
+        plain
+    );
+    assert_eq!(plain.0.as_bytes(), &[200, 100, 50, 255]);
+}
+
+#[test]
+fn zero_mask_leaves_exactly_the_ambient_result() {
+    use kilnlight_light::shade::shade_factors_masked;
+    let (base, normals) = one_pixel([200, 100, 50, 255]);
+    let mut ambient = full_key();
+    ambient.ambient = 40;
+    let mut no_key = ambient.clone();
+    no_key.key = None;
+    let masked = shade_factors_masked(&base, &normals, &ambient, 1, Some(&[0]));
+    let plain = shade_factors_masked(&base, &normals, &no_key, 1, None);
+    assert_eq!(masked, plain);
+}
+
+#[test]
+fn half_mask_halves_the_key_contribution() {
+    use kilnlight_light::shade::shade_factors_masked;
+    let (base, normals) = one_pixel([200, 100, 50, 255]);
+    let (lit, _) = shade_factors_masked(&base, &normals, &full_key(), 1, Some(&[128]));
+    // Key factor is FULL; 128/255 of it gives 32 640; each channel is round(c · 32 640 / 65 025).
+    assert_eq!(lit.as_bytes(), &[100, 50, 25, 255]);
+}
+
+#[test]
+#[should_panic]
+fn wrong_mask_length_panics() {
+    use kilnlight_light::shade::shade_factors_masked;
+    let (base, normals) = one_pixel([200, 100, 50, 255]);
+    shade_factors_masked(&base, &normals, &full_key(), 1, Some(&[1, 2]));
+}

@@ -1,6 +1,14 @@
 use crate::error::{Error, Result};
-use kilnlight_core::{color::Rgba8, palette::Palette};
+use kilnlight_core::{
+    color::Rgba8,
+    error::Error as CoreError,
+    palette::{MAX_COLORS, Palette},
+};
+use serde::Deserialize;
 use std::path::Path;
+
+/// Largest palette text `parse_palette` reads (1 MiB); a 256-colour palette is under 10 KB.
+pub const MAX_PALETTE_BYTES: usize = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteFormat {
@@ -8,7 +16,8 @@ pub enum PaletteFormat {
     Gpl,
     /// One `rrggbb` or `rrggbbaa` colour per line (`.hex`).
     Hex,
-    /// JSON array of `"#rrggbbaa"` strings (`.json`), the same form as in the document.
+    /// JSON array of `"#rrggbbaa"` strings (the document form) or a Lospec-style object
+    /// `{"name": …, "colors": ["rrggbb", …]}` (`colours` also accepted), both in `.json`.
     Json,
 }
 
@@ -25,22 +34,31 @@ impl PaletteFormat {
     }
 }
 
-/// Parses palette text. Errors carry the 1-based line; more than 256 colours → `E_PALETTE_TOO_LARGE`.
+/// Parses palette text. Errors carry the 1-based line; more than 256 colours → `E_PALETTE_TOO_LARGE`; text above
+/// 1 MiB → `E_PALETTE_PARSE`.
 ///
 /// ```
 /// use kilnlight_io::palette_formats::{parse_palette, PaletteFormat};
 /// let p = parse_palette("#ff0000\n00ff0080\n", PaletteFormat::Hex).unwrap();
 /// assert_eq!(p.colors()[1].a, 0x80);
+/// let lospec = r#"{"name":"Duo","author":"x","colors":["ff0000","00ff00"]}"#;
+/// assert_eq!(parse_palette(lospec, PaletteFormat::Json).unwrap().colors().len(), 2);
 /// ```
 pub fn parse_palette(text: &str, format: PaletteFormat) -> Result<Palette> {
+    if text.len() > MAX_PALETTE_BYTES {
+        return Err(Error::PaletteParse {
+            line: 1,
+            reason: format!(
+                "palette text is {} bytes; the limit is {MAX_PALETTE_BYTES}",
+                text.len()
+            ),
+        });
+    }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let colors = match format {
         PaletteFormat::Gpl => parse_gpl(text)?,
         PaletteFormat::Hex => parse_hex(text)?,
-        PaletteFormat::Json => serde_json::from_str(text).map_err(|e| Error::PaletteParse {
-            line: e.line(),
-            reason: e.to_string(),
-        })?,
+        PaletteFormat::Json => parse_json(text)?,
     };
     Ok(Palette::new(colors)?)
 }
@@ -137,6 +155,37 @@ fn parse_hex(text: &str) -> Result<Vec<Rgba8>> {
             Rgba8::parse_hex(l.trim()).map_err(|e| Error::PaletteParse {
                 line: i + 1,
                 reason: e.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// A Lospec palette download. Only the colour list is read; other keys (`name`, `author`, …) are ignored.
+#[derive(Deserialize)]
+struct LospecPalette {
+    #[serde(alias = "colours")]
+    colors: Vec<String>,
+}
+
+fn parse_json(text: &str) -> Result<Vec<Rgba8>> {
+    let from_serde = |e: serde_json::Error| Error::PaletteParse {
+        line: e.line(),
+        reason: e.to_string(),
+    };
+    if !text.trim_start().starts_with('{') {
+        return serde_json::from_str(text).map_err(from_serde);
+    }
+    let raw: LospecPalette = serde_json::from_str(text).map_err(from_serde)?;
+    if raw.colors.len() > MAX_COLORS {
+        return Err(CoreError::PaletteTooLarge(raw.colors.len()).into());
+    }
+    raw.colors
+        .iter()
+        .enumerate()
+        .map(|(i, hex)| {
+            Rgba8::parse_hex(hex).map_err(|e| Error::PaletteParse {
+                line: 1,
+                reason: format!("colors[{i}] {hex:?}: {e}"),
             })
         })
         .collect()

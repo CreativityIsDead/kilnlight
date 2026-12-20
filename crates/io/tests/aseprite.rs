@@ -614,3 +614,31 @@ fn real_files_match_aseprite_exports() {
     }
     assert!(checked >= 2, "add at least two fixtures, found {checked}");
 }
+
+#[test]
+fn default_import_equals_read_aseprite_and_flag_attaches_normal_layers() {
+    use kilnlight_io::aseprite::{AseOptions, read_aseprite_with};
+    let ase = Ase::new(1, 1, 32)
+        .layer("hero", 1, 0, 0, 255, 0)
+        .layer("hero_normal", 1, 0, 0, 255, 0)
+        .raw_cel(0, 0, 0, 1, 1, &[200, 100, 50, 255])
+        .raw_cel(1, 0, 0, 1, 1, &[0, 128, 255, 255]);
+    let bytes = ase.bytes();
+    let default = read_aseprite_with(&bytes, &AseOptions::default()).unwrap();
+    assert_eq!(default, read_aseprite(&bytes).unwrap());
+    assert_eq!(default.layers.len(), 2);
+
+    let attached = read_aseprite_with(
+        &bytes,
+        &AseOptions {
+            auto_normal_layers: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(attached.layers.len(), 1);
+    assert_eq!(attached.layers[0].name, "hero");
+    assert_eq!(
+        attached.layers[0].normals.as_deref(),
+        Some("layers/hero_normal.png")
+    );
+}
