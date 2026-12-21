@@ -133,15 +133,42 @@ fn rejects_oversize() {
 }
 
 #[test]
-fn critic_patch_rejects_palette() {
+fn critic_patch_allows_palette() {
     let bp = parse_and_validate(&greenhouse()).unwrap();
     let ops = [PatchOp {
         op: PatchKind::Replace,
         path: "/palette/colors/0".into(),
         value: "#000000".into(),
     }];
+    apply_patch(&bp, &ops, Whitelist::Critic).unwrap();
+}
+
+#[test]
+fn critic_patch_rejects_schema() {
+    let bp = parse_and_validate(&greenhouse()).unwrap();
+    let ops = [PatchOp {
+        op: PatchKind::Replace,
+        path: "/schema".into(),
+        value: 1.into(),
+    }];
     let e = apply_patch(&bp, &ops, Whitelist::Critic).unwrap_err();
     assert_eq!(e[0].code, "E_BP_PATCH_PATH");
+}
+
+#[test]
+fn windows_without_style_still_validate() {
+    let mut v: serde_json::Value = serde_json::from_slice(
+        &fs::read(root().join("studio/blueprints/clocktower-interior.blueprint.json")).unwrap(),
+    )
+    .unwrap();
+    for layer in v["layers"].as_array_mut().unwrap() {
+        if let Some(src) = layer.get_mut("source") {
+            if src["kind"] == "arch_windows" || src["kind"] == "window_frame" {
+                src.as_object_mut().unwrap().remove("style");
+            }
+        }
+    }
+    parse_and_validate(&serde_json::to_vec(&v).unwrap()).unwrap();
 }
 
 #[test]
@@ -178,4 +205,46 @@ fn patch_is_atomic() {
     let e = apply_patch(&bp, &ops, Whitelist::Author).unwrap_err();
     assert_eq!(e[0].code, "E_BP_PATCH_PATH");
     assert_eq!(bp, before);
+}
+
+#[test]
+fn author_can_patch_meta_mode() {
+    let bp = parse_and_validate(&greenhouse()).unwrap();
+    assert_eq!(bp.meta.mode, kilnlight_studio::blueprint::Mode::Detail);
+    let ops = [PatchOp {
+        op: PatchKind::Replace,
+        path: "/meta/mode".into(),
+        value: "autopilot".into(),
+    }];
+    let next = apply_patch(&bp, &ops, Whitelist::Author).unwrap();
+    assert_eq!(next.meta.mode, kilnlight_studio::blueprint::Mode::Autopilot);
+}
+
+#[test]
+fn critic_cannot_patch_meta_mode() {
+    let bp = parse_and_validate(&greenhouse()).unwrap();
+    let ops = [PatchOp {
+        op: PatchKind::Replace,
+        path: "/meta/mode".into(),
+        value: "autopilot".into(),
+    }];
+    let e = apply_patch(&bp, &ops, Whitelist::Critic).unwrap_err();
+    assert_eq!(e[0].code, "E_BP_PATCH_PATH");
+}
+
+#[test]
+fn author_cannot_replace_meta() {
+    let bp = parse_and_validate(&greenhouse()).unwrap();
+    let ops = [PatchOp {
+        op: PatchKind::Replace,
+        path: "/meta".into(),
+        value: serde_json::json!({
+            "title": "Victorian greenhouse",
+            "prompt": "sunlit Victorian greenhouse with iron ribs and warm lanterns",
+            "mode": "autopilot",
+            "seed": 1701
+        }),
+    }];
+    let e = apply_patch(&bp, &ops, Whitelist::Author).unwrap_err();
+    assert_eq!(e[0].code, "E_BP_PATCH_PATH");
 }

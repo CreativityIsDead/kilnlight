@@ -2,7 +2,7 @@
   "schema": 1,
   "meta": {
     "title": "Rainy alley",
-    "prompt": "rainy alley with brick walls, a railing and a single lantern",
+    "prompt": "rainy alley with receding brick walls, puddles and a hanging lantern",
     "mode": "autopilot",
     "seed": 99
   },
@@ -20,16 +20,18 @@
   },
   "layers": [
     { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "night", "bands": 4 } },
-    { "id": "wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "brick", "course_h": 5, "brick_w": 10, "rect": [0, 36, 288, 126] } },
-    { "id": "rail", "plane": "mid_props", "source": { "kind": "railing", "ramp": "brick", "y": 120, "x0": 8, "x1": 279, "post_gap": 10 } },
-    { "id": "lantern", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 130, "y": 40, "count": 1, "spacing": 8 } },
+    { "id": "walls", "plane": "mid_architecture", "source": { "kind": "alley_walls", "ramp": "brick", "rect": [0, 20, 288, 142] } },
+    { "id": "puddle-a", "plane": "mid_props", "source": { "kind": "water", "ramp": "night", "rect": [36, 128, 70, 22] } },
+    { "id": "puddle-b", "plane": "mid_props", "source": { "kind": "water", "ramp": "night", "rect": [168, 134, 64, 18] } },
+    { "id": "lantern", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 136, "y": 36, "count": 1, "spacing": 8 } },
+    { "id": "rain", "plane": "lighting_fx", "source": { "kind": "rain", "ramp": "night", "density": 12 } },
     { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "night", "corners": 2, "beam": true } }
   ],
   "lighting": {
     "ambient": 36,
     "key": { "direction": [1, 1, 1], "color": "#6a8494", "intensity": 90 },
     "points": [
-      { "x": 133, "y": 50, "height": 12, "radius": 42, "color": "#f0d090", "intensity": 200 }
+      { "x": 141, "y": 46, "height": 12, "radius": 48, "color": "#f0d090", "intensity": 200 }
     ],
     "bands": 3,
     "snap": "oklab",

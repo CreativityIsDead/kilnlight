@@ -18,15 +18,24 @@ description: Score a preview on five axes and emit a bounded critic-report.json.
 - `pixel_craft`: no mixels, clean silhouettes. Lint numbers are given to you; do not invent them.
 - `prompt_fidelity`: the still matches the brief.
 
-Each score below `quality.min_critic_score` needs a one-line note (≤200 chars) and at least one patch on an allowed path. A score that already meets the minimum may omit a patch.
+Every score `>= 4` needs a short evidence note (≤200 chars) naming what you saw. Each score below `quality.min_critic_score` also needs a one-line note and at least one patch on an allowed path.
+
+## Hard caps
+
+- Placeholder or faked geometry caps `pixel_craft` and `prompt_fidelity` at `<= 2`.
+- Missing or barely visible requested lighting caps `lighting_consistency` at `<= 2`.
+- Muddy rings or opaque washed shafts cap `value_hierarchy` and `lighting_consistency` at `<= 3`.
+- Do not pass if a major prompt object is missing or faked.
 
 | low axis | allowed patch |
 |---|---|
-| focal_readability | raise key/point intensity near the hero, or lower far-layer `depth` |
-| lighting_consistency | `lighting.shafts` length/intensity, aperture flags |
-| value_hierarchy | haze strength, foreground frame flags |
-| pixel_craft | `/layers/N/source/outline` or a cinematic flag |
-| prompt_fidelity | lighting or variant mood, not palette rewrite |
+| focal_readability | raise key/point intensity near the hero, move/resize a layer, or lower far-layer `depth` |
+| lighting_consistency | `lighting.shafts` length/intensity, aperture flags, bloom, rim |
+| value_hierarchy | haze strength, foreground frame flags, palette name/colours |
+| pixel_craft | `/layers/N/source` kind or params, outline, or a cinematic flag |
+| prompt_fidelity | add/remove a layer, swap `source`, lighting or variant mood |
+
+Critic patches may `replace`, `add`, or `remove`. Allowed paths include lighting, variants, palette name/colours, layer depth/flags/source, `/layers/-`, and `/layers/N`. Cap is 8 ops. Do not write `/schema`, `/meta`, or `/canvas`.
 
 ## Loop
 

@@ -1,6 +1,7 @@
 pub mod arch;
 pub mod prims;
 pub mod props;
+pub mod scene;
 pub mod sky;
 
 use crate::blueprint::{Blueprint, BpLayer, Source};
@@ -77,14 +78,16 @@ pub fn generate(
             rows,
             rect,
             round_top,
-        } => arch::arch_windows(w, h, &ramp(name)?, *cols, *rows, *rect, *round_top),
+            style,
+        } => arch::arch_windows(w, h, &ramp(name)?, *cols, *rows, *rect, *round_top, *style),
         Source::WindowFrame {
             ramp: name,
             cols,
             rows,
             rect,
             round_top,
-        } => arch::window_frame(w, h, &ramp(name)?, *cols, *rows, *rect, *round_top),
+            style,
+        } => arch::window_frame(w, h, &ramp(name)?, *cols, *rows, *rect, *round_top, *style),
         Source::DomeRibs {
             ramp: name,
             ribs,
@@ -132,6 +135,35 @@ pub fn generate(
             bbox,
             outline,
         } => raster(layer, bp, assets, file, *bbox, *outline)?,
+        Source::Foliage {
+            ramp: name,
+            rect,
+            form,
+        } => scene::foliage(w, h, &ramp(name)?, *rect, *form),
+        Source::Tree {
+            ramp: name,
+            x,
+            y,
+            h: th,
+        } => scene::tree(w, h, &ramp(name)?, *x, *y, *th),
+        Source::Stairs {
+            ramp: name,
+            rect,
+            spiral,
+        } => scene::stairs(w, h, &ramp(name)?, *rect, *spiral),
+        Source::Bookshelf { ramp: name, rect } => {
+            scene::bookshelf(w, h, &ramp(name)?, *rect, &mut rng)
+        }
+        Source::Hearth { ramp: name, rect } => scene::hearth(w, h, &ramp(name)?, *rect),
+        Source::Water { ramp: name, rect } => scene::water(w, h, &ramp(name)?, *rect),
+        Source::Rain {
+            ramp: name,
+            density,
+        } => scene::rain(w, h, &ramp(name)?, *density, &mut rng),
+        Source::AlleyWalls { ramp: name, rect } => {
+            scene::alley_walls(w, h, &ramp(name)?, *rect, &mut rng)
+        }
+        Source::Torii { ramp: name, rect } => scene::torii(w, h, &ramp(name)?, *rect),
     };
     if out.pixels.width() != w || out.pixels.height() != h {
         return Err(StudioError::new(

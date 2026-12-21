@@ -59,11 +59,36 @@ pub fn box_sum(src: &[u32], w: usize, h: usize, r: usize) -> Vec<u32> {
     out
 }
 
-/// Blend weight for a window holding `count` source pixels.
-pub fn weight(count: u32, radius: u8, intensity: u8, bands: u8) -> u8 {
+/// Unbanded blend weight for a window holding `count` source pixels.
+fn raw_weight(count: u32, radius: u8, intensity: u8) -> u8 {
     let d = 2 * i64::from(radius) + 1;
     let raw = div_round(255 * i64::from(count), d * d).min(255);
-    let w = div_round(raw * i64::from(intensity), 255) as u8;
+    div_round(raw * i64::from(intensity), 255) as u8
+}
+
+/// Combined unbanded weight at radii `1`, `max(1, radius/2)`, and `radius`.
+pub fn combined_raw(counts: [u32; 3], radius: u8, intensity: u8) -> u8 {
+    let radii = [1, (radius / 2).max(1), radius];
+    let mut acc = 0u16;
+    for i in 0..3 {
+        acc += u16::from(raw_weight(counts[i], radii[i], intensity));
+    }
+    acc.min(255) as u8
+}
+
+/// Blend weight for a window holding `count` source pixels.
+pub fn weight(count: u32, radius: u8, intensity: u8, bands: u8) -> u8 {
+    let w = raw_weight(count, radius, intensity);
+    band(w, bands).min(intensity)
+}
+
+/// Multi-radius weight: combine the three box scales, then band once.
+pub fn weight_multi(counts: [u32; 3], radius: u8, intensity: u8, bands: u8) -> u8 {
+    let mut w = combined_raw(counts, radius, intensity);
+    // A one-pixel gem averages to a dim core; keep it above the first band step when intensity is high.
+    if counts[0] > 0 && intensity >= 128 {
+        w = w.max(64);
+    }
     band(w, bands).min(intensity)
 }
 
@@ -148,12 +173,14 @@ impl FramePass for Bloom {
             return;
         };
         let r = usize::from(self.radius);
-        let count = box_sum(
-            &source.iter().map(|&s| u32::from(s)).collect::<Vec<_>>(),
-            w,
-            h,
-            r,
-        );
+        let radii = [1usize, usize::from((self.radius / 2).max(1)), r];
+        let src_u32: Vec<u32> = source.iter().map(|&s| u32::from(s)).collect();
+        let counts: [Vec<u32>; 3] = [
+            box_sum(&src_u32, w, h, radii[0]),
+            box_sum(&src_u32, w, h, radii[1]),
+            box_sum(&src_u32, w, h, radii[2]),
+        ];
+        let count = &counts[2];
         let chan = |k: usize| {
             let plane: Vec<u32> = (0..n)
                 .map(|i| if source[i] { u32::from(color[i][k]) } else { 0 })
@@ -161,9 +188,15 @@ impl FramePass for Bloom {
             box_sum(&plane, w, h, r)
         };
         let (sr, sg, sb) = (chan(0), chan(1), chan(2));
-        let weights: Vec<u8> = count
-            .iter()
-            .map(|&c| weight(c, self.radius, self.intensity, self.bands))
+        let weights: Vec<u8> = (0..n)
+            .map(|i| {
+                weight_multi(
+                    [counts[0][i], counts[1][i], counts[2][i]],
+                    self.radius,
+                    self.intensity,
+                    self.bands,
+                )
+            })
             .collect();
         for layer in scene.layers_mut() {
             if layer.meta.is_aperture_mask || layer.meta.depth < near {

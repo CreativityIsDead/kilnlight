@@ -153,8 +153,13 @@ pub fn energy(
                 }
             }
             let r = r2.isqrt();
-            let e = div_round(255 * (len + 1 - r), len + 1) as u8;
-            out[i] = band(e, shaft.bands);
+            let mut e = div_round(255 * (len + 1 - r), len + 1);
+            if let Some(t) = tan {
+                let cross = (dx * vy - dy * vx).abs();
+                let edge = 1024 - (cross * 1024 / (along * t).max(1));
+                e = e * edge.max(0) / 1024;
+            }
+            out[i] = band(e as u8, shaft.bands);
         }
     }
     out
@@ -239,7 +244,7 @@ impl FramePass for Shafts {
                 .filter(|&(_, &v)| v != 0)
                 .map(|(i, &v)| {
                     let (x, y) = ((i % w as usize) as u32, (i / w as usize) as u32);
-                    (x, y, weight(v, shaft.intensity))
+                    (x, y, weight(v, shaft.intensity).min(160))
                 })
                 .filter(|&(_, _, t)| t != 0)
                 .collect();

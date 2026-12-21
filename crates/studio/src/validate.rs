@@ -455,5 +455,34 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
             }
         }
         Source::Empty => {}
+        Source::Foliage { rect, .. }
+        | Source::Stairs { rect, .. }
+        | Source::Bookshelf { rect, .. }
+        | Source::Hearth { rect, .. }
+        | Source::Water { rect, .. }
+        | Source::AlleyWalls { rect, .. }
+        | Source::Torii { rect, .. } => {
+            if outside_rect(*rect, w, h) {
+                bad(
+                    e,
+                    "rect",
+                    format!("rect {rect:?} is outside the {w}x{h} canvas"),
+                );
+            }
+        }
+        Source::Tree { x, y, h: th, .. } => {
+            if *x >= w || *y >= h || *th < 8 {
+                bad(
+                    e,
+                    "h",
+                    "tree needs h >= 8 with the base on the canvas".into(),
+                );
+            }
+        }
+        Source::Rain { density, .. } => {
+            if *density == 0 || *density > 32 {
+                bad(e, "density", "rain density must be 1..=32".into());
+            }
+        }
     }
 }

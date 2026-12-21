@@ -152,7 +152,7 @@ fn blocked_share_follows_light_weights() {
         color: white(),
         intensity: 255,
     }];
-    assert_eq!(row(&doc, 3)[5], 174);
+    assert_eq!(row(&doc, 3)[5], 173);
 }
 
 #[test]

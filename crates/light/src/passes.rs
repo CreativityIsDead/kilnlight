@@ -1,7 +1,7 @@
 //! Plumbing for the cinematic passes (plan 0014). Steps 02-06 each register one.
 //!
 //! Order, fixed by [`Pipeline::from_lights`]: shadows (before shading, inside the light factor) → haze → shafts →
-//! bloom → dust (after shading, before palette snap). Dither stays inside shading (see plan 0014 step 01).
+//! bloom → rim → dust (after shading, before palette snap). Dither stays inside shading (see plan 0014 step 01).
 
 use crate::{normals::div_round, shade::FULL};
 use kilnlight_core::{
@@ -63,6 +63,9 @@ impl Pipeline {
         if crate::bloom::Bloom::is_active(&lights.bloom) {
             p.passes
                 .push(Box::new(crate::bloom::Bloom::new(&lights.bloom)));
+        }
+        if lights.rim > 0 && (lights.key.is_some() || !lights.points.is_empty()) {
+            p.passes.push(Box::new(crate::rim::Rim::new(lights)));
         }
         if lights.dust.enabled && lights.dust.count > 0 {
             p.passes

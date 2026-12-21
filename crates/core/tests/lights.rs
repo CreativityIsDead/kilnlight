@@ -11,6 +11,14 @@ fn missing_fields_take_defaults() {
 }
 
 #[test]
+fn missing_rim_defaults_to_zero() {
+    let l: Lights = serde_json::from_str("{}").unwrap();
+    assert_eq!(l.rim, 0);
+    let json = serde_json::to_string(&Lights::default()).unwrap();
+    assert!(!json.contains("rim"), "{json}");
+}
+
+#[test]
 fn default_lights_omit_snap_and_dither() {
     let json = serde_json::to_string(&Lights::default()).unwrap();
     assert!(!json.contains("snap") && !json.contains("dither"), "{json}");

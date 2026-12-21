@@ -13,7 +13,7 @@ const UNIT2: i64 = 127 * 127;
 /// transparent pixels unchanged. A base pixel whose normal has alpha 0 is treated as facing the viewer.
 ///
 /// Per channel c: `factor = ambient·255 + Σ key + Σ point`, clamped to [`FULL`], where a light adds
-/// `intensity · color[c] · max(0, n·l) / 127²`, times `(2r − d) / 2r` for a point light (`d` = doubled distance
+/// `intensity · color[c] · max(0, n·l) / 127²`, times `((2r − d) / 2r)²` for a point light (`d` = doubled distance
 /// in the sprite plane). `bands > 0` rounds the factor to that many steps. `out = round(base · factor / FULL)`.
 /// Panics if sizes differ or `frame_width` is 0 or does not divide the width.
 ///
@@ -106,12 +106,13 @@ pub fn shade_factors_masked(
                 }
                 // Inside the radius every component is at most 2 · 65 535, so the i32 vector cannot overflow.
                 let l = to_light([dx, -dy, i64::from(p.height) * 2]);
+                let t = reach - d;
                 add(
                     &mut direct,
                     &weights(p.color, p.intensity),
                     lambert(n, l),
-                    reach - d,
-                    reach,
+                    t * t,
+                    reach * reach,
                 );
             }
             let m = shadow.map_or(255, |s| {
@@ -177,7 +178,9 @@ fn lambert(n: [i32; 3], l: [i32; 3]) -> i64 {
 
 fn add(factor: &mut [i64; 3], w: &[i64; 3], lambert: i64, num: i64, den: i64) {
     for i in 0..3 {
-        factor[i] += w[i] * lambert * num / (UNIT2 * den);
+        // i128: quadratic point falloff can overflow i64 at large radii.
+        factor[i] += (i128::from(w[i]) * i128::from(lambert) * i128::from(num)
+            / (i128::from(UNIT2) * i128::from(den))) as i64;
     }
 }
 

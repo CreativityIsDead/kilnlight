@@ -10,6 +10,7 @@ pub mod normals;
 pub mod passes;
 pub mod presets;
 pub mod render;
+pub mod rim;
 pub mod shade;
 pub mod shadow;
 pub mod shafts;

@@ -1,6 +1,6 @@
 use kilnlight_core::{color::Rgba8, pixels::PixelBuffer};
 
-/// Height cap in pixels; pixels further than this from a transparent pixel or frame edge are flat.
+/// Height cap in pixels; pixels further than this from a transparent pixel are flat.
 pub const MAX_HEIGHT: i32 = 6;
 
 /// The normal of a pixel that faces the viewer, as stored in a normal-map strip.
@@ -13,9 +13,9 @@ pub const FLAT: Rgba8 = Rgba8 {
 
 /// Derives a normal-map strip (ADR 0005 encoding) from the silhouette of `base`.
 ///
-/// Height = chessboard distance to the nearest transparent pixel or frame edge, capped at [`MAX_HEIGHT`]; the
+/// Height = chessboard distance to the nearest transparent pixel, capped at [`MAX_HEIGHT`]; the
 /// normal is the central-difference slope of that height. Frames are separate: nothing bleeds across a frame edge.
-/// Transparent pixels get [`FLAT`] with alpha 0. Panics if `frame_width` is 0 or does not divide the strip width.
+/// Fully opaque frames stay [`FLAT`]. Transparent pixels get [`FLAT`] with alpha 0. Panics if `frame_width` is 0 or does not divide the strip width.
 ///
 /// ```
 /// use kilnlight_core::{color::Rgba8, pixels::PixelBuffer};
@@ -33,24 +33,26 @@ pub fn derive_normals(base: &PixelBuffer, frame_width: u32) -> PixelBuffer {
     let opaque = |x: i32, y: i32| base.get(x as u32, y as u32).is_some_and(|c| c.a != 0);
     let mut height = vec![0i32; (w * h) as usize];
     let idx = |x: i32, y: i32| (y * w + x) as usize;
-    // Height at (x, y) seen from a pixel in frame `f`; outside the frame or image it is 0.
-    let at = |height: &[i32], f: i32, x: i32, y: i32| {
+    // Height at (x, y) seen from a pixel in frame `f`. Outside the frame or image, `fallback`
+    // is used: `MAX_HEIGHT` during the distance transform (frame edge is not a seed) and the
+    // current pixel height for the slope (clamp, so a solid canvas stays flat).
+    let at = |height: &[i32], f: i32, x: i32, y: i32, fallback: i32| {
         if x < f * fw || x >= (f + 1) * fw || y < 0 || y >= h {
-            0
+            fallback
         } else {
             height[idx(x, y)]
         }
     };
-    // Two-pass chessboard distance transform.
+    // Two-pass chessboard distance transform. Seeds are transparent pixels only.
     for y in 0..h {
         for x in 0..w {
             if opaque(x, y) {
                 let f = x / fw;
                 let m = [(-1, -1), (0, -1), (1, -1), (-1, 0)]
                     .iter()
-                    .map(|(dx, dy)| at(&height, f, x + dx, y + dy))
+                    .map(|(dx, dy)| at(&height, f, x + dx, y + dy, MAX_HEIGHT))
                     .min()
-                    .unwrap_or(0);
+                    .unwrap_or(MAX_HEIGHT);
                 height[idx(x, y)] = (m + 1).min(MAX_HEIGHT);
             }
         }
@@ -61,9 +63,9 @@ pub fn derive_normals(base: &PixelBuffer, frame_width: u32) -> PixelBuffer {
                 let f = x / fw;
                 let m = [(1, 1), (0, 1), (-1, 1), (1, 0)]
                     .iter()
-                    .map(|(dx, dy)| at(&height, f, x + dx, y + dy))
+                    .map(|(dx, dy)| at(&height, f, x + dx, y + dy, MAX_HEIGHT))
                     .min()
-                    .unwrap_or(0);
+                    .unwrap_or(MAX_HEIGHT);
                 height[idx(x, y)] = height[idx(x, y)].min(m + 1);
             }
         }
@@ -76,8 +78,9 @@ pub fn derive_normals(base: &PixelBuffer, frame_width: u32) -> PixelBuffer {
                 continue;
             }
             let f = x / fw;
-            let gx = at(&height, f, x + 1, y) - at(&height, f, x - 1, y);
-            let gy = at(&height, f, x, y + 1) - at(&height, f, x, y - 1);
+            let here = height[idx(x, y)];
+            let gx = at(&height, f, x + 1, y, here) - at(&height, f, x - 1, y, here);
+            let gy = at(&height, f, x, y + 1, here) - at(&height, f, x, y - 1, here);
             // Image y points down, normal y points up: n = (-gx, gy, 2) before normalising.
             let [nx, ny, nz] = unit127([-gx, gy, 2]);
             out.extend([encode(nx), encode(ny), encode(nz), 255]);

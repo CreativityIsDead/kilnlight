@@ -31,28 +31,41 @@ fn interior_of_a_large_square_faces_the_viewer() {
 }
 
 #[test]
-fn edges_tilt_outward() {
+fn solid_canvas_stays_flat() {
     let n = derive_normals(&shape(20, 20, |_, _| true), 20);
-    let left = n.get(0, 10).unwrap();
-    let top = n.get(10, 0).unwrap();
-    let right = n.get(19, 10).unwrap();
-    let bottom = n.get(10, 19).unwrap();
+    for y in 0..20 {
+        for x in 0..20 {
+            assert_eq!(n.get(x, y), Some(FLAT), "({x},{y})");
+        }
+    }
+}
+
+#[test]
+fn props_with_transparent_surround_still_bevel() {
+    let n = derive_normals(&shape(8, 8, |x, y| (2..=5).contains(&x) && (2..=5).contains(&y)), 8);
+    let left = n.get(2, 3).unwrap();
+    let right = n.get(5, 3).unwrap();
     assert!(left.r < 128 && left.g == 128, "{left:?}");
     assert!(right.r > 128 && right.g == 128, "{right:?}");
-    assert!(top.g > 128 && top.r == 128, "{top:?}");
-    assert!(bottom.g < 128 && bottom.r == 128, "{bottom:?}");
 }
 
 #[test]
 fn frames_do_not_bleed() {
-    // Two 6 x 6 frames; frame 0 fully opaque, frame 1 empty.
+    // Two 6 x 6 frames; frame 0 fully opaque, frame 1 empty. Opaque frame 0 stays flat.
     let n = derive_normals(&shape(12, 6, |x, _| x < 6), 6);
     assert!((6..12).all(|x| (0..6).all(|y| n.get(x, y).unwrap().a == 0)));
-    assert!(n.get(5, 3).unwrap().r > 128);
-    // Both frames opaque: the right edge of frame 0 still tilts right.
+    assert_eq!(n.get(5, 3), Some(FLAT));
+    // Both frames opaque: frame edges stay flat, and neither frame seeds the other.
     let both = derive_normals(&shape(12, 6, |_, _| true), 6);
-    assert!(both.get(5, 3).unwrap().r > 128);
-    assert!(both.get(6, 3).unwrap().r < 128);
+    assert_eq!(both.get(5, 3), Some(FLAT));
+    assert_eq!(both.get(6, 3), Some(FLAT));
+    // Transparent frame edges: a sprite inset in frame 0 still bevels, and frame 1 stays empty.
+    let inset = derive_normals(
+        &shape(12, 6, |x, y| (1..=4).contains(&x) && (1..=4).contains(&y)),
+        6,
+    );
+    assert!(inset.get(1, 2).unwrap().r < 128);
+    assert!((6..12).all(|x| (0..6).all(|y| inset.get(x, y).unwrap().a == 0)));
 }
 
 #[test]

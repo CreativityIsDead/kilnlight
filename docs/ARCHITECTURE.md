@@ -19,7 +19,7 @@ Headless, deterministic, data-driven, testable; one set of typed operations for 
 | layer | responsibility | notes |
 |---|---|---|
 | `core` | pixel buffers (RGBA8), palette, colour math, seeded RNG, document types, schema | pure, no I/O |
-| `light` | non-destructive lighting: derive hints, shade (integer, ADR 0005), palette snap (`rgb`, `oklab`, `ramp`), Bayer dither, built-in presets (`presets.rs`) | CPU only; implementation: `planning/implementation-plan/lighting/`; M02 controls: `planning/plans/0013-m02-artist-lighting-controls/` |
+| `light` | non-destructive lighting: derive hints, shade (integer; ADR 0005, proposed ADR 0013), palette snap (`rgb`, `oklab`, `ramp`), Bayer dither, built-in presets (`presets.rs`) | CPU only; implementation: `planning/implementation-plan/lighting/`; M02 controls: `planning/plans/0013-m02-artist-lighting-controls/` |
 | `io` | PNG read/write, palette formats (GPL/HEX/JSON; Lospec-style JSON object; 1 MiB and 256 colours), authored normal import (`normals.rs`), project load/save, Aseprite import, export (flat/per-layer PNG sheets, palette, `export.json`; pure compositing in `core::compose`; `planning/implementation-plan/export/`) | all untrusted input validated here: size limits, safe relative paths, line-numbered parse errors, byte offsets in Aseprite errors; `load_project_with` reads through a caller-provided function and `project_files` returns encoded project files |
 | `ops` | typed operations on a document (+ undo), the single mutation path | each op: `type`, `params` schema, `apply`, `invert` |
 | `lint` | pixel-art quality report over PNG strips or projects | `kilnlight-lint`; depends on core only |
@@ -50,7 +50,12 @@ unchanged:
   document data, and are not stored in the manifest.
 - `lights` gains `snap` (`rgb` default, `oklab`, `ramp`) and `dither` (`none` default, `bayer2`, `bayer4`). `dither`
   has no effect while `bands` is 0.
+- `lights.rim` (0..=255, default 0) is an optional silhouette mix. Missing `rim` loads as 0.
 - A layer's `normals` path is set only while the layer has authored normals.
+
+**Derived normals and point falloff (proposed ADR 0013).** Height seeds only from transparent pixels. A fully
+opaque layer stays flat; frame edges no longer bevel. Point-light shade and shadow weights use integer quadratic
+falloff `(reach − d)² / reach²`.
 
 **Occluder shadows (plan 0014 step 02).** `depth` 0 is nearest the viewer; a caster shadows a receiver only when
 `caster.depth < receiver.depth` (strict), and a caster must be visible with `casts_shadow` (its opacity is ignored).
@@ -66,15 +71,17 @@ byte-identical to the render without haze.
 
 **Light shafts (plan 0014 step 04).** Each shaft is a cone from `origin` along `direction`, tested with an integer
 slope table (`shafts::tan_1024`, `round(tan(a°)·1024)`) plus a half-pixel widening, and limited to `length` by straight
-distance. Energy fades linearly from 255 at the origin to 0 at `length`, then bands with `passes::band`. Light enters
+distance. Energy fades across the cone and along `length`, then bands with `passes::band`. Mix weight stays
+translucent after snap. Light enters
 only through the opaque pixels of `is_aperture_mask` layers (or everywhere in the cone when no layer is tagged), and
 a visible `casts_shadow` layer nearer than `depth_range[0]` blocks the beam behind it. The shaft tints the lit colour of
 layers in `depth_range` (inclusive), except aperture layers; shafts apply in list order, after haze and before bloom,
 and alpha is untouched. No shaft with `intensity > 0` means no pass, so output is byte-identical to step 03.
 
 **Emissive bloom, dust and adapter gate (plan 0014 steps 05–07).** Effects run after shading in fixed order:
-shadow masks → haze → shafts → bloom → dust → dither → snap. Bloom reads only visible emissive sources and mixes
-RGB on farther receiving layers. Dust uses a seeded SplitMix64 generator; positions are frame-local, and shaft
+shadow masks → haze → shafts → bloom → rim → dust → dither → snap. Bloom reads only visible emissive sources,
+combines box weights at inner, mid, and outer radii, then mixes RGB on farther receiving layers. When `lights.rim`
+is greater than 0, silhouette-edge pixels mix toward the key or nearest point colour. Dust uses a seeded SplitMix64 generator; positions are frame-local, and shaft
 energy can constrain them to at most eight attempts per mote. Dust paints the topmost visible opaque pixel in its
 depth range, with `color.a` as strength. Every cinematic pass preserves source alpha and transparent pixels.
 Adapters may disable the cinematic pass gate with an effects-off render option; shading, dither and snapping remain

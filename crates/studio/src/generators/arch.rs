@@ -1,5 +1,6 @@
 use super::GenOut;
-use super::prims::{Canvas, shade};
+use super::prims::{Canvas, dir, shade};
+use crate::blueprint::WindowStyle;
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_core::rng::SplitMix64;
@@ -52,16 +53,14 @@ pub fn arch_windows(
     rows: u8,
     rect: [u32; 4],
     round_top: bool,
+    style: Option<WindowStyle>,
 ) -> GenOut {
     let mut pixels = PixelBuffer::new(w, h).expect("canvas size");
     let mut canvas = Canvas { buf: &mut pixels };
     let glass = shade(ramp, 2, 4);
+    let style = WindowStyle::resolve(style, round_top);
     for (x, y, ww, hh) in openings(cols, rows, rect) {
-        if round_top {
-            canvas.arch(x, y, ww, hh, glass);
-        } else {
-            canvas.rect(x, y, ww, hh, glass);
-        }
+        paint_opening(&mut canvas, x, y, ww, hh, style, glass);
     }
     GenOut {
         pixels,
@@ -78,22 +77,18 @@ pub fn window_frame(
     rows: u8,
     rect: [u32; 4],
     round_top: bool,
+    style: Option<WindowStyle>,
 ) -> GenOut {
     let mut pixels = PixelBuffer::new(w, h).expect("canvas size");
     let mut canvas = Canvas { buf: &mut pixels };
     let iron = shade(ramp, 1, 4);
     let hi = shade(ramp, 3, 4);
+    let style = WindowStyle::resolve(style, round_top);
     for (x, y, ww, hh) in openings(cols, rows, rect) {
         // 2-px frame so lint never sees a lone pixel.
-        if round_top {
-            canvas.arch(x - 2, y - 2, ww + 4, hh + 4, iron);
-            canvas.arch(x, y, ww, hh, Rgba8::TRANSPARENT);
-        } else {
-            canvas.rect(x - 2, y - 2, ww + 4, hh + 4, iron);
-            canvas.rect(x, y, ww, hh, Rgba8::TRANSPARENT);
-        }
-        canvas.line(x + ww / 2, y - 1, x + ww / 2, y + hh, hi);
-        canvas.line(x - 1, y + hh / 2, x + ww, y + hh / 2, hi);
+        paint_opening(&mut canvas, x - 2, y - 2, ww + 4, hh + 4, style, iron);
+        paint_opening(&mut canvas, x, y, ww, hh, style, Rgba8::TRANSPARENT);
+        paint_mullions(&mut canvas, x, y, ww, hh, style, hi);
     }
     GenOut {
         pixels,
@@ -106,29 +101,13 @@ pub fn dome_ribs(w: u32, h: u32, ramp: &[Rgba8], ribs: u8, rect: [u32; 4]) -> Ge
     let mut pixels = PixelBuffer::new(w, h).expect("canvas size");
     let mut canvas = Canvas { buf: &mut pixels };
     let [rx, ry, rw, rh] = rect;
-    let cx = rx as i32 + rw as i32 / 2;
-    let cy = ry as i32 + rh as i32;
     let glass = shade(ramp, 2, 4);
     let iron = shade(ramp, 0, 4);
-    canvas.ellipse_fill(cx, cy, rw as i32 / 2, rh as i32, glass);
-    // Keep only the upper half of the ellipse inside the rect.
-    for y in 0..h {
-        for x in 0..w {
-            if y < ry || y >= ry + rh || x < rx || x >= rx + rw {
-                canvas.put(x as i32, y as i32, Rgba8::TRANSPARENT);
-            }
-        }
-    }
-    let ribs = u32::from(ribs.max(1));
-    for i in 0..=ribs {
-        let x = rx as i32 + (i * rw / ribs) as i32;
-        canvas.line(cx, ry as i32, x, (ry + rh - 1) as i32, iron);
-        canvas.line(cx + 1, ry as i32, x + 1, (ry + rh - 1) as i32, iron);
-    }
-    for k in 1..4 {
-        let y = ry as i32 + (k * rh as i32) / 4;
-        canvas.line(rx as i32, y, (rx + rw - 1) as i32, y, iron);
-        canvas.line(rx as i32, y + 1, (rx + rw - 1) as i32, y + 1, iron);
+    let ribs = i32::from(ribs.max(1));
+    if rw == rh {
+        paint_rose(&mut canvas, rx, ry, rw, ribs, glass, iron);
+    } else {
+        paint_dome(&mut canvas, w, h, rx, ry, rw, rh, ribs, glass, iron);
     }
     GenOut {
         pixels,
@@ -175,6 +154,142 @@ pub fn floor_tiles(
         pixels,
         normals: None,
         warnings: Vec::new(),
+    }
+}
+
+fn paint_opening(
+    canvas: &mut Canvas,
+    x: i32,
+    y: i32,
+    ww: i32,
+    hh: i32,
+    style: WindowStyle,
+    c: Rgba8,
+) {
+    match style {
+        WindowStyle::Rect => canvas.rect(x, y, ww, hh, c),
+        WindowStyle::Round => canvas.arch(x, y, ww, hh, c),
+        WindowStyle::Gothic => canvas.pointed_arch(x, y, ww, hh, c),
+        WindowStyle::Rose => {
+            let r = (ww.min(hh) / 2).max(2);
+            canvas.ellipse_fill(x + ww / 2, y + hh / 2, r, r, c);
+        }
+    }
+}
+
+fn paint_mullions(
+    canvas: &mut Canvas,
+    x: i32,
+    y: i32,
+    ww: i32,
+    hh: i32,
+    style: WindowStyle,
+    hi: Rgba8,
+) {
+    match style {
+        WindowStyle::Rose => {
+            let cx = x + ww / 2;
+            let cy = y + hh / 2;
+            let r = (ww.min(hh) / 2).max(2);
+            canvas.rect(cx - 1, cy - r, 2, r * 2, hi);
+            canvas.rect(cx - r, cy - 1, r * 2, 2, hi);
+        }
+        _ => {
+            canvas.rect(x + ww / 2 - 1, y, 2, hh, hi);
+            canvas.rect(x, y + hh / 2 - 1, ww, 2, hi);
+        }
+    }
+}
+
+fn paint_rose(
+    canvas: &mut Canvas,
+    rx: u32,
+    ry: u32,
+    side: u32,
+    ribs: i32,
+    glass: Rgba8,
+    iron: Rgba8,
+) {
+    let cx = rx as i32 + side as i32 / 2;
+    let cy = ry as i32 + side as i32 / 2;
+    let r = (side as i32 / 2).max(2);
+    canvas.ellipse_fill(cx, cy, r, r, glass);
+    canvas.circle(cx, cy, r, iron);
+    canvas.circle(cx, cy, (r - 1).max(1), iron);
+    canvas.circle(cx, cy, (r / 2).max(2), iron);
+    canvas.circle(cx, cy, (r / 2 - 1).max(1), iron);
+    for i in 0..ribs {
+        let (dx, dy) = dir(i, ribs);
+        canvas.line(cx, cy, cx + dx * r / 64, cy + dy * r / 64, iron);
+        canvas.line(cx + 1, cy, cx + 1 + dx * r / 64, cy + dy * r / 64, iron);
+    }
+}
+
+fn paint_dome(
+    canvas: &mut Canvas,
+    w: u32,
+    h: u32,
+    rx: u32,
+    ry: u32,
+    rw: u32,
+    rh: u32,
+    ribs: i32,
+    glass: Rgba8,
+    iron: Rgba8,
+) {
+    let cx = rx as i32 + rw as i32 / 2;
+    let cy = ry as i32 + rh as i32;
+    canvas.ellipse_fill(cx, cy, rw as i32 / 2, rh as i32, glass);
+    for y in 0..h {
+        for x in 0..w {
+            if y < ry || y >= ry + rh || x < rx || x >= rx + rw {
+                canvas.put(x as i32, y as i32, Rgba8::TRANSPARENT);
+            }
+        }
+    }
+    let glass_at = |buf: &PixelBuffer, x: i32, y: i32| {
+        x >= 0
+            && y >= 0
+            && (x as u32) < w
+            && (y as u32) < h
+            && buf.get(x as u32, y as u32).is_some_and(|c| c.a != 0)
+    };
+    let mut spans = Vec::new();
+    for y in ry as i32..(ry + rh) as i32 {
+        let mut left = None;
+        let mut right = None;
+        for x in rx as i32..(rx + rw) as i32 {
+            if glass_at(canvas.buf, x, y) {
+                if left.is_none() {
+                    left = Some(x);
+                }
+                right = Some(x);
+            }
+        }
+        spans.push((y, left, right));
+    }
+    // Curved ribs follow the glass width at each row.
+    for &(y, left, right) in &spans {
+        let (Some(left), Some(right)) = (left, right) else {
+            continue;
+        };
+        let span = (right - left).max(1);
+        for i in 0..=ribs {
+            let x = left + i * span / ribs;
+            canvas.put(x, y, iron);
+            if x + 1 <= right {
+                canvas.put(x + 1, y, iron);
+            }
+        }
+    }
+    // Purlins stay inside the glass.
+    for k in 1..4 {
+        let y = ry as i32 + (k * rh as i32) / 4;
+        if let Some((_, left, right)) = spans.iter().find(|(sy, _, _)| *sy == y) {
+            if let (Some(left), Some(right)) = (*left, *right) {
+                canvas.rect(left, y, right - left + 1, 2, iron);
+            }
+        }
     }
 }
 

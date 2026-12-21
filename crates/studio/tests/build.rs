@@ -94,6 +94,7 @@ fn flags_follow_table() {
             rows: 1,
             rect: [8, 8, 24, 24],
             round_top: true,
+            style: None,
         },
         Source::WindowFrame {
             ramp: "gray".into(),
@@ -101,6 +102,7 @@ fn flags_follow_table() {
             rows: 1,
             rect: [8, 8, 24, 24],
             round_top: true,
+            style: None,
         },
         Source::DomeRibs {
             ramp: "gray".into(),
@@ -143,6 +145,46 @@ fn flags_follow_table() {
             ramp: "gray".into(),
             corners: 2,
             beam: true,
+        },
+        Source::Foliage {
+            ramp: "gray".into(),
+            rect: [8, 8, 24, 32],
+            form: kilnlight_studio::blueprint::FoliageForm::Pot,
+        },
+        Source::Tree {
+            ramp: "gray".into(),
+            x: 32,
+            y: 48,
+            h: 24,
+        },
+        Source::Stairs {
+            ramp: "gray".into(),
+            rect: [8, 24, 40, 32],
+            spiral: false,
+        },
+        Source::Bookshelf {
+            ramp: "gray".into(),
+            rect: [8, 8, 40, 40],
+        },
+        Source::Hearth {
+            ramp: "gray".into(),
+            rect: [16, 24, 32, 28],
+        },
+        Source::Water {
+            ramp: "gray".into(),
+            rect: [8, 40, 48, 16],
+        },
+        Source::Rain {
+            ramp: "gray".into(),
+            density: 8,
+        },
+        Source::AlleyWalls {
+            ramp: "gray".into(),
+            rect: [0, 8, 64, 48],
+        },
+        Source::Torii {
+            ramp: "gray".into(),
+            rect: [16, 16, 32, 32],
         },
     ];
     for (i, source) in kinds.into_iter().enumerate() {

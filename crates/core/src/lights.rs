@@ -46,6 +46,9 @@ pub struct Lights {
     /// Dust motes.
     #[serde(default, skip_serializing_if = "is_default")]
     pub dust: DustMotes,
+    /// Silhouette rim mix, 0..=255. 0 = off.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub rim: u8,
 }
 
 /// Colour-matching rule used after shading.
@@ -73,6 +76,10 @@ pub enum Dither {
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 /// A directional light.
@@ -112,6 +119,7 @@ impl Default for Lights {
             shadows: ShadowConfig::default(),
             haze: DepthHaze::default(),
             dust: DustMotes::default(),
+            rim: 0,
         }
     }
 }

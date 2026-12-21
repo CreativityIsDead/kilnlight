@@ -354,6 +354,15 @@
       },
       "additionalProperties": false
     },
+    "FoliageForm": {
+      "description": "Foliage silhouette. Default is a potted plant.",
+      "type": "string",
+      "enum": [
+        "pot",
+        "canopy",
+        "vine"
+      ]
+    },
     "KeyLight": {
       "description": "A directional light.",
       "type": "object",
@@ -561,6 +570,13 @@
           "items": {
             "$ref": "#/$defs/PointLight"
           }
+        },
+        "rim": {
+          "description": "Silhouette rim mix, 0..=255. 0 = off.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "shadows": {
           "description": "Occluder shadows.",
@@ -897,6 +913,17 @@
               "format": "uint8",
               "maximum": 255,
               "minimum": 0
+            },
+            "style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WindowStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,
@@ -944,6 +971,17 @@
               "format": "uint8",
               "maximum": 255,
               "minimum": 0
+            },
+            "style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WindowStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,
@@ -1249,7 +1287,281 @@
             "bbox",
             "outline"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "form": {
+              "$ref": "#/$defs/FoliageForm",
+              "default": "pot"
+            },
+            "kind": {
+              "type": "string",
+              "const": "foliage"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "tree"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "x",
+            "y",
+            "h"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "stairs"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "spiral": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "bookshelf"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "hearth"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "water"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "density": {
+              "type": "integer",
+              "format": "uint8",
+              "default": 10,
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "rain"
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "alley_walls"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "torii"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
         }
+      ]
+    },
+    "WindowStyle": {
+      "description": "Window outline. Missing `style` falls back to `round_top`.",
+      "type": "string",
+      "enum": [
+        "round",
+        "rect",
+        "gothic",
+        "rose"
       ]
     }
   }
