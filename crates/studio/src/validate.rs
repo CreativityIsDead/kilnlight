@@ -224,12 +224,12 @@ pub fn validate(bp: &Blueprint) -> Vec<StudioError> {
                 "rename one of the layers",
             ));
         }
-        if let Some(ramp) = layer.source.ramp() {
-            if !bp.palette.ramps.contains_key(ramp) {
+        for (field, name) in layer.source.ramps() {
+            if !bp.palette.ramps.contains_key(name) {
                 e.push(StudioError::new(
                     "E_BP_RAMP",
-                    format!("/layers/{i}/source/ramp"),
-                    format!("layer {:?} names missing ramp {ramp:?}", layer.id),
+                    format!("/layers/{i}/source/{field}"),
+                    format!("layer {:?} names missing ramp {name:?}", layer.id),
                     "add the ramp or point the layer at an existing one",
                 ));
             }
@@ -452,6 +452,39 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
             }
             if bbox[2] > 160 || bbox[3] > 160 {
                 bad(e, "bbox", "hero bbox side must be <= 160".into());
+            }
+        }
+        Source::Figure { x, y, h: sh, .. }
+        | Source::Creature { x, y, h: sh, .. }
+        | Source::Prop { x, y, h: sh, .. } => {
+            let min_h: u16 = if matches!(layer.source, Source::Creature { .. }) {
+                8
+            } else {
+                12
+            };
+            if *x >= w {
+                bad(
+                    e,
+                    "x",
+                    format!("anchor x {x} is outside the {w}-pixel canvas"),
+                );
+            }
+            if *y >= h {
+                bad(
+                    e,
+                    "y",
+                    format!("anchor y {y} is outside the {h}-pixel canvas"),
+                );
+            }
+            if !(min_h..=160).contains(sh) {
+                bad(e, "h", format!("h must be {min_h}..=160, got {sh}"));
+            }
+            if u32::from(*sh) > y.saturating_add(1) {
+                bad(
+                    e,
+                    "h",
+                    format!("h {sh} runs above the top of the canvas from y {y}"),
+                );
             }
         }
         Source::Empty => {}

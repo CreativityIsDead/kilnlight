@@ -119,11 +119,9 @@ fn contrast(hist: &[u32], k: u32, off: u32) -> u32 {
     }
     let on_mean = on * 1000 / n_on;
     let off_mean = off_sum * 1000 / n_off;
-    if on_mean + off_mean == 0 {
-        0
-    } else {
-        (on_mean * 1000 / (on_mean + off_mean)) as u32
-    }
+    (on_mean * 1000)
+        .checked_div(on_mean + off_mean)
+        .unwrap_or(0) as u32
 }
 
 fn histograms(idx: &[Idx], w: u32, h: u32) -> (Vec<u32>, Vec<u32>, u32) {

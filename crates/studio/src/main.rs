@@ -11,6 +11,7 @@ use kilnlight_studio::error::StudioError;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::quantize::{Options, quantize, report_json};
 use kilnlight_studio::run::{RunOptions, Stage, run as run_studio};
+use kilnlight_studio::scene::{check_scene, parse_scene, plan_scene};
 use kilnlight_studio::validate::parse_and_validate;
 use serde_json::{Value, json};
 use std::env;
@@ -30,6 +31,9 @@ commands:
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
   quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
   run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
+  scene plan --scene <s.json> --base <bp.json> --out <bp.json> [--assets <dir>]
+  scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
+  scene schema
   critic gate --project <dir> --blueprint <bp.json> --report <critic-report.json> --state <state.json> [--snapshots <dir>]
   critic repair --project <dir>
   critic diff --a <snapshot-dir> --b <snapshot-dir>
@@ -75,16 +79,21 @@ fn main() -> ExitCode {
                     eprintln!("error {}: {}\nhint: {}", e.code, e.message, e.hint);
                 }
             }
-            ExitCode::from(if errors.iter().any(|e| e.code.starts_with("E_BP_")) {
-                3
-            } else if errors
-                .iter()
-                .any(|e| e.code == "E_CRITIC_REPORT" || e.code == "E_CLI_USAGE")
-            {
-                2
-            } else {
-                1
-            })
+            ExitCode::from(
+                if errors
+                    .iter()
+                    .any(|e| e.code.starts_with("E_BP_") || e.code.starts_with("E_SCENE_"))
+                {
+                    3
+                } else if errors
+                    .iter()
+                    .any(|e| e.code == "E_CRITIC_REPORT" || e.code == "E_CLI_USAGE")
+                {
+                    2
+                } else {
+                    1
+                },
+            )
         }
     }
 }
@@ -104,6 +113,7 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "quantize" => quantize_cmd(&args[1..]),
         "run" => run_cmd(&args[1..]),
         "critic" => critic_cmd(&args[1..]),
+        "scene" => scene_cmd(&args[1..]),
         other => Err(Fail::Usage(format!("unknown command {other:?}"))),
     }
 }
@@ -372,6 +382,42 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
             .map_err(|e| Fail::Studio(vec![e]))
         }
         other => Err(Fail::Usage(format!("unknown critic command {other:?}"))),
+    }
+}
+
+fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        return Err(Fail::Usage("scene needs plan, check or schema".into()));
+    };
+    match cmd {
+        "plan" => {
+            let spec = parse_scene(&read(need(args, "--scene")?)?).map_err(Fail::Studio)?;
+            let base = parse_and_validate(&read(need(args, "--base")?)?).map_err(Fail::Studio)?;
+            let out = need(args, "--out")?;
+            let assets = flag(args, "--assets").map(Path::new);
+            let next = plan_scene(&spec, &base, assets).map_err(Fail::Studio)?;
+            fs::write(out, pretty(&next)).map_err(|e| Fail::Studio(vec![io_err(e)]))?;
+            Ok(json!({
+                "ok": true,
+                "passed": true,
+                "command": "scene plan",
+                "output": out,
+                "layers": next.layers.len()
+            }))
+        }
+        "check" => {
+            let spec = parse_scene(&read(need(args, "--scene")?)?).map_err(Fail::Studio)?;
+            let bp =
+                parse_and_validate(&read(need(args, "--blueprint")?)?).map_err(Fail::Studio)?;
+            let assets = flag(args, "--assets").map(Path::new);
+            check_scene(&spec, &bp, assets).map_err(Fail::Studio)
+        }
+        "schema" => Ok(json!({
+            "ok": true,
+            "command": "scene schema",
+            "schema": schemars::schema_for!(kilnlight_studio::scene::SceneSpec)
+        })),
+        other => Err(Fail::Usage(format!("unknown scene command {other:?}"))),
     }
 }
 

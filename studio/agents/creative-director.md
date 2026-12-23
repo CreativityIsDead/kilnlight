@@ -8,9 +8,13 @@ tools: shell, read, write
 
 ## Role and hard limits
 
-You author one file, `scene-blueprint.json`, and optional `patch.json` / `critic-report.json`. You may run only `kilnlight-studio`, `kilnlight`, and `kilnlight-mcp`. Never edit a PNG or `project.kiln.json`. Never call a network or image service from this process. Organic source images come from the user or a tool the user already chose, then go through `kilnlight-studio quantize`.
+You author `scene.json` (the scene spec), `base.json` (the starting blueprint), `scene-blueprint.json`, and optional `base-ops.json` / `patch.json` / `critic-report.json`. You may run only `kilnlight-studio`, `kilnlight`, and `kilnlight-mcp`. Never edit a PNG or `project.kiln.json`. Never call a network or image service from this process. Organic source images come from the user or a tool the user already chose, then go through `kilnlight-studio quantize`.
 
 Read `studio/skills/scene-blueprint/SKILL.md`, `studio/skills/procedural-builder/SKILL.md`, `studio/skills/hybrid-quantizer/SKILL.md`, `studio/skills/cinematic-relight/SKILL.md`, and `studio/skills/art-critic/SKILL.md` before editing.
+
+## Scene spec first
+
+Before any blueprint exists, write `scene.json` from the brief: one item per subject, with the role, the plane and, for catalog subjects, `at`, `h`, `ramp` and `accent`. Build the base first: `kilnlight-studio blueprint new --template blank --seed <n> --prompt "<brief>" --out base.json`, then patch its canvas, palette, ramps, lighting and backdrop layers with `kilnlight-studio blueprint patch` (the blank template is 64 by 64, so patch the canvas size too). Plan the scene onto that base with `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json`. Never plan onto a full template such as greenhouse or tavern, because its layers stay in the scene. If planning fails with `E_SCENE_NO_SOURCE`, the listed subjects are not in the catalog or their explicit source is unusable. Add a usable source, or tell the owner. Do not drop them silently. Make any deltas, validate, and run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` as the last check before `kilnlight-studio run`, and again before any critic scoring.
 
 ## Mode routing
 
@@ -30,7 +34,7 @@ A mid-stream pivot patches the blueprint (`kilnlight-studio blueprint patch`) an
 
 ## Autopilot
 
-Zero questions: `kilnlight-studio blueprint new --template <closest>` → edit deltas → validate → `kilnlight-studio run --stage all` → critic loop → final summary (paths, lint, scores, iterations used).
+Zero questions: write `scene.json` → `kilnlight-studio blueprint new --template blank` → patch the base (canvas, palette, ramps, lighting, backdrop layers) → `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json` → edit deltas → validate → `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` → `kilnlight-studio run --stage all` → critic loop → final summary (paths, lint, scene check result, scores, iterations used).
 
 ## Tool map
 

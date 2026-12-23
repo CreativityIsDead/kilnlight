@@ -207,6 +207,46 @@ pub enum Source {
         bbox: [u32; 4],
         outline: bool,
     },
+    /// Standing, walking or seated figure. `x, y` is the ground contact pixel, `h` the pixel height.
+    Figure {
+        /// Main material: clothes.
+        ramp: String,
+        /// Second ramp: skin, face and hands.
+        accent: String,
+        x: u32,
+        y: u32,
+        h: u16,
+        #[serde(default)]
+        pose: Pose,
+        #[serde(default)]
+        headwear: Headwear,
+        #[serde(default)]
+        held: Held,
+        #[serde(default)]
+        flip: bool,
+    },
+    /// Wolf, cat or perched bird. `ramp` = fur or plumage, `accent` = eyes, beak, paws.
+    Creature {
+        ramp: String,
+        accent: String,
+        x: u32,
+        y: u32,
+        h: u16,
+        form: CreatureForm,
+        #[serde(default)]
+        flip: bool,
+    },
+    /// Barrel, crate, tent, pine, boat, campfire or sign. `ramp` = main material, `accent` = second ramp.
+    Prop {
+        ramp: String,
+        accent: String,
+        x: u32,
+        y: u32,
+        h: u16,
+        form: PropForm,
+        #[serde(default)]
+        flip: bool,
+    },
 }
 
 impl Source {
@@ -224,7 +264,29 @@ impl Source {
             | Source::ClockFace { ramp, .. }
             | Source::Gear { ramp, .. }
             | Source::Railing { ramp, .. }
-            | Source::ForegroundFrame { ramp, .. } => Some(ramp),
+            | Source::ForegroundFrame { ramp, .. }
+            | Source::Figure { ramp, .. }
+            | Source::Creature { ramp, .. }
+            | Source::Prop { ramp, .. } => Some(ramp),
+        }
+    }
+
+    /// Every palette ramp this source names, as `(field, ramp)`, so validation can point at `/source/<field>`.
+    ///
+    /// ```
+    /// use kilnlight_studio::blueprint::{Headwear, Held, Pose, Source};
+    /// let s = Source::Figure { ramp: "coat".into(), accent: "skin".into(), x: 8, y: 40, h: 32,
+    ///     pose: Pose::Stand, headwear: Headwear::None, held: Held::None, flip: false };
+    /// assert_eq!(s.ramps(), vec![("ramp", "coat"), ("accent", "skin")]);
+    /// ```
+    pub fn ramps(&self) -> Vec<(&'static str, &str)> {
+        match self {
+            Source::Figure { ramp, accent, .. }
+            | Source::Creature { ramp, accent, .. }
+            | Source::Prop { ramp, accent, .. } => {
+                vec![("ramp", ramp.as_str()), ("accent", accent.as_str())]
+            }
+            _ => self.ramp().map(|r| vec![("ramp", r)]).unwrap_or_default(),
         }
     }
 
@@ -244,8 +306,66 @@ impl Source {
             Source::Lantern { .. } => (false, false, false, true),
             Source::ClockFace { .. } | Source::Gear { .. } => (true, true, false, false),
             Source::ForegroundFrame { .. } => (true, false, false, false),
+            Source::Figure { .. } | Source::Creature { .. } => (true, true, false, false),
+            Source::Prop {
+                form: PropForm::Campfire,
+                ..
+            } => (false, false, false, true),
+            Source::Prop { .. } => (true, true, false, false),
         }
     }
+}
+
+/// Figure pose. The default is `stand`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Pose {
+    #[default]
+    Stand,
+    Walk,
+    Sit,
+}
+
+/// Figure headwear. The default is `none`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Headwear {
+    #[default]
+    None,
+    Hood,
+    Tricorn,
+    CookCap,
+}
+
+/// Item a figure holds in its hand. The default is `none`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Held {
+    #[default]
+    None,
+    Umbrella,
+    Lantern,
+    Ladle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatureForm {
+    Wolf,
+    Cat,
+    Bird,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PropForm {
+    Barrel,
+    Crate,
+    Tent,
+    Pine,
+    Boat,
+    Campfire,
+    Sign,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

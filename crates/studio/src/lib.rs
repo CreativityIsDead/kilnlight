@@ -9,4 +9,5 @@ pub mod hash;
 pub mod patch;
 pub mod quantize;
 pub mod run;
+pub mod scene;
 pub mod validate;

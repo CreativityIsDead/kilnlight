@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "title": "Pirate cove",
+  "brief": "A pirate cove at dusk: a ship moored at a wooden pier on the water, a lighthouse above the cove, a captain on the pier, a parrot perched on a barrel, and barrels on the quay.",
+  "beat": "The captain has just come ashore onto the pier, and the parrot is perched on a barrel watching the quay.",
+  "items": [
+    {
+      "id": "pier",
+      "subject": "pier",
+      "role": "prop",
+      "plane": "mid_props",
+      "depth": 190,
+      "source": { "kind": "railing", "ramp": "wood", "y": 150, "x0": 0, "x1": 319, "post_gap": 10 }
+    },
+    {
+      "id": "lighthouse",
+      "subject": "lighthouse",
+      "role": "prop",
+      "plane": "mid_architecture",
+      "depth": 150,
+      "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 6, "brick_w": 12, "rect": [236, 30, 24, 120] }
+    },
+    {
+      "id": "ship",
+      "subject": "ship",
+      "role": "prop",
+      "plane": "mid_props",
+      "depth": 90,
+      "at": [90, 150],
+      "h": 120,
+      "ramp": "wood",
+      "accent": "cream"
+    },
+    {
+      "id": "barrel-1",
+      "subject": "barrel",
+      "role": "prop",
+      "plane": "mid_props",
+      "depth": 40,
+      "at": [40, 176],
+      "h": 30,
+      "ramp": "wood",
+      "accent": "stone"
+    },
+    {
+      "id": "barrel-2",
+      "subject": "barrel",
+      "role": "prop",
+      "plane": "mid_props",
+      "depth": 40,
+      "at": [62, 176],
+      "h": 30,
+      "ramp": "wood",
+      "accent": "stone",
+      "flip": true
+    },
+    {
+      "id": "captain",
+      "subject": "captain",
+      "role": "character",
+      "plane": "mid_props",
+      "depth": 30,
+      "at": [200, 150],
+      "h": 52,
+      "ramp": "coat",
+      "accent": "skin"
+    },
+    {
+      "id": "parrot",
+      "subject": "parrot",
+      "role": "creature",
+      "plane": "mid_props",
+      "depth": 30,
+      "at": [62, 146],
+      "h": 28,
+      "ramp": "plumage",
+      "accent": "gold"
+    }
+  ]
+}

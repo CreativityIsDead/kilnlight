@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "Pirate cove base",
+    "prompt": "pirate cove at dusk with a sky and a far coast, ready for scene items",
+    "mode": "autopilot",
+    "seed": 7
+  },
+  "canvas": { "width": 320, "height": 180, "export_scale": 3 },
+  "palette": {
+    "name": "pirate-cove",
+    "colors": [
+      "#0b1a2e", "#1d3a5c", "#3f6c8f", "#9cc3d6",
+      "#2a2a2e", "#5c5c66", "#8f8f98", "#c9c9d1",
+      "#3b2415", "#6e4a2a", "#a06f3e", "#c99a5e",
+      "#1b1f3a", "#2f3f7a", "#4f63b0", "#8ea0dc",
+      "#7a4b2e", "#b07a50", "#d8a478", "#f2cfa4",
+      "#1a4d2e", "#2f7a45", "#5cb36b", "#a8e0a0",
+      "#b8261c", "#e0553a", "#f5b233", "#fff1c4",
+      "#8c8374", "#b9b09a", "#e8e2cf", "#fffaf0"
+    ],
+    "ramps": {
+      "sky": [0, 1, 2, 2],
+      "stone": [4, 5, 6, 7],
+      "wood": [8, 9, 10, 11],
+      "coat": [12, 13, 14, 15],
+      "skin": [16, 17, 18, 19],
+      "plumage": [20, 21, 22, 23],
+      "gold": [24, 25, 26, 27],
+      "cream": [28, 29, 30, 31]
+    },
+    "snap": "oklab",
+    "dither": "none"
+  },
+  "lighting": {
+    "ambient": 110,
+    "key": { "direction": [-1, 1, 1], "color": "#ffd9a0", "intensity": 150 },
+    "bands": 2,
+    "snap": "oklab"
+  },
+  "layers": [
+    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
+    { "id": "coast", "plane": "far_silhouette", "source": { "kind": "skyline", "ramp": "stone", "min_h": 70, "max_h": 100 } },
+    { "id": "sea", "plane": "far_silhouette", "depth": 195, "source": { "kind": "floor_tiles", "ramp": "sky", "tile": 8, "rect": [0, 120, 320, 42] } },
+    { "id": "quay", "plane": "mid_props", "depth": 194, "source": { "kind": "floor_tiles", "ramp": "stone", "tile": 8, "rect": [0, 162, 320, 18] } }
+  ]
+}

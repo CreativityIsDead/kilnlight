@@ -28,6 +28,10 @@ Each score below `quality.min_critic_score` needs a one-line note (≤200 chars)
 | pixel_craft | `/layers/N/source/outline` or a cinematic flag |
 | prompt_fidelity | lighting or variant mood, not palette rewrite |
 
+## Scene check gate
+
+Before scoring, run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json`. If `passed` is false, cap `prompt_fidelity` at 2 and name in its note each item whose `status` is not `ok`. This cap is enforced by this skill. `kilnlight-studio critic gate` does not read the scene check.
+
 ## Loop
 
 Write the report, run `kilnlight-studio critic gate`. Continue only on `repair` or `repair_lint`. Cap is 3. On a stop verdict, `kilnlight-studio critic restore` the best iteration if asked.

@@ -215,6 +215,14 @@
         "height"
       ]
     },
+    "CreatureForm": {
+      "type": "string",
+      "enum": [
+        "wolf",
+        "cat",
+        "bird"
+      ]
+    },
     "DepthHaze": {
       "description": "Distant layers fade toward `color`. `near`/`far` are layer depths; `bands` 0 = smooth.",
       "type": "object",
@@ -353,6 +361,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "Headwear": {
+      "description": "Figure headwear. The default is `none`.",
+      "type": "string",
+      "enum": [
+        "none",
+        "hood",
+        "tricorn",
+        "cook_cap"
+      ]
+    },
+    "Held": {
+      "description": "Item a figure holds in its hand. The default is `none`.",
+      "type": "string",
+      "enum": [
+        "none",
+        "umbrella",
+        "lantern",
+        "ladle"
+      ]
     },
     "KeyLight": {
       "description": "A directional light.",
@@ -674,6 +702,27 @@
         "radius",
         "color",
         "intensity"
+      ]
+    },
+    "Pose": {
+      "description": "Figure pose. The default is `stand`.",
+      "type": "string",
+      "enum": [
+        "stand",
+        "walk",
+        "sit"
+      ]
+    },
+    "PropForm": {
+      "type": "string",
+      "enum": [
+        "barrel",
+        "crate",
+        "tent",
+        "pine",
+        "boat",
+        "campfire",
+        "sign"
       ]
     },
     "Quality": {
@@ -1248,6 +1297,163 @@
             "file",
             "bbox",
             "outline"
+          ]
+        },
+        {
+          "description": "Standing, walking or seated figure. `x, y` is the ground contact pixel, `h` the pixel height.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "description": "Second ramp: skin, face and hands.",
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "headwear": {
+              "$ref": "#/$defs/Headwear",
+              "default": "none"
+            },
+            "held": {
+              "$ref": "#/$defs/Held",
+              "default": "none"
+            },
+            "kind": {
+              "type": "string",
+              "const": "figure"
+            },
+            "pose": {
+              "$ref": "#/$defs/Pose",
+              "default": "stand"
+            },
+            "ramp": {
+              "description": "Main material: clothes.",
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h"
+          ]
+        },
+        {
+          "description": "Wolf, cat or perched bird. `ramp` = fur or plumage, `accent` = eyes, beak, paws.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "form": {
+              "$ref": "#/$defs/CreatureForm"
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "creature"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h",
+            "form"
+          ]
+        },
+        {
+          "description": "Barrel, crate, tent, pine, boat, campfire or sign. `ramp` = main material, `accent` = second ramp.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "form": {
+              "$ref": "#/$defs/PropForm"
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "prop"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h",
+            "form"
           ]
         }
       ]

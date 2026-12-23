@@ -17,7 +17,7 @@ Copy or point the host at:
 - `studio/agents/creative-director.md`
 - `studio/skills/*/SKILL.md`
 
-Copilot, Claude Code and Cursor all read those markdown files. The agent may only shell out to `kilnlight-studio` / `kilnlight` (or call `kilnlight-mcp`) and may write only the blueprint, patch and critic report.
+Copilot, Claude Code and Cursor all read those markdown files. The agent may only shell out to `kilnlight-studio` / `kilnlight` (or call `kilnlight-mcp`) and may write only the scene spec, base blueprint, blueprint, patch and critic report.
 
 ## Three-minute walkthrough
 

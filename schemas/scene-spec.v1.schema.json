@@ -1,0 +1,859 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SceneSpec",
+  "description": "The shot list the agent writes before any blueprint exists.",
+  "type": "object",
+  "properties": {
+    "beat": {
+      "type": "string"
+    },
+    "brief": {
+      "type": "string"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SceneItem"
+      }
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "title",
+    "brief",
+    "beat",
+    "items"
+  ],
+  "$defs": {
+    "CreatureForm": {
+      "type": "string",
+      "enum": [
+        "wolf",
+        "cat",
+        "bird"
+      ]
+    },
+    "Headwear": {
+      "description": "Figure headwear. The default is `none`.",
+      "type": "string",
+      "enum": [
+        "none",
+        "hood",
+        "tricorn",
+        "cook_cap"
+      ]
+    },
+    "Held": {
+      "description": "Item a figure holds in its hand. The default is `none`.",
+      "type": "string",
+      "enum": [
+        "none",
+        "umbrella",
+        "lantern",
+        "ladle"
+      ]
+    },
+    "Plane": {
+      "type": "string",
+      "enum": [
+        "sky_backdrop",
+        "far_silhouette",
+        "mid_architecture",
+        "mid_props",
+        "lighting_fx",
+        "foreground_frame"
+      ]
+    },
+    "Pose": {
+      "description": "Figure pose. The default is `stand`.",
+      "type": "string",
+      "enum": [
+        "stand",
+        "walk",
+        "sit"
+      ]
+    },
+    "PropForm": {
+      "type": "string",
+      "enum": [
+        "barrel",
+        "crate",
+        "tent",
+        "pine",
+        "boat",
+        "campfire",
+        "sign"
+      ]
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "character",
+        "creature",
+        "prop",
+        "backdrop"
+      ]
+    },
+    "SceneItem": {
+      "description": "One subject in the scene. Catalog subjects need `at`, `h`, `ramp` and `accent`.\nThe catalog applies only when `source` is absent. A present `source` is final: if it is unusable, the item is missing.",
+      "type": "object",
+      "properties": {
+        "accent": {
+          "description": "Second ramp name (skin, eyes, sail, flame, lettering).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "at": {
+          "description": "Ground contact pixel `[x, y]`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "depth": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "default": null,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "flip": {
+          "type": "boolean",
+          "default": false
+        },
+        "h": {
+          "description": "Pixel height.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "default": null,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "plane": {
+          "$ref": "#/$defs/Plane"
+        },
+        "ramp": {
+          "description": "Main material ramp name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "subject",
+        "role",
+        "plane"
+      ]
+    },
+    "Source": {
+      "description": "Generator kinds. Every `ramp` names a key of `palette.ramps`. Coordinates are canvas pixels.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empty"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bands": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "sky"
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "bands"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "skyline"
+            },
+            "max_h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "min_h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "min_h",
+            "max_h"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "brick_w": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "course_h": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "brick_wall"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "course_h",
+            "brick_w",
+            "rect"
+          ]
+        },
+        {
+          "description": "Opening interiors only; opaque pixels are the aperture.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "arch_windows"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "round_top": {
+              "type": "boolean"
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cols",
+            "rows",
+            "rect",
+            "round_top"
+          ]
+        },
+        {
+          "description": "Frame and mullion around the same openings as `ArchWindows`.",
+          "type": "object",
+          "properties": {
+            "cols": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "window_frame"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "round_top": {
+              "type": "boolean"
+            },
+            "rows": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cols",
+            "rows",
+            "rect",
+            "round_top"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "dome_ribs"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "ribs": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "ribs",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "floor_tiles"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "tile": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "tile",
+            "rect"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "lantern"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "spacing": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "x",
+            "y",
+            "count",
+            "spacing"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cx": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "cy": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "clock_face"
+            },
+            "r": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cx",
+            "cy",
+            "r"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cx": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "cy": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "gear"
+            },
+            "r": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "teeth": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "cx",
+            "cy",
+            "r",
+            "teeth"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "railing"
+            },
+            "post_gap": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x0": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "x1": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "y",
+            "x0",
+            "x1",
+            "post_gap"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "beam": {
+              "type": "boolean"
+            },
+            "corners": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "foreground_frame"
+            },
+            "ramp": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "corners",
+            "beam"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bbox": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            },
+            "file": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "raster"
+            },
+            "outline": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "file",
+            "bbox",
+            "outline"
+          ]
+        },
+        {
+          "description": "Standing, walking or seated figure. `x, y` is the ground contact pixel, `h` the pixel height.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "description": "Second ramp: skin, face and hands.",
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "headwear": {
+              "$ref": "#/$defs/Headwear",
+              "default": "none"
+            },
+            "held": {
+              "$ref": "#/$defs/Held",
+              "default": "none"
+            },
+            "kind": {
+              "type": "string",
+              "const": "figure"
+            },
+            "pose": {
+              "$ref": "#/$defs/Pose",
+              "default": "stand"
+            },
+            "ramp": {
+              "description": "Main material: clothes.",
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h"
+          ]
+        },
+        {
+          "description": "Wolf, cat or perched bird. `ramp` = fur or plumage, `accent` = eyes, beak, paws.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "form": {
+              "$ref": "#/$defs/CreatureForm"
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "creature"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h",
+            "form"
+          ]
+        },
+        {
+          "description": "Barrel, crate, tent, pine, boat, campfire or sign. `ramp` = main material, `accent` = second ramp.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "type": "string"
+            },
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "form": {
+              "$ref": "#/$defs/PropForm"
+            },
+            "h": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "prop"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "accent",
+            "x",
+            "y",
+            "h",
+            "form"
+          ]
+        }
+      ]
+    }
+  }
+}

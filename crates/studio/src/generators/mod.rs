@@ -1,6 +1,9 @@
 pub mod arch;
+pub mod creature;
+pub mod figure;
 pub mod prims;
 pub mod props;
+pub mod props_scene;
 pub mod sky;
 
 use crate::blueprint::{Blueprint, BpLayer, Source};
@@ -8,7 +11,7 @@ use crate::error::StudioError;
 use crate::hash::fnv1a64;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_core::rng::SplitMix64;
-use prims::ramp_colors;
+use prims::{Anchor, ramp_colors};
 use std::path::Path;
 
 pub struct GenOut {
@@ -127,6 +130,85 @@ pub fn generate(
             corners,
             beam,
         } => props::foreground_frame(w, h, &ramp(name)?, *corners, *beam, &mut rng),
+        Source::Figure {
+            ramp: name,
+            accent,
+            x,
+            y,
+            h: sprite_h,
+            pose,
+            headwear,
+            held,
+            flip,
+        } => GenOut {
+            pixels: figure::draw(
+                w,
+                h,
+                &ramp(name)?,
+                &ramp(accent)?,
+                &Anchor {
+                    x: *x,
+                    y: *y,
+                    h: *sprite_h,
+                    flip: *flip,
+                },
+                *pose,
+                *headwear,
+                *held,
+            ),
+            normals: None,
+            warnings: Vec::new(),
+        },
+        Source::Creature {
+            ramp: name,
+            accent,
+            x,
+            y,
+            h: sprite_h,
+            form,
+            flip,
+        } => GenOut {
+            pixels: creature::draw(
+                w,
+                h,
+                &ramp(name)?,
+                &ramp(accent)?,
+                &Anchor {
+                    x: *x,
+                    y: *y,
+                    h: *sprite_h,
+                    flip: *flip,
+                },
+                *form,
+            ),
+            normals: None,
+            warnings: Vec::new(),
+        },
+        Source::Prop {
+            ramp: name,
+            accent,
+            x,
+            y,
+            h: sprite_h,
+            form,
+            flip,
+        } => GenOut {
+            pixels: props_scene::draw(
+                w,
+                h,
+                &ramp(name)?,
+                &ramp(accent)?,
+                &Anchor {
+                    x: *x,
+                    y: *y,
+                    h: *sprite_h,
+                    flip: *flip,
+                },
+                *form,
+            ),
+            normals: None,
+            warnings: Vec::new(),
+        },
         Source::Raster {
             file,
             bbox,

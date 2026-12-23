@@ -5,7 +5,9 @@ use kilnlight_io::project::project_files;
 use kilnlight_light::render::render_lit;
 use kilnlight_lint::lint::lint_document;
 use kilnlight_lint::report::CheckId;
-use kilnlight_studio::blueprint::{BpLayer, Flags, Plane, Source};
+use kilnlight_studio::blueprint::{
+    BpLayer, CreatureForm, Flags, Headwear, Held, Plane, Pose, PropForm, Source,
+};
 use kilnlight_studio::build::{build_document, build_project};
 use kilnlight_studio::validate::parse_and_validate;
 use std::fs;
@@ -143,6 +145,35 @@ fn flags_follow_table() {
             ramp: "gray".into(),
             corners: 2,
             beam: true,
+        },
+        Source::Figure {
+            ramp: "gray".into(),
+            accent: "gray".into(),
+            x: 32,
+            y: 60,
+            h: 40,
+            pose: Pose::Stand,
+            headwear: Headwear::Hood,
+            held: Held::Lantern,
+            flip: false,
+        },
+        Source::Creature {
+            ramp: "gray".into(),
+            accent: "gray".into(),
+            x: 32,
+            y: 60,
+            h: 24,
+            form: CreatureForm::Wolf,
+            flip: false,
+        },
+        Source::Prop {
+            ramp: "gray".into(),
+            accent: "gray".into(),
+            x: 32,
+            y: 60,
+            h: 30,
+            form: PropForm::Campfire,
+            flip: false,
         },
     ];
     for (i, source) in kinds.into_iter().enumerate() {
