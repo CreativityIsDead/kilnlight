@@ -5,8 +5,9 @@ pub mod prims;
 pub mod props;
 pub mod props_scene;
 pub mod sky;
+pub mod water;
 
-use crate::blueprint::{Blueprint, BpLayer, Source};
+use crate::blueprint::{Blueprint, BpLayer, SkylineStyle, Source};
 use crate::error::StudioError;
 use crate::hash::fnv1a64;
 use kilnlight_core::pixels::PixelBuffer;
@@ -48,14 +49,48 @@ pub fn generate(
         })?;
         Ok(ramp_colors(&bp.palette.colors, idx))
     };
-    let out = match &layer.source {
+    let mut out = match &layer.source {
         Source::Empty => GenOut {
             pixels: PixelBuffer::new(w, h).expect("canvas"),
             normals: None,
             warnings: Vec::new(),
         },
-        Source::Sky { ramp: name, bands } => GenOut {
-            pixels: sky::sky(w, h, &ramp(name)?, *bands, bp.palette.dither),
+        Source::Sky {
+            ramp: name,
+            bands,
+            accent,
+            horizon,
+            sun,
+            clouds,
+            stars,
+        } => GenOut {
+            pixels: if accent.is_none()
+                && horizon.is_none()
+                && sun.is_none()
+                && *clouds == 0
+                && *stars == 0
+            {
+                sky::sky(w, h, &ramp(name)?, *bands, bp.palette.dither)
+            } else {
+                let main = ramp(name)?;
+                let glow = match accent {
+                    Some(a) => ramp(a)?,
+                    None => main.clone(),
+                };
+                sky::painted(
+                    w,
+                    h,
+                    &main,
+                    &glow,
+                    &sky::Painted {
+                        horizon: horizon.unwrap_or(h),
+                        sun: *sun,
+                        clouds: *clouds,
+                        stars: *stars,
+                    },
+                    &mut rng,
+                )
+            },
             normals: None,
             warnings: Vec::new(),
         },
@@ -63,8 +98,46 @@ pub fn generate(
             ramp: name,
             min_h,
             max_h,
+            style,
         } => GenOut {
-            pixels: sky::skyline(w, h, &ramp(name)?, *min_h, *max_h, &mut rng),
+            pixels: match style {
+                SkylineStyle::City => sky::skyline(w, h, &ramp(name)?, *min_h, *max_h, &mut rng),
+                SkylineStyle::Hills => sky::hills(w, h, &ramp(name)?, *min_h, *max_h, &mut rng),
+            },
+            normals: None,
+            warnings: Vec::new(),
+        },
+        Source::Water {
+            ramp: name,
+            rect,
+            glint,
+            accent,
+        } => {
+            let main = ramp(name)?;
+            let shine = match accent {
+                Some(a) => ramp(a)?,
+                None => main.clone(),
+            };
+            GenOut {
+                pixels: water::water(w, h, &main, &shine, *rect, *glint, &mut rng),
+                normals: None,
+                warnings: Vec::new(),
+            }
+        }
+        Source::Ground { ramp: name, rect } => GenOut {
+            pixels: water::ground(w, h, &ramp(name)?, *rect, &mut rng),
+            normals: None,
+            warnings: Vec::new(),
+        },
+        Source::Pier {
+            ramp: name,
+            x0,
+            x1,
+            y,
+            deck,
+            base,
+        } => GenOut {
+            pixels: water::pier(w, h, &ramp(name)?, [*x0, *x1], *y, *deck, *base, &mut rng),
             normals: None,
             warnings: Vec::new(),
         },
@@ -139,6 +212,9 @@ pub fn generate(
             pose,
             headwear,
             held,
+            trim,
+            outfit,
+            beard,
             flip,
         } => GenOut {
             pixels: figure::draw(
@@ -146,15 +222,20 @@ pub fn generate(
                 h,
                 &ramp(name)?,
                 &ramp(accent)?,
+                &ramp(trim.as_deref().unwrap_or(accent))?,
                 &Anchor {
                     x: *x,
                     y: *y,
                     h: *sprite_h,
                     flip: *flip,
                 },
-                *pose,
-                *headwear,
-                *held,
+                &figure::Look {
+                    pose: *pose,
+                    headwear: *headwear,
+                    held: *held,
+                    outfit: *outfit,
+                    beard: *beard,
+                },
             ),
             normals: None,
             warnings: Vec::new(),
@@ -223,7 +304,28 @@ pub fn generate(
             "rebuild the layer",
         ));
     }
+    if out.normals.is_none() && paints_own_form(&layer.source) {
+        out.normals = Some(prims::flat_normals(&out.pixels));
+    }
     Ok(out)
+}
+
+/// Kinds that paint their own light and shade, or fill the canvas edge to edge. They get viewer-facing normals.
+/// Without them the engine derives normals from the silhouette, which bevels the canvas edges and adds a
+/// second, stair-stepped shading on every slanted outline.
+fn paints_own_form(source: &Source) -> bool {
+    matches!(
+        source,
+        Source::Sky { .. }
+            | Source::Skyline { .. }
+            | Source::Water { .. }
+            | Source::Ground { .. }
+            | Source::Pier { .. }
+            | Source::FloorTiles { .. }
+            | Source::Figure { .. }
+            | Source::Creature { .. }
+            | Source::Prop { .. }
+    )
 }
 
 fn raster(

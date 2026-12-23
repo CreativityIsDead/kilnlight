@@ -129,14 +129,57 @@ pub struct Flags {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Source {
     Empty,
+    /// Plain bands by default. Any of `accent`, `horizon`, `sun`, `clouds` or `stars` turns on the painted sky.
     Sky {
         ramp: String,
         bands: u8,
+        /// Ramp for the sun or moon, its glow and cloud lit edges.
+        #[serde(default)]
+        accent: Option<String>,
+        /// Row where sky meets land or sea. The gradient ends here, brightest at the horizon.
+        #[serde(default)]
+        horizon: Option<u32>,
+        /// Sun or moon disc `[cx, cy, r]`.
+        #[serde(default)]
+        sun: Option<[u32; 3]>,
+        /// Number of cloud banks, 0..=8.
+        #[serde(default)]
+        clouds: u8,
+        /// Number of stars, 0..=80.
+        #[serde(default)]
+        stars: u8,
     },
     Skyline {
         ramp: String,
         min_h: u16,
         max_h: u16,
+        #[serde(default)]
+        style: SkylineStyle,
+    },
+    /// Open water with perspective wave dashes. `glint` is the column of the sun's reflection.
+    Water {
+        ramp: String,
+        rect: [u32; 4],
+        #[serde(default)]
+        glint: Option<u32>,
+        /// Ramp of the reflection. Falls back to `ramp`.
+        #[serde(default)]
+        accent: Option<String>,
+    },
+    /// Grass, sand, snow or earth with tufts, lightest at the far edge.
+    Ground {
+        ramp: String,
+        rect: [u32; 4],
+    },
+    /// Timber pier: a plank deck on posts. `y` is the far edge of the deck, `deck` its depth in rows,
+    /// `base` the last row of the posts. Put feet at rows `y + 2 ..= y + deck`.
+    Pier {
+        ramp: String,
+        x0: u32,
+        x1: u32,
+        y: u32,
+        deck: u16,
+        base: u32,
     },
     BrickWall {
         ramp: String,
@@ -222,6 +265,13 @@ pub enum Source {
         headwear: Headwear,
         #[serde(default)]
         held: Held,
+        /// Third ramp: vest, cuffs, belt buckle, hat trim, apron. Falls back to `accent`.
+        #[serde(default)]
+        trim: Option<String>,
+        #[serde(default)]
+        outfit: Outfit,
+        #[serde(default)]
+        beard: bool,
         #[serde(default)]
         flip: bool,
     },
@@ -255,6 +305,9 @@ impl Source {
             Source::Empty | Source::Raster { .. } => None,
             Source::Sky { ramp, .. }
             | Source::Skyline { ramp, .. }
+            | Source::Water { ramp, .. }
+            | Source::Ground { ramp, .. }
+            | Source::Pier { ramp, .. }
             | Source::BrickWall { ramp, .. }
             | Source::ArchWindows { ramp, .. }
             | Source::WindowFrame { ramp, .. }
@@ -274,16 +327,26 @@ impl Source {
     /// Every palette ramp this source names, as `(field, ramp)`, so validation can point at `/source/<field>`.
     ///
     /// ```
-    /// use kilnlight_studio::blueprint::{Headwear, Held, Pose, Source};
+    /// use kilnlight_studio::blueprint::{Headwear, Held, Outfit, Pose, Source};
     /// let s = Source::Figure { ramp: "coat".into(), accent: "skin".into(), x: 8, y: 40, h: 32,
-    ///     pose: Pose::Stand, headwear: Headwear::None, held: Held::None, flip: false };
+    ///     pose: Pose::Stand, headwear: Headwear::None, held: Held::None, trim: None, outfit: Outfit::Plain, beard: false, flip: false };
     /// assert_eq!(s.ramps(), vec![("ramp", "coat"), ("accent", "skin")]);
     /// ```
     pub fn ramps(&self) -> Vec<(&'static str, &str)> {
         match self {
-            Source::Figure { ramp, accent, .. }
-            | Source::Creature { ramp, accent, .. }
-            | Source::Prop { ramp, accent, .. } => {
+            Source::Sky { ramp, accent, .. } | Source::Water { ramp, accent, .. } => {
+                let mut v = vec![("ramp", ramp.as_str())];
+                v.extend(accent.as_deref().map(|a| ("accent", a)));
+                v
+            }
+            Source::Figure {
+                ramp, accent, trim, ..
+            } => {
+                let mut v = vec![("ramp", ramp.as_str()), ("accent", accent.as_str())];
+                v.extend(trim.as_deref().map(|t| ("trim", t)));
+                v
+            }
+            Source::Creature { ramp, accent, .. } | Source::Prop { ramp, accent, .. } => {
                 vec![("ramp", ramp.as_str()), ("accent", accent.as_str())]
             }
             _ => self.ramp().map(|r| vec![("ramp", r)]).unwrap_or_default(),
@@ -293,9 +356,12 @@ impl Source {
     /// `(casts_shadow, receives_shadow, is_aperture_mask, is_emissive)`.
     pub fn default_flags(&self) -> (bool, bool, bool, bool) {
         match self {
-            Source::Empty | Source::Sky { .. } | Source::Skyline { .. } => {
-                (false, true, false, false)
-            }
+            Source::Empty
+            | Source::Sky { .. }
+            | Source::Skyline { .. }
+            | Source::Water { .. }
+            | Source::Ground { .. }
+            | Source::Pier { .. } => (false, true, false, false),
             Source::BrickWall { .. }
             | Source::WindowFrame { .. }
             | Source::FloorTiles { .. }
@@ -314,6 +380,29 @@ impl Source {
             Source::Prop { .. } => (true, true, false, false),
         }
     }
+}
+
+/// Skyline shape. The default is `city`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SkylineStyle {
+    #[default]
+    City,
+    Hills,
+}
+
+/// Figure clothing cut. The default is `plain` (shirt and trousers).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Outfit {
+    #[default]
+    Plain,
+    /// Long open coat over a vest, with belt, cuffs and boots.
+    Coat,
+    /// Apron over a shirt.
+    Apron,
+    /// Full-length cloak.
+    Cloak,
 }
 
 /// Figure pose. The default is `stand`.
@@ -346,6 +435,7 @@ pub enum Held {
     Umbrella,
     Lantern,
     Ladle,
+    Cutlass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -366,6 +456,8 @@ pub enum PropForm {
     Boat,
     Campfire,
     Sign,
+    Ship,
+    Lighthouse,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

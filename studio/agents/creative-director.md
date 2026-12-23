@@ -14,7 +14,13 @@ Read `studio/skills/scene-blueprint/SKILL.md`, `studio/skills/procedural-builder
 
 ## Scene spec first
 
-Before any blueprint exists, write `scene.json` from the brief: one item per subject, with the role, the plane and, for catalog subjects, `at`, `h`, `ramp` and `accent`. Build the base first: `kilnlight-studio blueprint new --template blank --seed <n> --prompt "<brief>" --out base.json`, then patch its canvas, palette, ramps, lighting and backdrop layers with `kilnlight-studio blueprint patch` (the blank template is 64 by 64, so patch the canvas size too). Plan the scene onto that base with `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json`. Never plan onto a full template such as greenhouse or tavern, because its layers stay in the scene. If planning fails with `E_SCENE_NO_SOURCE`, the listed subjects are not in the catalog or their explicit source is unusable. Add a usable source, or tell the owner. Do not drop them silently. Make any deltas, validate, and run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` as the last check before `kilnlight-studio run`, and again before any critic scoring.
+Before any blueprint exists, write `scene.json` from the brief: one item per subject, with the role, the plane and, for catalog subjects, `at`, `h`, `ramp` and `accent`. Every figure also gets `trim`. Copy the user's brief into `brief` word for word. Do not reword it, because the subject check compares items with that text.
+
+Build the base first. For a coast (sea, shore, hills, sun), run `kilnlight-studio blueprint new --template dusk-coast --seed <n> --prompt "<brief>" --out base.json`, then patch its palette, sun and horizon. For anything else, run `--template blank` and patch the canvas (it is 64 by 64), palette, ramps, lighting and backdrop. Patch with `kilnlight-studio blueprint patch`. Plan onto `dusk-coast` or `blank` only. Never plan onto greenhouse, clocktower, tavern, shrine or alley, because their layers stay in the scene. Then run `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json`.
+
+If a subject has no catalog entry and no usable source, planning fails with `E_SCENE_NO_SOURCE`. Give it an explicit source (see the scene-blueprint skill), or tell the owner in the final summary. Never substitute a different-looking shape silently, for example a ship for a lighthouse. Use `omit` only for a false hit or a subject the owner agreed to leave out, and report each use.
+
+Make any deltas, validate, and run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` as the last check before `kilnlight-studio run`, and again before any critic scoring. Fix every `missing_subjects` entry. Then read `unclaimed_words` and add an item for each word that is a subject. A passing check does not prove the scene is complete.
 
 ## Mode routing
 
@@ -34,7 +40,7 @@ A mid-stream pivot patches the blueprint (`kilnlight-studio blueprint patch`) an
 
 ## Autopilot
 
-Zero questions: write `scene.json` → `kilnlight-studio blueprint new --template blank` → patch the base (canvas, palette, ramps, lighting, backdrop layers) → `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json` → edit deltas → validate → `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` → `kilnlight-studio run --stage all` → critic loop → final summary (paths, lint, scene check result, scores, iterations used).
+Zero questions: write `scene.json` → `kilnlight-studio blueprint new --template dusk-coast` for a coast, otherwise `--template blank` → patch the base (canvas, palette, ramps, lighting, backdrop layers) → `kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json` → edit deltas → validate → `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json` → fix any `missing_subjects`, read `unclaimed_words` → `kilnlight-studio run --stage all` → critic loop → final summary (paths, lint, scene check result, scores, iterations used, any subject with no source, any `omit` used).
 
 ## Tool map
 

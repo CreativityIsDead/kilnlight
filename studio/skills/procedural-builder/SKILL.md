@@ -15,15 +15,26 @@ description: Pick generator kinds, params and cinematic flags for each blueprint
 | plane | kinds |
 |---|---|
 | sky_backdrop | sky |
-| far_silhouette | skyline |
+| far_silhouette | skyline (hills or city), water (the sea behind a scene) |
 | mid_architecture | brick_wall, arch_windows, window_frame, dome_ribs |
-| mid_props | floor_tiles, lantern, clock_face, gear, railing, raster, figure, creature, prop |
+| mid_props | pier, ground, floor_tiles, lantern, clock_face, gear, railing, raster, figure, creature, prop |
 | lighting_fx | lantern |
 | foreground_frame | foreground_frame |
 
-Sprite kinds are placed with `scene plan` from the catalog. Edit them by hand only for an explicit source. Figure, creature and prop take `x`, `y`, `h`, `ramp`, `accent` and `flip`. Figure also takes `pose`, `headwear` and `held`. Creature takes `form` (`wolf`, `cat`, `bird`). Prop takes `form` (`barrel`, `crate`, `tent`, `pine`, `boat`, `campfire`, `sign`). Anchor `y` is the ground row, and the sprite's lowest opaque row is that row.
+- `water` and `ground` take any plane that fits their depth. The pirate cove puts the sea in `far_silhouette`.
+- `floor_tiles` is an interior floor only. It is not water.
+- `railing` is a railing or fence. It is not a pier. Use `pier` for a pier.
+- `brick_wall` is a wall. It is not a lighthouse. Use the `lighthouse` prop.
 
-Flags default from the kind. Override only `casts_shadow`, `receives_shadow`, `is_aperture_mask`, `is_emissive` when the scene needs it. Raster heroes stay at most 160 by 160.
+Sprite kinds are placed by `scene plan` from the catalog. Edit them by hand only for an explicit source.
+
+- `figure`: `x`, `y`, `h` (12 to 160), `ramp`, `accent` (skin), `trim` (vest and buckle; falls back to `accent`), `pose` (`stand|walk|sit`), `headwear` (`none|hood|tricorn|cook_cap`), `held` (`none|umbrella|lantern|ladle|cutlass`), `outfit` (`plain|coat|apron|cloak`), `beard` (bool), `flip`.
+- `creature`: `form` (`wolf|cat|bird`), `h` (8 to 160), `flip`.
+- `prop`: `form` (`barrel|crate|tent|pine|boat|campfire|sign|ship|lighthouse`), `h` (12 to 160), `flip`. `ship` is the three-masted galleon. `boat` is the small sailboat.
+
+The anchor `y` is the ground row. The sprite's lowest opaque row is that row.
+
+Flags default from the kind. Override `casts_shadow`, `receives_shadow`, `is_aperture_mask` or `is_emissive` only when the scene needs it. Raster heroes stay at most 160 by 160.
 
 ## Handoff
 

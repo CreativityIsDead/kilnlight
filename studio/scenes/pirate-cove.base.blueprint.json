@@ -1,47 +1,171 @@
 {
   "schema": 1,
   "meta": {
-    "title": "Pirate cove base",
-    "prompt": "pirate cove at dusk with a sky and a far coast, ready for scene items",
+    "title": "Dusk coast base",
+    "prompt": "a coast at dusk with a low sun, hills and open water, ready for scene items",
     "mode": "autopilot",
     "seed": 7
   },
-  "canvas": { "width": 320, "height": 180, "export_scale": 3 },
+  "canvas": {
+    "width": 320,
+    "height": 180,
+    "export_scale": 3
+  },
   "palette": {
-    "name": "pirate-cove",
+    "name": "dusk-coast",
     "colors": [
-      "#0b1a2e", "#1d3a5c", "#3f6c8f", "#9cc3d6",
-      "#2a2a2e", "#5c5c66", "#8f8f98", "#c9c9d1",
-      "#3b2415", "#6e4a2a", "#a06f3e", "#c99a5e",
-      "#1b1f3a", "#2f3f7a", "#4f63b0", "#8ea0dc",
-      "#7a4b2e", "#b07a50", "#d8a478", "#f2cfa4",
-      "#1a4d2e", "#2f7a45", "#5cb36b", "#a8e0a0",
-      "#b8261c", "#e0553a", "#f5b233", "#fff1c4",
-      "#8c8374", "#b9b09a", "#e8e2cf", "#fffaf0"
+      "#1c1b3d",
+      "#3a2a5c",
+      "#6b3a70",
+      "#a84f6e",
+      "#dd7560",
+      "#f7a85e",
+      "#ffd98a",
+      "#141a38",
+      "#26376b",
+      "#4a5f98",
+      "#a08fb8",
+      "#3a3350",
+      "#7d7088",
+      "#c4b2a8",
+      "#f8ead0",
+      "#26151c",
+      "#5a3226",
+      "#8f5a38",
+      "#cf9a5c",
+      "#14142e",
+      "#2a2f66",
+      "#4657a0",
+      "#8a9ce0",
+      "#4a2418",
+      "#a0583a",
+      "#dc9a6a",
+      "#ffd9a8",
+      "#12402f",
+      "#23794a",
+      "#5cc36b",
+      "#c4f0a0",
+      "#7c1f2c",
+      "#d2452f",
+      "#f7a534",
+      "#ffeeb0"
     ],
     "ramps": {
-      "sky": [0, 1, 2, 2],
-      "stone": [4, 5, 6, 7],
-      "wood": [8, 9, 10, 11],
-      "coat": [12, 13, 14, 15],
-      "skin": [16, 17, 18, 19],
-      "plumage": [20, 21, 22, 23],
-      "gold": [24, 25, 26, 27],
-      "cream": [28, 29, 30, 31]
+      "sky": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "sea": [
+        7,
+        8,
+        9,
+        10
+      ],
+      "stone": [
+        11,
+        12,
+        13,
+        14
+      ],
+      "wood": [
+        15,
+        16,
+        17,
+        18
+      ],
+      "coat": [
+        19,
+        20,
+        21,
+        22
+      ],
+      "skin": [
+        23,
+        24,
+        25,
+        26
+      ],
+      "plumage": [
+        27,
+        28,
+        29,
+        30
+      ],
+      "gold": [
+        31,
+        32,
+        33,
+        34
+      ]
     },
     "snap": "oklab",
     "dither": "none"
   },
   "lighting": {
     "ambient": 110,
-    "key": { "direction": [-1, 1, 1], "color": "#ffd9a0", "intensity": 150 },
+    "key": {
+      "direction": [
+        -1,
+        1,
+        1
+      ],
+      "color": "#ffe6c8",
+      "intensity": 150
+    },
     "bands": 2,
     "snap": "oklab"
   },
   "layers": [
-    { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
-    { "id": "coast", "plane": "far_silhouette", "source": { "kind": "skyline", "ramp": "stone", "min_h": 70, "max_h": 100 } },
-    { "id": "sea", "plane": "far_silhouette", "depth": 195, "source": { "kind": "floor_tiles", "ramp": "sky", "tile": 8, "rect": [0, 120, 320, 42] } },
-    { "id": "quay", "plane": "mid_props", "depth": 194, "source": { "kind": "floor_tiles", "ramp": "stone", "tile": 8, "rect": [0, 162, 320, 18] } }
+    {
+      "id": "sky",
+      "plane": "sky_backdrop",
+      "source": {
+        "kind": "sky",
+        "ramp": "sky",
+        "bands": 7,
+        "accent": "gold",
+        "horizon": 112,
+        "sun": [
+          188,
+          86,
+          13
+        ],
+        "clouds": 5,
+        "stars": 40
+      }
+    },
+    {
+      "id": "coast",
+      "plane": "far_silhouette",
+      "source": {
+        "kind": "skyline",
+        "ramp": "sea",
+        "style": "hills",
+        "min_h": 70,
+        "max_h": 92
+      }
+    },
+    {
+      "id": "sea",
+      "plane": "far_silhouette",
+      "depth": 195,
+      "source": {
+        "kind": "water",
+        "ramp": "sea",
+        "accent": "gold",
+        "rect": [
+          0,
+          110,
+          320,
+          70
+        ],
+        "glint": 188
+      }
+    }
   ]
 }

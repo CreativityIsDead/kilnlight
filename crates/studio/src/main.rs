@@ -25,7 +25,7 @@ usage: kilnlight-studio [--json] <command> [options]
 commands:
   blueprint validate --in <bp.json>
   blueprint schema
-  blueprint new --template greenhouse|clocktower|tavern|shrine|alley|blank --seed <u64> --prompt <text> --out <bp.json>
+  blueprint new --template greenhouse|clocktower|tavern|shrine|alley|blank|dusk-coast --seed <u64> --prompt <text> --out <bp.json>
   blueprint patch --in <bp.json> --patch <ops.json> --out <bp.json> [--critic]
   build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
@@ -445,6 +445,7 @@ fn template_json(name: &str) -> Result<&'static str, Fail> {
         "tavern" => include_str!("../../../studio/blueprints/tavern.blueprint.json"),
         "shrine" => include_str!("../../../studio/blueprints/shrine.blueprint.json"),
         "alley" => include_str!("../../../studio/blueprints/rainy-alley.blueprint.json"),
+        "dusk-coast" => include_str!("../../../studio/scenes/pirate-cove.base.blueprint.json"),
         "blank" => include_str!("../../../studio/blueprints/blank.blueprint.json"),
         other => return Err(Fail::Usage(format!("unknown template {other:?}"))),
     })

@@ -114,7 +114,7 @@ fn check_flags_a_hidden_item() {
     let mut v = scene_value();
     v["items"].as_array_mut().unwrap().push(json!({
         "id": "crate-cover", "subject": "crate", "role": "prop", "plane": "mid_props", "depth": 10,
-        "at": [40, 176], "h": 48, "ramp": "wood", "accent": "stone"
+        "at": [28, 165], "h": 48, "ramp": "wood", "accent": "stone"
     }));
     let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
     let bp = plan_scene(&spec, &base(), Some(&assets())).unwrap();
@@ -161,5 +161,99 @@ fn schema_is_current() {
     assert!(
         committed == generated,
         "scene-spec.v1.schema.json is stale; rerun with KILN_BLESS=1"
+    );
+}
+
+fn check(v: &Value, light: Option<(u8, u8)>) -> Value {
+    let spec = parse_scene(&serde_json::to_vec(v).unwrap()).unwrap();
+    let mut bp = plan_scene(&spec, &base(), Some(&assets())).unwrap();
+    if let Some((ambient, key)) = light {
+        bp.lighting.ambient = ambient;
+        bp.lighting.bands = 0;
+        bp.lighting.key.as_mut().unwrap().intensity = key;
+    }
+    check_scene(&spec, &bp, Some(&assets())).unwrap()
+}
+
+#[test]
+fn check_fails_an_almost_black_scene() {
+    let v = scene_value();
+    assert_eq!(check(&v, None)["tone"]["status"], "ok");
+    let dark = check(&v, Some((10, 20)));
+    assert_eq!(dark["passed"], false);
+    assert_eq!(dark["tone"]["status"], "too_dark");
+    assert_eq!(status_of(&dark, "captain"), "unreadable");
+}
+
+#[test]
+fn check_names_a_brief_subject_with_no_item() {
+    let mut v = scene_value();
+    v["items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|i| i["id"] != "lighthouse" && i["id"] != "pier");
+    let report = check(&v, None);
+    assert_eq!(report["passed"], false);
+    assert_eq!(
+        report["brief"]["missing_subjects"],
+        json!(["lighthouse", "pier"])
+    );
+    v["omit"] = json!(["lighthouse", "pier"]);
+    assert_eq!(check(&v, None)["brief"]["status"], "ok");
+}
+
+#[test]
+fn check_matches_plurals_synonyms_and_lists_unknown_words() {
+    let mut v = scene_value();
+    v["brief"] =
+        "Two boats, barrels, a parrot, a captain, a pier, a lighthouse and an octopus".into();
+    let report = check(&v, None);
+    assert_eq!(report["brief"]["missing_subjects"], json!([]));
+    assert_eq!(report["passed"], true);
+    assert!(
+        report["brief"]["unclaimed_words"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("octopus"))
+    );
+}
+
+#[test]
+fn omit_applies_synonyms_and_plurals_to_both_brief_lists() {
+    let mut v = scene_value();
+    v["brief"] = "A captain, two ships, signs, octopuses and a hooded figure".into();
+    v["items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|i| i["id"] == "captain");
+    v["omit"] = json!(["Boat", "sign", "octopus"]);
+    let brief = check(&v, None)["brief"].clone();
+    assert_eq!(brief["missing_subjects"], json!([]));
+    assert_eq!(brief["unclaimed_words"], json!(["figure", "hooded", "two"]));
+}
+
+#[test]
+fn night_camp_checks_clean_after_plan() {
+    let read = |name: &str| fs::read(root().join("studio/scenes").join(name)).unwrap();
+    let spec = parse_scene(&read("night-camp.scene.json")).unwrap();
+    let base = parse_and_validate(&read("night-camp.base.blueprint.json")).unwrap();
+    let bp = plan_scene(&spec, &base, Some(&assets())).unwrap();
+    let report = check_scene(&spec, &bp, Some(&assets())).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+}
+
+#[test]
+fn trim_on_a_non_figure_names_the_field() {
+    let mut v = scene_value();
+    v["items"].as_array_mut().unwrap().push(json!({
+        "id": "trimmed-cat", "subject": "cat", "role": "creature", "plane": "mid_props",
+        "at": [100, 160], "h": 24, "ramp": "plumage", "accent": "gold", "trim": "gold"
+    }));
+    let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let errors = plan_scene(&spec, &base(), Some(&assets())).unwrap_err();
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.code == "E_SCENE_ITEM" && e.path.ends_with("/trim"))
     );
 }

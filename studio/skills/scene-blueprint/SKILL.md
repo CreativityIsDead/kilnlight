@@ -7,45 +7,104 @@ description: Compose and delta-edit a Kilnlight scene blueprint without rewritin
 
 ## Inputs / outputs
 
-- In: brief, optional existing `scene.json` or `scene-blueprint.json`.
-- Out: `scene.json` (the scene spec) and a valid `scene-blueprint.json`. Commands: `kilnlight-studio blueprint new`, `kilnlight-studio blueprint patch`, `kilnlight-studio blueprint validate`, `kilnlight-studio scene plan`, `kilnlight-studio scene check`, `kilnlight-studio scene schema`.
+- In: the user's brief, optional existing `scene.json` or `scene-blueprint.json`.
+- Out: `scene.json` (the scene spec) and a valid `scene-blueprint.json`.
+- Commands: `kilnlight-studio blueprint new|patch|validate`, `kilnlight-studio scene plan|check|schema`.
 
 ## Base file
 
-Do not plan onto a full template such as greenhouse or tavern, because its layers would stay in the scene. Start from the blank template (64 by 64, one sky layer):
+- Coast (sea, shore, hills, sun): `--template dusk-coast`. It is a 320 by 180 backdrop with sky, far coast and sea. Plan onto it.
+- Anything else: `--template blank`. It is 64 by 64 with one sky layer. Patch the canvas size to 320 by 180 (or what the brief needs), then the palette, ramps, lighting and backdrop.
+- Never plan onto greenhouse, clocktower, tavern, shrine or alley. Their layers stay in the scene.
 
-1. `kilnlight-studio blueprint new --template blank --seed <n> --prompt "<brief>" --out base.json`
-2. `kilnlight-studio blueprint patch --in base.json --patch base-ops.json --out base.json`, where `base-ops.json` sets the canvas size (`/canvas/width`, `/canvas/height`), the palette (`/palette/colors`, `/palette/ramps`), the lighting (`/lighting`) and the backdrop layers (`/layers`, for example sky, far coast and ground). Patches are atomic. A failed patch leaves the file unchanged.
-3. Then plan the scene onto that base (see "Scene spec first").
+Patch files are a JSON array of `{op, path, value}`. Only `replace` and `add` are allowed. `replace` needs the key to exist. `add` inserts an object key, or appends with `/layers/-`. Use `add` for keys the base lacks, such as `sun` on the blank sky. A failed patch leaves the file unchanged.
 
-## Scene spec first
+## Minimal example (tested)
 
-Write one item per subject in the brief, in this shape:
+`base-ops.json`:
 
-`{"id": "captain", "subject": "captain", "role": "character", "plane": "mid_props", "depth": 30, "at": [200, 150], "h": 52, "ramp": "coat", "accent": "skin"}`
+```json
+[
+  {"op": "replace", "path": "/layers/0/source/sun", "value": [60, 90, 12]},
+  {"op": "replace", "path": "/layers/0/source/horizon", "value": 120}
+]
+```
 
-- `id` is a slug and unique. `subject` is matched exactly, lower-cased, against the catalog.
-- `role` is `character`, `creature`, `prop` or `backdrop`. Backdrops are exempt from the size rule.
-- `at` is the ground contact pixel (bottom centre). The sprite's lowest row is `at[1]`. Keep `at[1] + 1 >= h`.
-- `h` is the pixel height: 12..=160 for characters and props, 8..=160 for creatures. From 24 to 64 px reads best.
-- `ramp` is the main material (clothes, fur, wood, foliage). `accent` is the second ramp (skin, eyes or beak, sail, flame, lettering).
-- Use an explicit `source` only for things the catalog does not cover, such as a pier (`railing`) or a tower (`brick_wall`). A present `source` is final. If it is unusable (an `empty` source, or a raster file that is missing under `--assets`), the item is reported missing. The catalog is not used as a fallback, so fix the file name or the source.
+`scene.json`:
 
-Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `wolf`, `cat`, `parrot`, `bird`, `barrel`, `crate`, `tent`, `pine`, `tree`, `boat`, `ship`, `campfire`, `fire`, `sign`.
+```json
+{
+  "schema": 1,
+  "title": "Captain on the quay",
+  "brief": "A captain stands on the quay at dusk with the sun low over the sea.",
+  "beat": "The captain has just come ashore and looks out over the water.",
+  "items": [
+    {
+      "id": "captain",
+      "subject": "captain",
+      "role": "character",
+      "plane": "mid_props",
+      "depth": 30,
+      "at": [160, 150],
+      "h": 64,
+      "ramp": "coat",
+      "accent": "skin",
+      "trim": "gold"
+    }
+  ]
+}
+```
 
-Figure extras: `pose` (`stand`, `walk`, `sit`), `headwear` (`none`, `hood`, `tricorn`, `cook_cap`), `held` (`none`, `umbrella`, `lantern`, `ladle`). These are set by the catalog, and you can override them only through an explicit `source`.
+Commands, in order:
 
-Example: `studio/scenes/pirate-cove.scene.json`.
+```text
+kilnlight-studio blueprint new --template dusk-coast --seed 7 --prompt "A captain stands on the quay at dusk with the sun low over the sea." --out base.json
+kilnlight-studio blueprint patch --in base.json --patch base-ops.json --out base.json
+kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json
+kilnlight-studio blueprint validate --in scene-blueprint.json
+kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json
+```
 
-## Composition
+Each prints `"ok":true`. `scene check` prints `"passed":true` and exits 0. The item fields:
 
-- Focal subject on a third. Put the captain or the creature where the eye lands.
-- Depth: give each item a `depth` (0 nearest, 255 farthest). Items with no depth use the plane default. Keep at least three planes.
-- Three-value hierarchy: dark frame, mid architecture, bright hero, hazy backdrop.
-- Hue-shifted ramps, darkest first.
-- Edit deltas only. Never rewrite the whole file.
-- Limits: scene spec 32 KiB, at most 24 items. Blueprint 32 KiB, at most 24 layers, 64 colours, 8 ramps, 4 variants, prompt at most 500 characters.
+- `at` `[160, 150]` is the ground contact pixel. The sprite's lowest row is row 150.
+- `h` `64` is the pixel height. Figures take 12 to 160.
+- `trim` `gold` is the vest, cuffs and buckle ramp. Set it on every figure. Without it the trim falls back to `accent`, which is skin.
+
+## Scene spec
+
+- `brief` is copied from the user's words exactly, not reworded. `scene plan` writes it to the blueprint prompt, and `scene check` compares the items with it. A reworded brief can hide a missing subject.
+- `title` 1 to 80 characters, `beat` 1 to 200, `brief` 1 to 500, 1 to 24 items, ids are unique slugs.
+- Subject names are matched exactly, lower-cased, against the catalog. There is no fuzzy match.
+- Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `wolf`, `cat`, `parrot`, `bird`, `barrel`, `crate`, `tent`, `pine`, `tree`, `boat`, `ship`, `lighthouse`, `campfire`, `fire`, `sign`.
+- Catalog items need `at`, `h`, `ramp` and `accent`. Missing ones fail with `E_SCENE_ITEM`, which names the field.
+- `ship` is a three-masted galleon, about 1.45 times as wide as `h`. Use `boat` for a small sailboat.
+- Catalog figure looks: `captain` (tricorn, cutlass, coat), `cook` (cook cap, ladle, apron), `wanderer` (hood, lantern, cloak, walks), `customer` (umbrella), `seated figure` (sits), `sailor` (plain).
+- Not in the catalog: a pier, a tower, a stall, a table. Give these an explicit `source`, for example `{"kind": "pier", "ramp": "wood", "x0": 0, "x1": 319, "y": 146, "deck": 18, "base": 179}`. A present `source` is final. If it is unusable (`empty`, or a raster file missing under `--assets`), the item is missing. The catalog is not used as a fallback.
+- If a subject has no catalog entry and no usable source, the plan fails with `E_SCENE_NO_SOURCE`. Tell the owner in the final summary. Do not swap in a different shape silently.
+- `omit` lists subject words that appear in the brief but are left out on purpose, for example `["sign"]` for "no sign of life". Use it only for false hits or agreed exclusions, and report each use.
+
+## Backdrop recipe (coast)
+
+- `sky`: ramp of 5 to 7 entries, night colour first, horizon colour last. Set `horizon` (16 to canvas height), `sun` `[cx, cy, r]` (r 3 to 40) and 3 to 5 `clouds` (0 to 8). `stars` 0 to 80. `accent` is the sun and cloud edge ramp.
+- `skyline` with `"style": "hills"` for the far coast. Keep the default `city` for towns.
+- `water` or `ground` starts 2 to 8 rows above the hill base. `water` takes `rect` (height 8 or more), `glint` (the sun's column) and `accent`.
+- Never use `floor_tiles` as water. Never use `skyline` city behind a natural scene.
+
+## Ramps, lighting and composition
+
+- Ramps have 4 entries, darkest first. A gold ramp of red, red, amber, pale yellow works for the lighthouse, trim, sun and fire.
+- Lighting start point: ambient 110, key direction `[-1, 1, 1]` at intensity 150, `bands` 2. Get mood from the palette, not by lowering ambient.
+- Hero 64 to 80 px high at 320 by 180, on a third. Put the sun or its glint in the open gap beside it.
+- Largest prop on the other third, partly behind the pier. One small lit accent far away.
+- Feet on rows `y + 2` to `y + deck` of the pier.
 
 ## Handoff
 
-Order of work: `scene plan` writes the blueprint, then make any deltas with `blueprint patch`, then `blueprint validate`, then `scene check` as the last check before `kilnlight-studio run`. Any item that is not `ok` means the scene is not finished. Do not run the preview on a scene whose check has not passed.
+1. `scene plan` writes the blueprint. Make deltas with `blueprint patch`, then `blueprint validate`.
+2. Run `scene check` last, before `kilnlight-studio run`.
+3. Fix every `missing_subjects` entry. Read `unclaimed_words` and add an item for each word that is a subject. Those words are advice, so a passing check does not prove the scene is complete.
+4. `tone.status` `too_dark` or `low_contrast`: change palette or key, not ambient. Item `unreadable`: change its ramp or accent, or move it.
+5. Do not run the preview while `passed` is false.
+
+Limits: scene spec 32 KiB. Blueprint 32 KiB, 24 layers, 64 colours, 8 ramps, 4 variants, prompt at most 500 characters.

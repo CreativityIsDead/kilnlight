@@ -2,14 +2,17 @@
 //! which subjects landed on the canvas. Deterministic: no clock, network, randomness or hash maps.
 
 use crate::blueprint::{
-    Blueprint, BpLayer, CreatureForm, Flags, Headwear, Held, Plane, Pose, PropForm, Source, is_slug,
+    Blueprint, BpLayer, CreatureForm, Flags, Headwear, Held, Outfit, Plane, Pose, PropForm, Source,
+    is_slug,
 };
 use crate::build::build_document;
 use crate::error::StudioError;
 use crate::validate::validate;
+use kilnlight_core::compose::flatten;
 use kilnlight_core::document::Document;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::paths::safe_relative;
+use kilnlight_light::render::render_lit;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,6 +32,9 @@ pub struct SceneSpec {
     pub brief: String,
     pub beat: String,
     pub items: Vec<SceneItem>,
+    /// Subject words that appear in the brief but are left out on purpose, for example `sign` in "no sign of life".
+    #[serde(default)]
+    pub omit: Vec<String>,
 }
 
 /// One subject in the scene. Catalog subjects need `at`, `h`, `ramp` and `accent`.
@@ -54,6 +60,9 @@ pub struct SceneItem {
     /// Second ramp name (skin, eyes, sail, flame, lettering).
     #[serde(default)]
     pub accent: Option<String>,
+    /// Third ramp name for figures (vest, cuffs, hat trim, apron).
+    #[serde(default)]
+    pub trim: Option<String>,
     #[serde(default)]
     pub flip: bool,
     #[serde(default)]
@@ -75,6 +84,7 @@ enum Entry {
         pose: Pose,
         headwear: Headwear,
         held: Held,
+        outfit: Outfit,
     },
     Creature(CreatureForm),
     Prop(PropForm),
@@ -87,7 +97,8 @@ const CATALOG: &[(&str, Entry)] = &[
         Entry::Figure {
             pose: Pose::Stand,
             headwear: Headwear::Tricorn,
-            held: Held::None,
+            held: Held::Cutlass,
+            outfit: Outfit::Coat,
         },
     ),
     (
@@ -96,6 +107,7 @@ const CATALOG: &[(&str, Entry)] = &[
             pose: Pose::Stand,
             headwear: Headwear::None,
             held: Held::None,
+            outfit: Outfit::Plain,
         },
     ),
     (
@@ -104,6 +116,7 @@ const CATALOG: &[(&str, Entry)] = &[
             pose: Pose::Stand,
             headwear: Headwear::CookCap,
             held: Held::Ladle,
+            outfit: Outfit::Apron,
         },
     ),
     (
@@ -112,6 +125,7 @@ const CATALOG: &[(&str, Entry)] = &[
             pose: Pose::Stand,
             headwear: Headwear::None,
             held: Held::Umbrella,
+            outfit: Outfit::Plain,
         },
     ),
     (
@@ -120,6 +134,7 @@ const CATALOG: &[(&str, Entry)] = &[
             pose: Pose::Walk,
             headwear: Headwear::Hood,
             held: Held::Lantern,
+            outfit: Outfit::Cloak,
         },
     ),
     (
@@ -128,6 +143,7 @@ const CATALOG: &[(&str, Entry)] = &[
             pose: Pose::Sit,
             headwear: Headwear::None,
             held: Held::None,
+            outfit: Outfit::Plain,
         },
     ),
     ("wolf", Entry::Creature(CreatureForm::Wolf)),
@@ -140,7 +156,8 @@ const CATALOG: &[(&str, Entry)] = &[
     ("pine", Entry::Prop(PropForm::Pine)),
     ("tree", Entry::Prop(PropForm::Pine)),
     ("boat", Entry::Prop(PropForm::Boat)),
-    ("ship", Entry::Prop(PropForm::Boat)),
+    ("ship", Entry::Prop(PropForm::Ship)),
+    ("lighthouse", Entry::Prop(PropForm::Lighthouse)),
     ("campfire", Entry::Prop(PropForm::Campfire)),
     ("fire", Entry::Prop(PropForm::Campfire)),
     ("sign", Entry::Prop(PropForm::Sign)),
@@ -332,25 +349,31 @@ pub fn check_scene(
     assets: Option<&Path>,
 ) -> Result<Value, Vec<StudioError>> {
     let doc = build_document(bp, assets).map_err(|e| vec![e])?;
+    let image = lit_image(&doc).map_err(|e| vec![e])?;
     let mut passed = true;
     let mut items = Vec::new();
     for item in &spec.items {
-        let (status, opaque, visible) = match doc.layers.iter().position(|l| l.name == item.id) {
-            None => ("missing_layer", 0u64, 0u64),
-            Some(idx) => {
-                let (opaque, visible, bbox_h) = measure(&doc, idx);
-                let status = if opaque == 0 {
-                    "empty"
-                } else if item.role != Role::Backdrop && (opaque < 24 || bbox_h < 8) {
-                    "too_small"
-                } else if visible * 5 < opaque * 2 {
-                    "hidden"
-                } else {
-                    "ok"
-                };
-                (status, opaque, visible)
-            }
-        };
+        let (status, opaque, visible, spread) =
+            match doc.layers.iter().position(|l| l.name == item.id) {
+                None => ("missing_layer", 0u64, 0u64, 0u32),
+                Some(idx) => {
+                    let (opaque, visible, bbox_h) = measure(&doc, idx);
+                    let tone = tone_of(&image, |x, y| is_visible(&doc, idx, x, y));
+                    let spread = tone.p90 - tone.p10;
+                    let status = if opaque == 0 {
+                        "empty"
+                    } else if item.role != Role::Backdrop && (opaque < 24 || bbox_h < 8) {
+                        "too_small"
+                    } else if visible * 5 < opaque * 2 {
+                        "hidden"
+                    } else if item.role != Role::Backdrop && spread < MIN_ITEM_SPREAD {
+                        "unreadable"
+                    } else {
+                        "ok"
+                    };
+                    (status, opaque, visible, spread)
+                }
+            };
         passed &= status == "ok";
         items.push(json!({
             "id": item.id,
@@ -358,14 +381,31 @@ pub fn check_scene(
             "status": status,
             "opaque_px": opaque,
             "visible_px": visible,
+            "tone_spread": spread,
         }));
     }
+    let tone = tone_of(&image, |_, _| true);
+    let tone_status = if tone.p95 < MIN_SCENE_P95 {
+        "too_dark"
+    } else if tone.p90 - tone.p10 < MIN_SCENE_SPREAD {
+        "low_contrast"
+    } else {
+        "ok"
+    };
+    let (left_out, unclaimed) = brief_gaps(spec);
+    passed &= tone_status == "ok" && left_out.is_empty();
     Ok(json!({
         "ok": true,
         "passed": passed,
         "command": "scene check",
         "title": spec.title,
         "items": items,
+        "tone": {"status": tone_status, "p10": tone.p10, "p50": tone.p50, "p90": tone.p90, "p95": tone.p95},
+        "brief": {
+            "status": if left_out.is_empty() { "ok" } else { "missing_subjects" },
+            "missing_subjects": left_out,
+            "unclaimed_words": unclaimed,
+        },
     }))
 }
 
@@ -400,6 +440,17 @@ fn resolve(
         .accent
         .as_deref()
         .ok_or_else(|| field_error("accent"))?;
+    if item.trim.is_some() && !matches!(entry, Entry::Figure { .. }) {
+        return Err(StudioError::new(
+            "E_SCENE_ITEM",
+            format!("/items/{i}/trim"),
+            format!(
+                "catalog subject {:?} on item {:?} is not a figure and has no `trim`",
+                item.subject, item.id
+            ),
+            "remove `trim`; only figures use it",
+        ));
+    }
     Ok(Some(build_source(entry, item, at, h, ramp, accent)))
 }
 
@@ -427,6 +478,7 @@ fn build_source(
             pose,
             headwear,
             held,
+            outfit,
         } => Source::Figure {
             ramp,
             accent,
@@ -436,6 +488,9 @@ fn build_source(
             pose,
             headwear,
             held,
+            trim: item.trim.clone(),
+            outfit,
+            beard: headwear == Headwear::Tricorn,
             flip: item.flip,
         },
         Entry::Creature(form) => Source::Creature {
@@ -475,7 +530,6 @@ fn source_usable(source: &Source, assets: Option<&Path>) -> bool {
 /// Visible means not covered by an opaque pixel of a layer drawn after it.
 fn measure(doc: &Document, idx: usize) -> (u64, u64, u32) {
     let layer = &doc.layers[idx];
-    let nearer = &doc.layers[idx + 1..];
     let (mut opaque, mut visible) = (0u64, 0u64);
     let (mut top, mut bottom) = (u32::MAX, 0u32);
     for y in 0..doc.height {
@@ -486,10 +540,7 @@ fn measure(doc: &Document, idx: usize) -> (u64, u64, u32) {
             opaque += 1;
             top = top.min(y);
             bottom = bottom.max(y);
-            if !nearer
-                .iter()
-                .any(|l| l.visible && is_opaque(&l.pixels, x, y))
-            {
+            if is_visible(doc, idx, x, y) {
                 visible += 1;
             }
         }
@@ -500,4 +551,143 @@ fn measure(doc: &Document, idx: usize) -> (u64, u64, u32) {
 
 fn is_opaque(buf: &PixelBuffer, x: u32, y: u32) -> bool {
     buf.get(x, y).is_some_and(|p| p.a != 0)
+}
+
+/// Opaque in layer `idx` and not covered by an opaque pixel of a layer drawn after it.
+fn is_visible(doc: &Document, idx: usize, x: u32, y: u32) -> bool {
+    is_opaque(&doc.layers[idx].pixels, x, y)
+        && !doc.layers[idx + 1..]
+            .iter()
+            .any(|l| l.visible && is_opaque(&l.pixels, x, y))
+}
+
+/// Luma levels (0..=255) under which a scene or an item cannot be read. Measured on the shipped blueprints.
+const MIN_SCENE_P95: u32 = 44;
+const MIN_SCENE_SPREAD: u32 = 20;
+const MIN_ITEM_SPREAD: u32 = 16;
+
+#[derive(Default)]
+struct Tone {
+    p10: u32,
+    p50: u32,
+    p90: u32,
+    p95: u32,
+}
+
+/// Luma percentiles of the pixels `keep` accepts. No pixels gives zeros.
+fn tone_of(img: &PixelBuffer, keep: impl Fn(u32, u32) -> bool) -> Tone {
+    let mut luma: Vec<u32> = (0..img.height())
+        .flat_map(|y| (0..img.width()).map(move |x| (x, y)))
+        .filter(|&(x, y)| keep(x, y))
+        .filter_map(|(x, y)| img.get(x, y))
+        .map(|p| (u32::from(p.r) * 54 + u32::from(p.g) * 183 + u32::from(p.b) * 19) / 256)
+        .collect();
+    if luma.is_empty() {
+        return Tone::default();
+    }
+    luma.sort_unstable();
+    let at = |k: usize| luma[(luma.len() - 1) * k / 100];
+    Tone {
+        p10: at(10),
+        p50: at(50),
+        p90: at(90),
+        p95: at(95),
+    }
+}
+
+/// The first frame as the preview shows it: lit, snapped and flattened.
+fn lit_image(doc: &Document) -> Result<PixelBuffer, StudioError> {
+    let lit = render_lit(doc);
+    let layers: Vec<_> = doc
+        .layers
+        .iter()
+        .zip(&lit)
+        .filter(|(l, _)| l.visible)
+        .map(|(l, p)| (p, l.opacity))
+        .collect();
+    flatten(doc.width, doc.height, &layers)
+        .map_err(|e| StudioError::new("E_BP_LIMIT", "", e.to_string(), "fix the canvas size"))
+}
+
+/// Subject words the checker knows besides the catalog. They are drawn from an explicit source.
+const SCENERY: &[&str] = &["pier"];
+/// Names that stand for each other when the brief is compared with the items.
+const SAME: &[&[&str]] = &[
+    &["ship", "boat"],
+    &["pine", "tree"],
+    &["parrot", "bird"],
+    &["campfire", "fire"],
+];
+/// Words that never name a subject. Only used to keep `unclaimed_words` short.
+const FILLER: &[&str] = &[
+    "the", "and", "with", "from", "into", "onto", "over", "above", "below", "under", "near",
+    "behind", "beside", "between", "its", "his", "her", "their", "for", "that", "this", "has",
+    "have", "are", "scene",
+];
+
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.to_lowercase())
+        .collect()
+}
+
+/// `word` equals `name`, or is its plural in `s` or `es`.
+fn names(word: &str, name: &str) -> bool {
+    word.strip_prefix(name)
+        .is_some_and(|rest| matches!(rest, "" | "s" | "es"))
+}
+
+/// `(known subjects in the brief that no item covers, other brief words that no item covers)`.
+/// The first list fails the check. The second is advice: the checker cannot know which words are subjects.
+fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
+    let brief = words(&spec.brief);
+    // `omit` entries claim words the same way item subjects do, so synonyms and plurals apply to both.
+    let subjects: Vec<Vec<String>> = spec
+        .items
+        .iter()
+        .map(|i| words(&i.subject))
+        .chain(spec.omit.iter().map(|o| words(o)))
+        .collect();
+    // A phrase such as "seated figure" matches consecutive words; only the last word may be plural.
+    let has = |text: &[String], phrase: &str| {
+        let want: Vec<&str> = phrase.split(' ').collect();
+        text.windows(want.len()).any(|w| {
+            w.iter()
+                .zip(&want)
+                .enumerate()
+                .all(|(i, (a, b))| a == b || (i + 1 == want.len() && names(a, b)))
+        })
+    };
+    let covered = |name: &str| {
+        let group = SAME.iter().find(|g| g.contains(&name)).copied();
+        subjects.iter().any(|s| match group {
+            Some(g) => g.iter().any(|n| has(s, n)),
+            None => has(s, name),
+        })
+    };
+    let known = || {
+        CATALOG
+            .iter()
+            .map(|(n, _)| *n)
+            .chain(SCENERY.iter().copied())
+    };
+    let left_out = known()
+        .filter(|n| has(&brief, n) && !covered(n))
+        .map(str::to_string)
+        .collect();
+    // A word of a phrase ("figure" of "seated figure") is known only when the whole phrase is in the brief.
+    let named: Vec<&str> = known()
+        .filter(|n| !n.contains(' ') || has(&brief, n))
+        .flat_map(|n| n.split(' '))
+        .collect();
+    let mut unclaimed: Vec<String> = brief
+        .into_iter()
+        .filter(|w| w.len() > 2 && !FILLER.contains(&w.as_str()))
+        .filter(|w| !named.iter().any(|n| names(w, n)))
+        .filter(|w| !subjects.iter().flatten().any(|s| names(w, s)))
+        .collect();
+    unclaimed.sort();
+    unclaimed.dedup();
+    (left_out, unclaimed)
 }

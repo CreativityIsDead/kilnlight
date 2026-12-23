@@ -1,4 +1,5 @@
 use kilnlight_core::{color::Rgba8, pixels::PixelBuffer};
+use kilnlight_light::normals::FLAT;
 
 pub struct Canvas<'a> {
     pub buf: &'a mut PixelBuffer,
@@ -164,7 +165,7 @@ pub(crate) struct Rig {
     gy: i64,
     unit: i64,
     flip: bool,
-    h: u16,
+    grid: i64,
 }
 
 impl Rig {
@@ -174,13 +175,16 @@ impl Rig {
             gy: (i64::from(a.y) + 1) * SUB,
             unit: i64::from(a.h) * SUB / 48,
             flip: a.flip,
-            h: a.h,
+            grid: 48,
         }
     }
 
     fn map(&self, u: i64, v: i64) -> (i64, i64) {
         let u = if self.flip { -u } else { u };
-        (self.gx + u * self.unit, self.gy + (v - 48) * self.unit)
+        (
+            self.gx + u * self.unit,
+            self.gy + (v - self.grid) * self.unit,
+        )
     }
 
     /// Fills a design-space polygon with one colour.
@@ -189,41 +193,12 @@ impl Rig {
         fill_poly(buf, &mapped, c);
     }
 
-    /// Paints `shape` through `clip`: a pixel is painted only where its centre is inside both polygons.
-    pub(crate) fn clipped(
-        &self,
-        buf: &mut PixelBuffer,
-        shape: &[(i64, i64)],
-        clip: &[(i64, i64)],
-        c: Rgba8,
-    ) {
-        let s: Vec<(i64, i64)> = shape.iter().map(|&(u, v)| self.map(u, v)).collect();
-        let k: Vec<(i64, i64)> = clip.iter().map(|&(u, v)| self.map(u, v)).collect();
-        fill_clipped(buf, &s, &k, c);
-    }
-
-    /// Design-space offset `d` towards the screen's left: `-d` normally, `+d` when flipped.
-    fn left(&self, d: i64) -> i64 {
-        if self.flip { d } else { -d }
-    }
-
-    /// Dark base over the whole part, then a mid tone. Below `h = 40` the mid tone is the part shifted
-    /// `s = max(1, min(bw,bh)/6)` units up and screen-left, clipped to the part.
-    /// From `h >= 40` the light tone is a narrow band `w = max(1, min(bw,bh)/8)` wide along the upper-left
-    /// edge: it is the part shifted up-left, and the mid tone is painted over the part shifted down-right,
-    /// so only the upper-left strip stays light. `bw, bh` are the part's design bounding box.
-    /// Every paint is clipped to the part, so the silhouette equals the design polygon.
+    /// [`Rig::form`] with proportions taken from the part's design bounding box: a light edge of 1/8 and a
+    /// shadow side of 1/6 of the shorter side.
     pub(crate) fn part(&self, buf: &mut PixelBuffer, pts: &[(i64, i64)], t: [Rgba8; 3]) {
-        self.fill(buf, pts, t[0]);
         let (bw, bh) = design_size(pts);
-        if self.h >= 40 {
-            let w = (bw.min(bh) / 8).max(1);
-            self.clipped(buf, &shift(pts, self.left(w), -w), pts, t[2]);
-            self.clipped(buf, &shift(pts, -self.left(w), w), pts, t[1]);
-        } else {
-            let s = (bw.min(bh) / 6).max(1);
-            self.clipped(buf, &shift(pts, self.left(s), -s), pts, t[1]);
-        }
+        let side = bw.min(bh);
+        self.form(buf, pts, t, (side / 8).max(1), side / 6);
     }
 }
 
@@ -279,34 +254,6 @@ pub fn fill_poly(buf: &mut PixelBuffer, pts: &[(i64, i64)], c: Rgba8) {
         let xs = crossings(pts, py * SUB + SUB / 2);
         for px in x0..=x1 {
             if inside(&xs, px * SUB + SUB / 2) {
-                let _ = buf.set(px as u32, py as u32, c);
-            }
-        }
-    }
-}
-
-/// Like [`fill_poly`], but paints only pixels whose centre is inside both `shape` and `clip`.
-/// Same even-odd rule and fixed-point units.
-pub(crate) fn fill_clipped(
-    buf: &mut PixelBuffer,
-    shape: &[(i64, i64)],
-    clip: &[(i64, i64)],
-    c: Rgba8,
-) {
-    if shape.len() < 3 || clip.len() < 3 {
-        return;
-    }
-    let (sx0, sy0, sx1, sy1) = bounds(shape);
-    let (cx0, cy0, cx1, cy1) = bounds(clip);
-    let (w, h) = (i64::from(buf.width()), i64::from(buf.height()));
-    let (x0, x1) = pixel_range(sx0.max(cx0), sx1.min(cx1), w);
-    let (y0, y1) = pixel_range(sy0.max(cy0), sy1.min(cy1), h);
-    for py in y0..=y1 {
-        let cy = py * SUB + SUB / 2;
-        let (sxs, cxs) = (crossings(shape, cy), crossings(clip, cy));
-        for px in x0..=x1 {
-            let cx = px * SUB + SUB / 2;
-            if inside(&sxs, cx) && inside(&cxs, cx) {
                 let _ = buf.set(px as u32, py as u32, c);
             }
         }
@@ -385,5 +332,96 @@ pub fn outline(buf: &mut PixelBuffer, c: Rgba8, max_row: u32) {
     }
     for (x, y) in paint {
         let _ = buf.set(x, y, c);
+    }
+}
+
+/// Four tones of a ramp, darkest first: `shade` levels 0..=3 of 4.
+pub(crate) fn tones4(ramp: &[Rgba8]) -> [Rgba8; 4] {
+    [0, 1, 2, 3].map(|l| shade(ramp, l, 4))
+}
+
+/// Viewer-facing normal for every opaque pixel, alpha 0 elsewhere (ADR 0005 encoding).
+pub fn flat_normals(pixels: &PixelBuffer) -> PixelBuffer {
+    let mut out = pixels.clone();
+    for y in 0..out.height() {
+        for x in 0..out.width() {
+            let a = if out.get(x, y).is_some_and(|p| p.a != 0) {
+                255
+            } else {
+                0
+            };
+            let _ = out.set(x, y, Rgba8 { a, ..FLAT });
+        }
+    }
+    out
+}
+
+impl Rig {
+    /// Same anchor, but the design grid is `grid` units tall instead of 48 (feet at `v = grid`).
+    pub(crate) fn with_grid(a: &Anchor, grid: i64) -> Rig {
+        Rig {
+            unit: i64::from(a.h) * SUB / grid,
+            grid,
+            ..Rig::new(a)
+        }
+    }
+
+    /// Fills a part with three tones lit from the screen's upper left. `hi` and `lo` are the widths, in design
+    /// units, of the light edge (upper left) and the shadow side (lower right). 0 turns a band off.
+    /// A pixel is light when the point `hi` left and `hi / 2` up of it is outside the part, else dark when the
+    /// point `lo` right and `lo / 2` down of it is outside, else mid. The bands follow the outline, so slanted edges stay clean.
+    pub(crate) fn form(
+        &self,
+        buf: &mut PixelBuffer,
+        pts: &[(i64, i64)],
+        t: [Rgba8; 3],
+        hi: i64,
+        lo: i64,
+    ) {
+        let poly: Vec<(i64, i64)> = pts.iter().map(|&(u, v)| self.map(u, v)).collect();
+        let (hi, lo) = (hi * self.unit, lo * self.unit);
+        let (min_x, min_y, max_x, max_y) = bounds(&poly);
+        let (x0, x1) = pixel_range(min_x, max_x, i64::from(buf.width()));
+        let (y0, y1) = pixel_range(min_y, max_y, i64::from(buf.height()));
+        for py in y0..=y1 {
+            let cy = py * SUB + SUB / 2;
+            let row = crossings(&poly, cy);
+            let up = crossings(&poly, cy - hi / 2);
+            let down = crossings(&poly, cy + lo / 2);
+            for px in x0..=x1 {
+                let cx = px * SUB + SUB / 2;
+                if !inside(&row, cx) {
+                    continue;
+                }
+                let c = if hi > 0 && !inside(&up, cx - hi) {
+                    t[2]
+                } else if lo > 0 && !inside(&down, cx + lo) {
+                    t[0]
+                } else {
+                    t[1]
+                };
+                let _ = buf.set(px as u32, py as u32, c);
+            }
+        }
+    }
+
+    /// A stroke `width` design units thick between two design points.
+    pub(crate) fn stroke(
+        &self,
+        buf: &mut PixelBuffer,
+        a: (i64, i64),
+        b: (i64, i64),
+        width: i64,
+        c: Rgba8,
+    ) {
+        let ((ax, ay), (bx, by)) = (self.map(a.0, a.1), self.map(b.0, b.1));
+        // Never thinner than one pixel, measured across the steeper axis.
+        let w = (width * self.unit).max(SUB) / 2;
+        let quad = if (bx - ax).abs() >= (by - ay).abs() {
+            [(ax, ay - w), (bx, by - w), (bx, by + w), (ax, ay + w)]
+        } else {
+            [(ax - w, ay), (ax + w, ay), (bx + w, by), (bx - w, by)]
+        };
+        fill_poly(buf, &quad, c);
     }
 }

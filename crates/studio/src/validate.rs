@@ -423,7 +423,71 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
                 bad(e, "post_gap", "post_gap must be at least 2".into());
             }
         }
-        Source::Sky { bands, .. } => {
+        Source::Water { rect, .. } | Source::Ground { rect, .. } => {
+            if let Source::Water {
+                glint: Some(gx), ..
+            } = layer.source
+            {
+                if gx >= w {
+                    bad(
+                        e,
+                        "glint",
+                        format!("glint column {gx} is outside the {w}-pixel canvas"),
+                    );
+                }
+            }
+            if outside_rect(*rect, w, h) || rect[3] < 8 {
+                bad(
+                    e,
+                    "rect",
+                    format!("rect {rect:?} must fit the {w}x{h} canvas and be at least 8 rows"),
+                );
+            }
+        }
+        Source::Pier {
+            x0,
+            x1,
+            y,
+            deck,
+            base,
+            ..
+        } => {
+            if *x1 >= w || x0 >= x1 || *base >= h {
+                bad(
+                    e,
+                    "x0",
+                    "pier needs x0 < x1 and base inside the canvas".into(),
+                );
+            }
+            if *deck < 6 || y.saturating_add(u32::from(*deck) + 5) > *base {
+                bad(
+                    e,
+                    "deck",
+                    "pier needs deck >= 6 and base >= y + deck + 5".into(),
+                );
+            }
+        }
+        Source::Sky {
+            bands,
+            horizon,
+            sun,
+            clouds,
+            stars,
+            ..
+        } => {
+            if horizon.is_some_and(|v| v < 16 || v > h) {
+                bad(e, "horizon", format!("horizon must be 16..={h}"));
+            }
+            if sun.is_some_and(|[x, y, r]| x >= w || y >= h || !(3..=40).contains(&r)) {
+                bad(
+                    e,
+                    "sun",
+                    "sun centre must be on the canvas and r 3..=40".into(),
+                );
+            }
+            if *clouds > 8 || *stars > 80 {
+                bad(e, "clouds", "clouds must be 0..=8 and stars 0..=80".into());
+            }
             if *bands == 0 {
                 bad(e, "bands", "sky bands must be at least 1".into());
             }

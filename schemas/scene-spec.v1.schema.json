@@ -16,6 +16,14 @@
         "$ref": "#/$defs/SceneItem"
       }
     },
+    "omit": {
+      "description": "Subject words that appear in the brief but are left out on purpose, for example `sign` in \"no sign of life\".",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
     "schema": {
       "type": "integer",
       "format": "uint32",
@@ -59,7 +67,34 @@
         "none",
         "umbrella",
         "lantern",
-        "ladle"
+        "ladle",
+        "cutlass"
+      ]
+    },
+    "Outfit": {
+      "description": "Figure clothing cut. The default is `plain` (shirt and trousers).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "plain"
+          ]
+        },
+        {
+          "description": "Long open coat over a vest, with belt, cuffs and boots.",
+          "type": "string",
+          "const": "coat"
+        },
+        {
+          "description": "Apron over a shirt.",
+          "type": "string",
+          "const": "apron"
+        },
+        {
+          "description": "Full-length cloak.",
+          "type": "string",
+          "const": "cloak"
+        }
       ]
     },
     "Plane": {
@@ -91,7 +126,9 @@
         "pine",
         "boat",
         "campfire",
-        "sign"
+        "sign",
+        "ship",
+        "lighthouse"
       ]
     },
     "Role": {
@@ -185,6 +222,14 @@
         },
         "subject": {
           "type": "string"
+        },
+        "trim": {
+          "description": "Third ramp name for figures (vest, cuffs, hat trim, apron).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "additionalProperties": false,
@@ -193,6 +238,14 @@
         "subject",
         "role",
         "plane"
+      ]
+    },
+    "SkylineStyle": {
+      "description": "Skyline shape. The default is `city`.",
+      "type": "string",
+      "enum": [
+        "city",
+        "hills"
       ]
     },
     "Source": {
@@ -212,12 +265,39 @@
           ]
         },
         {
+          "description": "Plain bands by default. Any of `accent`, `horizon`, `sun`, `clouds` or `stars` turns on the painted sky.",
           "type": "object",
           "properties": {
+            "accent": {
+              "description": "Ramp for the sun or moon, its glow and cloud lit edges.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "bands": {
               "type": "integer",
               "format": "uint8",
               "maximum": 255,
+              "minimum": 0
+            },
+            "clouds": {
+              "description": "Number of cloud banks, 0..=8.",
+              "type": "integer",
+              "format": "uint8",
+              "default": 0,
+              "maximum": 255,
+              "minimum": 0
+            },
+            "horizon": {
+              "description": "Row where sky meets land or sea. The gradient ends here, brightest at the horizon.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
               "minimum": 0
             },
             "kind": {
@@ -226,6 +306,29 @@
             },
             "ramp": {
               "type": "string"
+            },
+            "stars": {
+              "description": "Number of stars, 0..=80.",
+              "type": "integer",
+              "format": "uint8",
+              "default": 0,
+              "maximum": 255,
+              "minimum": 0
+            },
+            "sun": {
+              "description": "Sun or moon disc `[cx, cy, r]`.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "default": null,
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 3,
+              "minItems": 3
             }
           },
           "additionalProperties": false,
@@ -256,6 +359,10 @@
             },
             "ramp": {
               "type": "string"
+            },
+            "style": {
+              "$ref": "#/$defs/SkylineStyle",
+              "default": "city"
             }
           },
           "additionalProperties": false,
@@ -264,6 +371,130 @@
             "ramp",
             "min_h",
             "max_h"
+          ]
+        },
+        {
+          "description": "Open water with perspective wave dashes. `glint` is the column of the sun's reflection.",
+          "type": "object",
+          "properties": {
+            "accent": {
+              "description": "Ramp of the reflection. Falls back to `ramp`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "glint": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "default": null,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "water"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "description": "Grass, sand, snow or earth with tufts, lightest at the far edge.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ground"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "rect": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "rect"
+          ]
+        },
+        {
+          "description": "Timber pier: a plank deck on posts. `y` is the far edge of the deck, `deck` its depth in rows,\n`base` the last row of the posts. Put feet at rows `y + 2 ..= y + deck`.",
+          "type": "object",
+          "properties": {
+            "base": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "deck": {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "pier"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "x0": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "x1": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "y": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "x0",
+            "x1",
+            "y",
+            "deck",
+            "base"
           ]
         },
         {
@@ -704,6 +935,10 @@
               "description": "Second ramp: skin, face and hands.",
               "type": "string"
             },
+            "beard": {
+              "type": "boolean",
+              "default": false
+            },
             "flip": {
               "type": "boolean",
               "default": false
@@ -726,6 +961,10 @@
               "type": "string",
               "const": "figure"
             },
+            "outfit": {
+              "$ref": "#/$defs/Outfit",
+              "default": "plain"
+            },
             "pose": {
               "$ref": "#/$defs/Pose",
               "default": "stand"
@@ -733,6 +972,14 @@
             "ramp": {
               "description": "Main material: clothes.",
               "type": "string"
+            },
+            "trim": {
+              "description": "Third ramp: vest, cuffs, belt buckle, hat trim, apron. Falls back to `accent`.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             },
             "x": {
               "type": "integer",

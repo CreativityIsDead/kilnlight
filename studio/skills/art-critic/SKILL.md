@@ -30,7 +30,13 @@ Each score below `quality.min_critic_score` needs a one-line note (≤200 chars)
 
 ## Scene check gate
 
-Before scoring, run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json`. If `passed` is false, cap `prompt_fidelity` at 2 and name in its note each item whose `status` is not `ok`. This cap is enforced by this skill. `kilnlight-studio critic gate` does not read the scene check.
+Before scoring, run `kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json`. This cap is enforced by this skill. `kilnlight-studio critic gate` does not read the scene check.
+
+- `brief.status` is `missing_subjects`: cap `prompt_fidelity` at 2. Name each entry of `brief.missing_subjects` in its note.
+- `tone.status` is `too_dark` or `low_contrast`: cap `value_hierarchy` at 2. Name the status in its note.
+- Any item `status` not `ok`: name the item id and status in the `focal_readability` note.
+
+`brief.unclaimed_words` is advice. Use it to judge `prompt_fidelity`, but it is not a cap.
 
 ## Loop
 

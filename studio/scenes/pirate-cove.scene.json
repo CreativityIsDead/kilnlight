@@ -5,40 +5,60 @@
   "beat": "The captain has just come ashore onto the pier, and the parrot is perched on a barrel watching the quay.",
   "items": [
     {
-      "id": "pier",
-      "subject": "pier",
-      "role": "prop",
-      "plane": "mid_props",
-      "depth": 190,
-      "source": { "kind": "railing", "ramp": "wood", "y": 150, "x0": 0, "x1": 319, "post_gap": 10 }
-    },
-    {
       "id": "lighthouse",
       "subject": "lighthouse",
       "role": "prop",
       "plane": "mid_architecture",
-      "depth": 150,
-      "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 6, "brick_w": 12, "rect": [236, 30, 24, 120] }
+      "depth": 180,
+      "at": [
+        284,
+        122
+      ],
+      "h": 84,
+      "ramp": "stone",
+      "accent": "gold"
     },
     {
       "id": "ship",
       "subject": "ship",
       "role": "prop",
       "plane": "mid_props",
-      "depth": 90,
-      "at": [90, 150],
+      "depth": 120,
+      "at": [
+        84,
+        150
+      ],
       "h": 120,
       "ramp": "wood",
-      "accent": "cream"
+      "accent": "stone"
+    },
+    {
+      "id": "pier",
+      "subject": "pier",
+      "role": "prop",
+      "plane": "mid_props",
+      "depth": 80,
+      "source": {
+        "kind": "pier",
+        "ramp": "wood",
+        "x0": 0,
+        "x1": 319,
+        "y": 146,
+        "deck": 18,
+        "base": 179
+      }
     },
     {
       "id": "barrel-1",
       "subject": "barrel",
       "role": "prop",
       "plane": "mid_props",
-      "depth": 40,
-      "at": [40, 176],
-      "h": 30,
+      "depth": 45,
+      "at": [
+        28,
+        157
+      ],
+      "h": 28,
       "ramp": "wood",
       "accent": "stone"
     },
@@ -48,11 +68,13 @@
       "role": "prop",
       "plane": "mid_props",
       "depth": 40,
-      "at": [62, 176],
+      "at": [
+        52,
+        162
+      ],
       "h": 30,
       "ramp": "wood",
-      "accent": "stone",
-      "flip": true
+      "accent": "stone"
     },
     {
       "id": "captain",
@@ -60,10 +82,14 @@
       "role": "character",
       "plane": "mid_props",
       "depth": 30,
-      "at": [200, 150],
-      "h": 52,
+      "at": [
+        228,
+        160
+      ],
+      "h": 72,
       "ramp": "coat",
-      "accent": "skin"
+      "accent": "skin",
+      "trim": "gold"
     },
     {
       "id": "parrot",
@@ -71,7 +97,10 @@
       "role": "creature",
       "plane": "mid_props",
       "depth": 30,
-      "at": [62, 146],
+      "at": [
+        52,
+        133
+      ],
       "h": 28,
       "ramp": "plumage",
       "accent": "gold"
