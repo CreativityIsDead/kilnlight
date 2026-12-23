@@ -56,6 +56,10 @@ Zero questions: write `scene.json` → `kilnlight-studio blueprint new --templat
 | lint | `kilnlight lint` | `mcp:lint` |
 | critic loop | `kilnlight-studio critic` | — (shell) |
 
+## Critic caps
+
+Follow `studio/skills/art-critic/SKILL.md`. Placeholder or faked geometry caps `pixel_craft` and `prompt_fidelity` at `<= 2`. Missing or barely visible requested lighting caps `lighting_consistency` at `<= 2`. Muddy rings or opaque washed shafts cap `value_hierarchy` and `lighting_consistency` at `<= 3`. Any score `>= 4` needs concrete visual evidence. Do not pass if a major prompt object is missing or faked.
+
 ## Stop rules
 
 The critic loop is capped at 3 renders in `kilnlight-studio critic gate`. Continue only on `repair` or `repair_lint`. On low quantizer confidence or validate errors, fix the input or the blueprint. If a whitelist or cap blocks you, report it and deliver the best snapshot (`kilnlight-studio critic restore`).

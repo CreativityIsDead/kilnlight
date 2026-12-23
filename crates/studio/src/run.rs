@@ -218,6 +218,11 @@ fn export_all(
     steps.push(step(out, &argv, true, clip_summary(out, &result)));
 
     let variants = export.join("variants");
+    let variant_list = if bp.variants.is_empty() {
+        "moonlight,torch,overcast".into()
+    } else {
+        bp.variants.keys().cloned().collect::<Vec<_>>().join(",")
+    };
     let argv = vec![
         "export".into(),
         "--project".into(),
@@ -225,7 +230,7 @@ fn export_all(
         "--out".into(),
         variants.display().to_string(),
         "--variants".into(),
-        "all".into(),
+        variant_list,
         "--variant-grid".into(),
         "--scale".into(),
         scale,

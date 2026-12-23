@@ -118,6 +118,9 @@ fn speckles(idx: &mut [Idx], w: u32, h: u32, protect: &[u8]) -> u32 {
 
 fn draw_outline(idx: &mut [Idx], w: u32, h: u32, color: u8) -> u32 {
     let snap = idx.to_vec();
+    if already_outlined(&snap, w, h, color) {
+        return 0;
+    }
     let mut n = 0;
     for y in 0..h {
         for x in 0..w {
@@ -132,6 +135,24 @@ fn draw_outline(idx: &mut [Idx], w: u32, h: u32, color: u8) -> u32 {
         }
     }
     n
+}
+
+/// True when every opaque pixel that touches transparency is already the outline colour.
+fn already_outlined(idx: &[Idx], w: u32, h: u32, color: u8) -> bool {
+    let mut edge = 0u32;
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            if idx[i].is_none() || !transparent4(idx, w, h, x, y) {
+                continue;
+            }
+            if idx[i] != Some(color) {
+                return false;
+            }
+            edge += 1;
+        }
+    }
+    edge > 0
 }
 
 fn same4(idx: &[Idx], w: u32, h: u32, x: u32, y: u32, cur: u8) -> bool {
@@ -170,6 +191,15 @@ fn majority8(idx: &[Idx], w: u32, h: u32, x: u32, y: u32) -> Option<u8> {
 fn opaque4(idx: &[Idx], w: u32, h: u32, x: u32, y: u32) -> bool {
     for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
         if matches!(at(idx, w, h, x, y, dx, dy), Some(Some(_))) {
+            return true;
+        }
+    }
+    false
+}
+
+fn transparent4(idx: &[Idx], w: u32, h: u32, x: u32, y: u32) -> bool {
+    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+        if matches!(at(idx, w, h, x, y, dx, dy), Some(None)) {
             return true;
         }
     }

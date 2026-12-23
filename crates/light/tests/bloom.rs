@@ -4,7 +4,7 @@ use kilnlight_core::lights::{BloomConfig, Lights};
 use kilnlight_core::ops::{Op, apply};
 use kilnlight_core::palette::Palette;
 use kilnlight_core::pixels::PixelBuffer;
-use kilnlight_light::bloom::{box_sum, screen, weight};
+use kilnlight_light::bloom::{box_sum, screen, weight, weight_multi};
 use kilnlight_light::render::render_lit;
 
 fn hex(h: &str) -> Rgba8 {
@@ -99,6 +99,10 @@ fn weight_rounds_once_scales_by_intensity_and_bands_never_exceed_it() {
     assert_eq!(weight(3, 1, 255, 2), 128);
     assert_eq!(weight(3, 1, 100, 2), 0);
     assert!((0..=9).all(|c| weight(c, 1, 200, 3) <= 200));
+    // Combined scales, then band once. A one-pixel gem stays visible at bands=2 when intensity is high.
+    assert_eq!(weight_multi([1, 1, 1], 1, 255, 0), 84);
+    assert_eq!(weight_multi([1, 1, 1], 3, 255, 2), 128);
+    assert_eq!(weight_multi([0, 0, 0], 3, 255, 2), 0);
 }
 
 #[test]
@@ -130,6 +134,18 @@ fn palette_index_sources_and_threshold_select_what_glows() {
     assert_ne!(render_lit(&doc), render_lit(&off(&doc)));
     doc.lights.bloom.threshold = 201;
     assert_eq!(render_lit(&doc), render_lit(&off(&doc)));
+}
+
+#[test]
+fn one_pixel_gem_survives_bands_two() {
+    let mut bloom = cfg();
+    bloom.radius = 3;
+    bloom.intensity = 255;
+    bloom.bands = 2;
+    let doc = scene(bloom, false);
+    let (on, plain) = (render_lit(&doc), render_lit(&off(&doc)));
+    assert_ne!(on[0].get(1, 1), plain[0].get(1, 1));
+    assert_eq!(on[1], plain[1], "source pixels themselves are skipped");
 }
 
 #[test]

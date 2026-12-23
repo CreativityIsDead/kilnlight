@@ -15,10 +15,10 @@ description: Pick generator kinds, params and cinematic flags for each blueprint
 | plane | kinds |
 |---|---|
 | sky_backdrop | sky |
-| far_silhouette | skyline (hills or city), water (the sea behind a scene) |
-| mid_architecture | brick_wall, arch_windows, window_frame, dome_ribs |
-| mid_props | pier, ground, floor_tiles, lantern, clock_face, gear, railing, raster, figure, creature, prop |
-| lighting_fx | lantern |
+| far_silhouette | skyline (hills or city), water (the sea behind a scene), tree |
+| mid_architecture | brick_wall, arch_windows, window_frame, dome_ribs, stairs, alley_walls, torii, hearth |
+| mid_props | pier, ground, floor_tiles, lantern, clock_face, gear, railing, raster, figure, creature, prop, foliage, bookshelf |
+| lighting_fx | lantern, rain, hearth |
 | foreground_frame | foreground_frame |
 
 - `water` and `ground` take any plane that fits their depth. The pirate cove puts the sea in `far_silhouette`.
@@ -35,6 +35,8 @@ Sprite kinds are placed by `scene plan` from the catalog. Edit them by hand only
 The anchor `y` is the ground row. The sprite's lowest opaque row is that row.
 
 Flags default from the kind. Override `casts_shadow`, `receives_shadow`, `is_aperture_mask` or `is_emissive` only when the scene needs it. Raster heroes stay at most 160 by 160.
+
+`arch_windows` / `window_frame` take optional `style`: `round`, `rect`, `gothic`, `rose`. Missing `style` follows `round_top`.
 
 ## Handoff
 

@@ -95,6 +95,68 @@ impl Canvas<'_> {
         self.rect(x, body_top, w, (y + h - body_top).max(0), c);
         self.ellipse_fill(x + w / 2, body_top, r, r.min(h), c);
     }
+
+    /// Circle stroke. Reuses the ellipse ring.
+    pub fn circle(&mut self, cx: i32, cy: i32, r: i32, c: Rgba8) {
+        self.ellipse_ring(cx, cy, r, r, c);
+    }
+
+    /// Filled gothic arch: two circle arcs meeting at a point, rectangular body below.
+    pub fn pointed_arch(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgba8) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let r = w.max(1);
+        let half = w / 2;
+        let mut rise = 0;
+        while rise + 1 < h && half * half + (rise + 1) * (rise + 1) <= r * r {
+            rise += 1;
+        }
+        let rise = rise.max(1).min(h);
+        let spring = y + rise;
+        self.rect(x, spring, w, (y + h - spring).max(0), c);
+        let r2 = r * r;
+        for py in y..spring {
+            for px in x..x + w {
+                let dy = py - spring;
+                let dl = (px - x) * (px - x) + dy * dy;
+                let dr = (px - (x + w)) * (px - (x + w)) + dy * dy;
+                if dl <= r2 && dr <= r2 {
+                    self.put(px, py, c);
+                }
+            }
+        }
+        self.put(x + half, y, c);
+        if w >= 2 {
+            self.put(x + half - 1, y, c);
+        }
+    }
+}
+
+/// Integer direction table, 16 steps, components in -64..=64. No trig.
+pub const DIR16: [(i32, i32); 16] = [
+    (0, -64),
+    (24, -59),
+    (45, -45),
+    (59, -24),
+    (64, 0),
+    (59, 24),
+    (45, 45),
+    (24, 59),
+    (0, 64),
+    (-24, 59),
+    (-45, 45),
+    (-59, 24),
+    (-64, 0),
+    (-59, -24),
+    (-45, -45),
+    (-24, -59),
+];
+
+/// Direction `i` of `n` around the circle, using [`DIR16`].
+pub fn dir(i: i32, n: i32) -> (i32, i32) {
+    let n = n.max(1);
+    DIR16[((i.rem_euclid(n) * 16) / n) as usize]
 }
 
 /// `ramp[0]` darkest. `shade(ramp, level, levels)` = ramp[level * (len-1) / (levels-1)], integer.

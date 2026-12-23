@@ -121,6 +121,8 @@ fn variants_and_grid_exist() {
     assert!(variants.join("unlit/flat.png").is_file());
     assert!(variants.join("twilight/flat.png").is_file());
     assert!(variants.join("lantern-night/flat.png").is_file());
+    assert!(!variants.join("underwater").exists());
+    assert!(!variants.join("hit-flash").exists());
 }
 
 #[test]

@@ -112,7 +112,8 @@ pub fn quantize(
     };
 
     // Native-resolution inputs already match the target; pooling by a detected k would erase 1–2 px detail.
-    let (pool_k, pool_ox, pool_oy) = if opts.grid.is_none() && [w, h] == [tw, th] {
+    let native = opts.grid.is_none() && [w, h] == [tw, th];
+    let (pool_k, pool_ox, pool_oy) = if native {
         (1, 0, 0)
     } else {
         (guess.k, guess.ox, guess.oy)
@@ -140,7 +141,7 @@ pub fn quantize(
     let stray = clean::stray_px(&cells, cw, ch);
 
     let mut reasons = Vec::new();
-    if opts.grid.is_none() && !clear {
+    if opts.grid.is_none() && !clear && !native {
         reasons.push("grid_unclear");
     }
     if stats.islands_removed >= 8 {

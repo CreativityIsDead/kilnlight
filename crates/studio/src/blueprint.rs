@@ -124,6 +124,36 @@ pub struct Flags {
     pub is_emissive: Option<bool>,
 }
 
+/// Window outline. Missing `style` falls back to `round_top`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowStyle {
+    Round,
+    Rect,
+    Gothic,
+    Rose,
+}
+
+impl WindowStyle {
+    pub fn resolve(style: Option<Self>, round_top: bool) -> Self {
+        style.unwrap_or(if round_top { Self::Round } else { Self::Rect })
+    }
+}
+
+/// Foliage silhouette. Default is a potted plant.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FoliageForm {
+    #[default]
+    Pot,
+    Canopy,
+    Vine,
+}
+
+fn rain_density() -> u8 {
+    10
+}
+
 /// Generator kinds. Every `ramp` names a key of `palette.ramps`. Coordinates are canvas pixels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -194,6 +224,8 @@ pub enum Source {
         rows: u8,
         rect: [u32; 4],
         round_top: bool,
+        #[serde(default)]
+        style: Option<WindowStyle>,
     },
     /// Frame and mullion around the same openings as `ArchWindows`.
     WindowFrame {
@@ -202,6 +234,8 @@ pub enum Source {
         rows: u8,
         rect: [u32; 4],
         round_top: bool,
+        #[serde(default)]
+        style: Option<WindowStyle>,
     },
     DomeRibs {
         ramp: String,
@@ -297,6 +331,45 @@ pub enum Source {
         #[serde(default)]
         flip: bool,
     },
+    Foliage {
+        ramp: String,
+        rect: [u32; 4],
+        #[serde(default)]
+        form: FoliageForm,
+    },
+    Tree {
+        ramp: String,
+        x: u32,
+        y: u32,
+        h: u16,
+    },
+    Stairs {
+        ramp: String,
+        rect: [u32; 4],
+        #[serde(default)]
+        spiral: bool,
+    },
+    Bookshelf {
+        ramp: String,
+        rect: [u32; 4],
+    },
+    Hearth {
+        ramp: String,
+        rect: [u32; 4],
+    },
+    Rain {
+        ramp: String,
+        #[serde(default = "rain_density")]
+        density: u8,
+    },
+    AlleyWalls {
+        ramp: String,
+        rect: [u32; 4],
+    },
+    Torii {
+        ramp: String,
+        rect: [u32; 4],
+    },
 }
 
 impl Source {
@@ -320,6 +393,14 @@ impl Source {
             | Source::ForegroundFrame { ramp, .. }
             | Source::Figure { ramp, .. }
             | Source::Creature { ramp, .. }
+            | Source::Foliage { ramp, .. }
+            | Source::Tree { ramp, .. }
+            | Source::Stairs { ramp, .. }
+            | Source::Bookshelf { ramp, .. }
+            | Source::Hearth { ramp, .. }
+            | Source::Rain { ramp, .. }
+            | Source::AlleyWalls { ramp, .. }
+            | Source::Torii { ramp, .. }
             | Source::Prop { ramp, .. } => Some(ramp),
         }
     }
@@ -366,11 +447,19 @@ impl Source {
             | Source::WindowFrame { .. }
             | Source::FloorTiles { .. }
             | Source::Railing { .. }
-            | Source::Raster { .. } => (false, true, false, false),
+            | Source::Raster { .. }
+            | Source::Foliage { .. }
+            | Source::Stairs { .. }
+            | Source::Bookshelf { .. }
+            | Source::Torii { .. } => (false, true, false, false),
             Source::ArchWindows { .. } => (false, false, true, false),
             Source::DomeRibs { .. } => (true, true, true, false),
             Source::Lantern { .. } => (false, false, false, true),
-            Source::ClockFace { .. } | Source::Gear { .. } => (true, true, false, false),
+            Source::Hearth { .. } => (false, true, false, true),
+            Source::ClockFace { .. }
+            | Source::Gear { .. }
+            | Source::Tree { .. }
+            | Source::AlleyWalls { .. } => (true, true, false, false),
             Source::ForegroundFrame { .. } => (true, false, false, false),
             Source::Figure { .. } | Source::Creature { .. } => (true, true, false, false),
             Source::Prop {
@@ -378,6 +467,7 @@ impl Source {
                 ..
             } => (false, false, false, true),
             Source::Prop { .. } => (true, true, false, false),
+            Source::Rain { .. } => (false, false, false, false),
         }
     }
 }

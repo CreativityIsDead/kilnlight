@@ -1,4 +1,5 @@
 use kilnlight_core::color::Rgba8;
+use kilnlight_core::lights::SnapMode;
 use kilnlight_io::png::{decode_png, encode_png};
 use kilnlight_io::project::{load_project, save_project};
 use kilnlight_lint::lint::lint_document;
@@ -8,7 +9,7 @@ use kilnlight_studio::critic::gate::{Entry, State, Verdict, best_iter, decide};
 use kilnlight_studio::critic::repair::repair_project;
 use kilnlight_studio::critic::report::{CRITIC_SCHEMA, CriticReport, Scores};
 use kilnlight_studio::critic::{copy_dir, gate, restore};
-use kilnlight_studio::patch::{PatchKind, PatchOp};
+use kilnlight_studio::patch::{PatchKind, PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::validate::parse_and_validate;
 use std::collections::BTreeMap;
 use std::fs;
@@ -70,7 +71,7 @@ fn built_blank(dir: &Path) -> (PathBuf, PathBuf) {
 
 fn write_report(path: &Path, iter: u8, score: u8, patches: Vec<PatchOp>) {
     let mut notes = BTreeMap::new();
-    if score < 4 {
+    if score < 4 || score >= 4 {
         for axis in [
             "value_hierarchy",
             "focal_readability",
@@ -251,8 +252,9 @@ fn patch_whitelist() {
         );
         gate(&project, &bp, &report, &state, &snaps).unwrap_err()
     };
-    assert_eq!(bad("/palette/colors/0").code, "E_BP_PATCH_PATH");
+    assert_eq!(bad("/schema").code, "E_BP_PATCH_PATH");
     assert_eq!(bad("/meta/seed").code, "E_BP_PATCH_PATH");
+    assert_eq!(bad("/canvas/width").code, "E_BP_PATCH_PATH");
     assert!(!state.exists());
 
     let nine: Vec<_> = (0..9)
@@ -424,4 +426,156 @@ fn copy_dir_roundtrip() {
     let dest = scratch("critic-copy-out");
     copy_dir(&dir, &dest).unwrap();
     assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"x");
+}
+
+#[test]
+fn high_scores_need_evidence() {
+    let dir = scratch("critic-evidence");
+    let (bp, project) = built_blank(&dir);
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+    let raw = CriticReport {
+        schema: CRITIC_SCHEMA,
+        iteration: 1,
+        scores: Scores::all(5),
+        notes: BTreeMap::new(),
+        patches: vec![],
+    };
+    fs::write(&report, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+    assert_eq!(
+        gate(&project, &bp, &report, &state, &snaps)
+            .unwrap_err()
+            .code,
+        "E_CRITIC_REPORT"
+    );
+    write_report(&report, 1, 5, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(g["verdict"], "pass");
+}
+
+#[test]
+fn critic_repair_ops() {
+    let bp = parse_and_validate(&fs::read(greenhouse_bp()).unwrap()).unwrap();
+    let added = apply_patch(
+        &bp,
+        &[PatchOp {
+            op: PatchKind::Add,
+            path: "/layers/-".into(),
+            value: serde_json::json!({
+                "id": "front-trim",
+                "plane": "foreground_frame",
+                "source": { "kind": "foreground_frame", "ramp": "leaf", "corners": 2, "beam": false }
+            }),
+        }],
+        Whitelist::Critic,
+    )
+    .unwrap();
+    assert_eq!(added.layers.len(), bp.layers.len() + 1);
+    let last = added.layers.len() - 1;
+    let removed = apply_patch(
+        &added,
+        &[PatchOp {
+            op: PatchKind::Remove,
+            path: format!("/layers/{last}"),
+            value: serde_json::Value::Null,
+        }],
+        Whitelist::Critic,
+    )
+    .unwrap();
+    assert_eq!(removed.layers.len(), bp.layers.len());
+    apply_patch(
+        &bp,
+        &[PatchOp {
+            op: PatchKind::Replace,
+            path: "/layers/3/source".into(),
+            value: serde_json::json!({
+                "kind": "dome_ribs",
+                "ramp": "glass",
+                "ribs": 8,
+                "rect": [40, 18, 400, 150]
+            }),
+        }],
+        Whitelist::Critic,
+    )
+    .unwrap();
+    apply_patch(
+        &bp,
+        &[PatchOp {
+            op: PatchKind::Replace,
+            path: "/layers/3/source/rect".into(),
+            value: serde_json::json!([40, 18, 400, 150]),
+        }],
+        Whitelist::Critic,
+    )
+    .unwrap();
+}
+
+fn built_greenhouse(dir: &Path) -> (PathBuf, PathBuf) {
+    let bp = dir.join("scene-blueprint.json");
+    fs::copy(greenhouse_bp(), &bp).unwrap();
+    let project = dir.join("project");
+    let parsed = parse_and_validate(&fs::read(&bp).unwrap()).unwrap();
+    build_project(
+        &parsed,
+        Some(&root().join("studio/assets")),
+        &project,
+        false,
+    )
+    .unwrap();
+    (bp, project)
+}
+
+#[test]
+fn shaft_gate_rejects_flat_lighting() {
+    let dir = scratch("critic-shafts");
+    let (bp, project) = built_greenhouse(&dir);
+    let mut doc = load_project(&project).unwrap();
+    doc.lights.ambient = 255;
+    doc.lights.key = None;
+    doc.lights.points.clear();
+    doc.lights.shafts.clear();
+    doc.lights.bloom.enabled = false;
+    doc.lights.shadows.enabled = false;
+    doc.lights.haze.enabled = false;
+    doc.lights.dust.enabled = false;
+    doc.lights.bands = 0;
+    doc.lights.snap = SnapMode::Rgb;
+    doc.lights.rim = 0;
+    save_project(&doc, &project).unwrap();
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+    write_report(&report, 1, 5, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_ne!(g["verdict"], "pass", "{g}");
+    let reasons = g["reasons"].as_array().unwrap();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.as_str().unwrap_or("").contains("shafts")),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn emissive_gate_rejects_missing_bloom() {
+    let dir = scratch("critic-bloom");
+    let (bp, project) = built_greenhouse(&dir);
+    let mut doc = load_project(&project).unwrap();
+    doc.lights.bloom.enabled = false;
+    save_project(&doc, &project).unwrap();
+    let state = dir.join("state.json");
+    let snaps = dir.join("snapshots");
+    let report = dir.join("critic-report.json");
+    write_report(&report, 1, 5, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_ne!(g["verdict"], "pass", "{g}");
+    let reasons = g["reasons"].as_array().unwrap();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.as_str().unwrap_or("").contains("bloom")),
+        "{reasons:?}"
+    );
 }

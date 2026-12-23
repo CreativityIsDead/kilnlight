@@ -58,7 +58,8 @@ impl Shadows {
             if d >= reach {
                 continue;
             }
-            let wt = i64::from(p.intensity) * WEIGHT * (reach - d) / reach;
+            let t = reach - d;
+            let wt = i64::from(p.intensity) * WEIGHT * t * t / (reach * reach);
             if wt == 0 {
                 continue;
             }

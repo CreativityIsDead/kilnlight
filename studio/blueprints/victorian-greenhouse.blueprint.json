@@ -33,27 +33,28 @@
     { "id": "back-wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 6, "brick_w": 12, "rect": [0, 150, 480, 120] } },
     { "id": "glass-dome", "plane": "mid_architecture", "source": { "kind": "dome_ribs", "ramp": "glass", "ribs": 8, "rect": [40, 18, 400, 150] } },
     { "id": "floor", "plane": "mid_props", "source": { "kind": "floor_tiles", "ramp": "stone", "tile": 10, "rect": [0, 210, 480, 60] } },
-    { "id": "plant", "plane": "mid_props", "source": { "kind": "raster", "file": "greenhouse/plant.png", "bbox": [88, 168, 48, 64], "outline": true } },
+    { "id": "pot-left", "plane": "mid_props", "source": { "kind": "foliage", "ramp": "leaf", "rect": [48, 156, 40, 56], "form": "pot" } },
+    { "id": "pot-right", "plane": "mid_props", "source": { "kind": "foliage", "ramp": "leaf", "rect": [392, 158, 40, 54], "form": "pot" } },
     { "id": "cat", "plane": "mid_props", "source": { "kind": "raster", "file": "greenhouse/cat.png", "bbox": [210, 198, 64, 48], "outline": true } },
-    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 70, "y": 118, "count": 3, "spacing": 150 } },
+    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 70, "y": 112, "count": 3, "spacing": 150 } },
     { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "leaf", "corners": 4, "beam": true } }
   ],
   "lighting": {
     "ambient": 72,
     "key": { "direction": [-1, 1, 1], "color": "#f4f0e4", "intensity": 210 },
     "points": [
-      { "x": 73, "y": 128, "height": 18, "radius": 48, "color": "#f0c060", "intensity": 180 },
-      { "x": 223, "y": 128, "height": 18, "radius": 48, "color": "#f0c060", "intensity": 180 },
-      { "x": 373, "y": 128, "height": 18, "radius": 48, "color": "#f0c060", "intensity": 180 }
+      { "x": 75, "y": 122, "height": 18, "radius": 52, "color": "#f0c060", "intensity": 180 },
+      { "x": 225, "y": 122, "height": 18, "radius": 52, "color": "#f0c060", "intensity": 180 },
+      { "x": 375, "y": 122, "height": 18, "radius": 52, "color": "#f0c060", "intensity": 180 }
     ],
     "bands": 4,
     "snap": "ramp",
     "dither": "bayer4",
     "shafts": [
-      { "origin": [80, 12], "direction": [1, 2], "spread": 16, "length": 280, "color": "#f8e8a0", "intensity": 150, "bands": 3, "depth_range": [20, 200] },
-      { "origin": [300, 12], "direction": [-1, 2], "spread": 16, "length": 280, "color": "#f8e8a0", "intensity": 140, "bands": 3, "depth_range": [20, 200] }
+      { "origin": [80, 12], "direction": [1, 2], "spread": 18, "length": 280, "color": "#f8e8a0", "intensity": 170, "bands": 3, "depth_range": [20, 200] },
+      { "origin": [300, 12], "direction": [-1, 2], "spread": 18, "length": 280, "color": "#f8e8a0", "intensity": 160, "bands": 3, "depth_range": [20, 200] }
     ],
-    "bloom": { "enabled": true, "radius": 4, "intensity": 170, "bands": 3, "threshold": 80, "emissive_indices": [21, 22] },
+    "bloom": { "enabled": true, "radius": 5, "intensity": 190, "bands": 3, "threshold": 70, "emissive_indices": [21, 22] },
     "shadows": { "enabled": true, "max_distance": 48, "strength": 150 },
     "haze": { "enabled": true, "color": "#7a9bb0", "near": 80, "far": 240, "max_strength": 90, "bands": 2 },
     "dust": { "enabled": true, "count": 36, "seed": 1701, "color": "#f8e8a0", "size": 1, "depth_range": [20, 200] }
@@ -81,9 +82,9 @@
         "ambient": 28,
         "key": { "direction": [0, 1, 1], "color": "#4a6580", "intensity": 60 },
         "points": [
-          { "x": 73, "y": 128, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 },
-          { "x": 223, "y": 128, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 },
-          { "x": 373, "y": 128, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 }
+          { "x": 75, "y": 122, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 },
+          { "x": 225, "y": 122, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 },
+          { "x": 375, "y": 122, "height": 16, "radius": 56, "color": "#f0c060", "intensity": 220 }
         ],
         "bands": 4,
         "snap": "oklab",

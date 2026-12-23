@@ -365,6 +365,56 @@ fn outline_stays_in_bbox() {
     }
 }
 
+fn opaque_count(buf: &PixelBuffer) -> u32 {
+    let mut n = 0;
+    for y in 0..buf.height() {
+        for x in 0..buf.width() {
+            if buf.get(x, y).unwrap().a >= 128 {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+#[test]
+fn outline_is_idempotent() {
+    let (pal, ramp) = palette();
+    let mut img = PixelBuffer::new(16, 16).unwrap();
+    let fill = pal.colors()[3];
+    for y in 4..12 {
+        for x in 4..12 {
+            img.set(x, y, fill).unwrap();
+        }
+    }
+    let mut o = opts(16, 16);
+    o.outline = true;
+    let (first, r1) = quantize(&img, &pal, Some(&ramp), &o).unwrap();
+    assert!(r1.outline_px > 0);
+    let (second, r2) = quantize(&first, &pal, Some(&ramp), &o).unwrap();
+    assert_eq!(r2.outline_px, 0);
+    assert_eq!(opaque_count(&first), opaque_count(&second));
+}
+
+#[test]
+fn native_1x_auto_grid_is_ok() {
+    let (pal, ramp) = palette();
+    let mut img = PixelBuffer::new(16, 16).unwrap();
+    let fill = pal.colors()[3];
+    for y in 3..13 {
+        for x in 3..13 {
+            img.set(x, y, fill).unwrap();
+        }
+    }
+    let (_, report) = quantize(&img, &pal, Some(&ramp), &opts(16, 16)).unwrap();
+    match report.confidence {
+        Confidence::Ok => {}
+        Confidence::Low(reasons) => {
+            assert!(!reasons.contains(&"grid_unclear"), "{reasons:?}");
+        }
+    }
+}
+
 #[test]
 fn low_confidence_flagged() {
     let (pal, ramp) = palette();
@@ -376,7 +426,8 @@ fn low_confidence_flagged() {
             img.set(x, y, pal.colors()[i]).unwrap();
         }
     }
-    let (_, report) = quantize(&img, &pal, Some(&ramp), &opts(32, 32)).unwrap();
+    // Non-native target: native 1× auto-grid no longer flags grid_unclear.
+    let (_, report) = quantize(&img, &pal, Some(&ramp), &opts(16, 16)).unwrap();
     match report.confidence {
         Confidence::Low(reasons) => assert!(reasons.contains(&"grid_unclear"), "{reasons:?}"),
         Confidence::Ok => panic!("noise should be low confidence"),

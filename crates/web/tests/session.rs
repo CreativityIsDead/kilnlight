@@ -370,7 +370,7 @@ fn preview_frame_matches_applied_preset_and_leaves_history() {
     assert_eq!(preview.document(), &fixture());
 
     let before = preview.preview_frame(0, "torch").unwrap();
-    preview.apply(HIDE_SHINE).unwrap();
+    preview.apply(FADE_SHELL).unwrap();
     let after = preview.preview_frame(0, "torch").unwrap();
     assert_ne!(before, after, "an edit must invalidate the preview");
 

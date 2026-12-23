@@ -2,22 +2,34 @@
   "schema": 1,
   "meta": {
     "title": "Shrine",
-    "prompt": "quiet stone shrine with a pale sky and a dark foreground frame",
+    "prompt": "quiet stone shrine with cedar trees, stairs, a still pond and a torii gate",
     "mode": "detail",
     "seed": 42
   },
   "canvas": { "width": 256, "height": 160, "export_scale": 4 },
   "palette": {
     "name": "shrine",
-    "colors": ["#243044", "#4a6280", "#8aa0b4", "#d5e0e8", "#3a342c", "#6a5e50", "#a89880", "#e8dcc4"],
+    "colors": [
+      "#243044", "#4a6280", "#8aa0b4", "#d5e0e8",
+      "#3a342c", "#6a5e50", "#a89880", "#e8dcc4",
+      "#1c3324", "#2f5534", "#4a7a45",
+      "#1a3040", "#2a5060", "#4a7888"
+    ],
     "ramps": {
       "sky": [0, 1, 2, 3],
-      "stone": [4, 5, 6, 7]
+      "stone": [4, 5, 6, 7],
+      "leaf": [8, 9, 10, 6],
+      "water": [11, 12, 13, 3]
     }
   },
   "layers": [
     { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
-    { "id": "wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 8, "brick_w": 16, "rect": [32, 48, 192, 112] } },
+    { "id": "cedar-left", "plane": "far_silhouette", "source": { "kind": "tree", "ramp": "leaf", "x": 36, "y": 118, "h": 72 } },
+    { "id": "cedar-right", "plane": "far_silhouette", "source": { "kind": "tree", "ramp": "leaf", "x": 220, "y": 122, "h": 68 } },
+    { "id": "hall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "stone", "course_h": 8, "brick_w": 16, "rect": [78, 52, 100, 70] } },
+    { "id": "stairs", "plane": "mid_architecture", "source": { "kind": "stairs", "ramp": "stone", "rect": [88, 108, 80, 28], "spiral": false } },
+    { "id": "pond", "plane": "mid_props", "source": { "kind": "water", "ramp": "water", "rect": [28, 128, 72, 24] } },
+    { "id": "torii", "plane": "mid_props", "source": { "kind": "torii", "ramp": "stone", "rect": [96, 36, 64, 52] } },
     { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "stone", "corners": 4, "beam": false } }
   ],
   "lighting": {

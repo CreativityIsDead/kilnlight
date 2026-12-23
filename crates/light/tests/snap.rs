@@ -64,7 +64,24 @@ fn render_uses_author_normals_over_derived() {
         },
     )
     .unwrap();
-    doc.layers[0].pixels = PixelBuffer::from_raw(8, 8, [200, 200, 200, 255].repeat(64)).unwrap();
+    let mut pixels = PixelBuffer::new(8, 8).unwrap();
+    for y in 1..7 {
+        for x in 1..7 {
+            pixels
+                .set(
+                    x,
+                    y,
+                    Rgba8 {
+                        r: 200,
+                        g: 200,
+                        b: 200,
+                        a: 255,
+                    },
+                )
+                .unwrap();
+        }
+    }
+    doc.layers[0].pixels = pixels;
     doc.lights = Lights {
         ambient: 0,
         key: Some(KeyLight {
@@ -82,8 +99,8 @@ fn render_uses_author_normals_over_derived() {
     let authored = render_lit(&doc);
     assert_eq!(derived.len(), 1);
     assert_ne!(derived, authored);
-    // Left edge: derived normal tilts away from the light; author normal faces it.
-    assert!(authored[0].get(0, 4).unwrap().r > derived[0].get(0, 4).unwrap().r);
+    // Left edge of the inset sprite: derived normal tilts away from the light; author normal faces it.
+    assert!(authored[0].get(1, 4).unwrap().r > derived[0].get(1, 4).unwrap().r);
 }
 
 #[test]

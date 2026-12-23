@@ -98,6 +98,7 @@ Each prints `"ok":true`. `scene check` prints `"passed":true` and exits 0. The i
 - Hero 64 to 80 px high at 320 by 180, on a third. Put the sun or its glint in the open gap beside it.
 - Largest prop on the other third, partly behind the pier. One small lit accent far away.
 - Feet on rows `y + 2` to `y + deck` of the pier.
+- Also available: `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`; windows take `style` (`round|rect|gothic|rose`).
 
 ## Handoff
 

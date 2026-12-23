@@ -332,8 +332,8 @@ fn the_beam_enters_through_the_aperture_and_is_blocked_by_the_nearer_caster() {
     for x in 1..=3 {
         assert!(!changed(a, b, x, 8), "({x},8) is before the opening");
     }
-    // r = 4, E = round(255*11/15) = 187, weight 187; white over (200,100,0) gives (240, 214, 187)
-    assert_eq!(px(a, 4, 8), [240, 214, 187, 255]);
+    // r = 4, E = round(255*11/15) = 187, weight min(187, 160) = 160; white over (200,100,0)
+    assert_eq!(px(a, 4, 8), [235, 197, 160, 255]);
     for x in 4..=8 {
         assert!(changed(a, b, x, 8), "({x},8) is lit");
     }
@@ -418,11 +418,11 @@ fn two_shafts_compose_in_list_order() {
         color: rgb(0, 0, 255),
         ..beam()
     };
-    // (5,8): r = 5, E = round(255*10/15) = 170 for both, base (200,100,0)
+    // (5,8): r = 5, E = round(255*10/15) = 170, mix weight min(170, 160) = 160, base (200,100,0)
     let ab = render_lit(&scene_doc(vec![a.clone(), b.clone()]));
     let ba = render_lit(&scene_doc(vec![b, a]));
-    assert_eq!(px(&ab[0], 5, 8), [79, 11, 170, 255]);
-    assert_eq!(px(&ba[0], 5, 8), [192, 11, 57, 255]);
+    assert_eq!(px(&ab[0], 5, 8), [88, 14, 160, 255]);
+    assert_eq!(px(&ba[0], 5, 8), [188, 14, 60, 255]);
 }
 
 #[test]
@@ -551,7 +551,12 @@ fn naive_energy(
             }
             let r = r2.isqrt();
             let d = len + 1;
-            let e = ((255 * (d - r)).abs() + d / 2) / d * (255 * (d - r)).signum();
+            let mut e = ((255 * (d - r)).abs() + d / 2) / d * (255 * (d - r)).signum();
+            if let Some(t) = tan {
+                let cross = (dx * vy - dy * vx).abs();
+                let edge = 1024 - (cross * 1024 / (along * t).max(1));
+                e = e * edge.max(0) / 1024;
+            }
             out[i] = band(e as u8, shaft.bands);
         }
     }

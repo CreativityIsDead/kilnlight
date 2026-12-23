@@ -527,6 +527,13 @@
             "$ref": "#/$defs/PointLight"
           }
         },
+        "rim": {
+          "description": "Silhouette rim mix, 0..=255. 0 = off.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "shadows": {
           "description": "Occluder shadows.",
           "$ref": "#/$defs/ShadowConfig"

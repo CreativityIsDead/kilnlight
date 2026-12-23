@@ -2,7 +2,7 @@
   "schema": 1,
   "meta": {
     "title": "Clocktower interior",
-    "prompt": "clocktower interior with arched windows, gears and hanging lanterns",
+    "prompt": "clocktower interior with gothic arched windows, gears and hanging lanterns",
     "mode": "detail",
     "seed": 2205
   },
@@ -29,20 +29,22 @@
     { "id": "sky", "plane": "sky_backdrop", "source": { "kind": "sky", "ramp": "sky", "bands": 4 } },
     { "id": "far-roofs", "plane": "far_silhouette", "source": { "kind": "skyline", "ramp": "iron", "min_h": 24, "max_h": 52 } },
     { "id": "back-wall", "plane": "mid_architecture", "source": { "kind": "brick_wall", "ramp": "brick", "course_h": 5, "brick_w": 10, "rect": [0, 40, 320, 140] } },
-    { "id": "window-light", "plane": "mid_architecture", "source": { "kind": "arch_windows", "ramp": "sky", "cols": 3, "rows": 1, "rect": [28, 52, 264, 70], "round_top": true } },
-    { "id": "window-frame", "plane": "mid_architecture", "source": { "kind": "window_frame", "ramp": "iron", "cols": 3, "rows": 1, "rect": [28, 52, 264, 70], "round_top": true } },
-    { "id": "clock", "plane": "mid_props", "source": { "kind": "clock_face", "ramp": "brass", "cx": 160, "cy": 48, "r": 22 } },
-    { "id": "gear-a", "plane": "mid_props", "source": { "kind": "gear", "ramp": "iron", "cx": 78, "cy": 128, "r": 18, "teeth": 8 } },
-    { "id": "gear-b", "plane": "mid_props", "source": { "kind": "gear", "ramp": "brass", "cx": 242, "cy": 132, "r": 16, "teeth": 10 } },
-    { "id": "rail", "plane": "mid_props", "source": { "kind": "railing", "ramp": "iron", "y": 148, "x0": 16, "x1": 303, "post_gap": 12 } },
-    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 36, "y": 58, "count": 3, "spacing": 110 } },
+    { "id": "window-light", "plane": "mid_architecture", "source": { "kind": "arch_windows", "ramp": "sky", "cols": 3, "rows": 1, "rect": [28, 48, 264, 78], "round_top": true, "style": "gothic" } },
+    { "id": "window-frame", "plane": "mid_architecture", "source": { "kind": "window_frame", "ramp": "iron", "cols": 3, "rows": 1, "rect": [28, 48, 264, 78], "round_top": true, "style": "gothic" } },
+    { "id": "clock", "plane": "mid_props", "source": { "kind": "clock_face", "ramp": "brass", "cx": 160, "cy": 78, "r": 22 } },
+    { "id": "gear-a", "plane": "mid_props", "source": { "kind": "gear", "ramp": "iron", "cx": 72, "cy": 132, "r": 20, "teeth": 8 } },
+    { "id": "gear-b", "plane": "mid_props", "source": { "kind": "gear", "ramp": "brass", "cx": 248, "cy": 134, "r": 18, "teeth": 10 } },
+    { "id": "rail", "plane": "mid_props", "source": { "kind": "railing", "ramp": "iron", "y": 150, "x0": 16, "x1": 303, "post_gap": 12 } },
+    { "id": "lanterns", "plane": "lighting_fx", "source": { "kind": "lantern", "ramp": "warm", "x": 28, "y": 52, "count": 2, "spacing": 242 } },
     { "id": "frame", "plane": "foreground_frame", "source": { "kind": "foreground_frame", "ramp": "iron", "corners": 2, "beam": true } }
   ],
   "lighting": {
     "ambient": 60,
+    "rim": 110,
     "key": { "direction": [-1, 1, 1], "color": "#f6e8a3", "intensity": 200 },
     "points": [
-      { "x": 39, "y": 68, "height": 14, "radius": 40, "color": "#f6e8a3", "intensity": 170 }
+      { "x": 33, "y": 62, "height": 14, "radius": 44, "color": "#f6e8a3", "intensity": 170 },
+      { "x": 275, "y": 62, "height": 14, "radius": 44, "color": "#f6e8a3", "intensity": 170 }
     ],
     "bands": 3,
     "snap": "ramp",
@@ -59,9 +61,11 @@
     "night": {
       "lights": {
         "ambient": 30,
+        "rim": 90,
         "key": { "direction": [0, 1, 1], "color": "#4d6278", "intensity": 50 },
         "points": [
-          { "x": 39, "y": 68, "height": 14, "radius": 46, "color": "#f6e8a3", "intensity": 210 }
+          { "x": 33, "y": 62, "height": 14, "radius": 46, "color": "#f6e8a3", "intensity": 210 },
+          { "x": 275, "y": 62, "height": 14, "radius": 46, "color": "#f6e8a3", "intensity": 210 }
         ],
         "bands": 3,
         "snap": "oklab",

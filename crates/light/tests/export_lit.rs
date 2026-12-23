@@ -27,7 +27,15 @@ fn lit_export_differs_from_unlit_and_uses_palette() {
             .to_vec(),
     )
     .unwrap();
-    doc.layers[0].pixels = PixelBuffer::from_raw(8, 8, [0xfb, 0xf2, 0x36, 255].repeat(64)).unwrap();
+    let mut ball = PixelBuffer::new(8, 8).unwrap();
+    for y in 0..8i32 {
+        for x in 0..8i32 {
+            if (2 * x - 7).pow(2) + (2 * y - 7).pow(2) <= 7 * 7 {
+                ball.set(x as u32, y as u32, hex("#fbf236")).unwrap();
+            }
+        }
+    }
+    doc.layers[0].pixels = ball;
     doc.lights = Lights {
         ambient: 40,
         key: Some(KeyLight {
@@ -51,6 +59,9 @@ fn lit_export_differs_from_unlit_and_uses_palette() {
     let flat = flat.unwrap();
     assert_ne!(flat, doc.layers[0].pixels);
     for px in flat.as_bytes().chunks(4) {
+        if px[3] == 0 {
+            continue;
+        }
         assert!(
             doc.palette
                 .colors()
