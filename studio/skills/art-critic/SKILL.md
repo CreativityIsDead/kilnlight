@@ -1,20 +1,40 @@
 ---
 name: art-critic
-description: Look at the preview as a stranger, fix the worst fault, then score it in critic-report.json.
+description: Get a stranger's description of the preview, fix the faults, then score it in critic-report.json.
 ---
 
 # Art critic
 
-## 1. Look before scoring: `stranger.txt`
+You see what you meant to draw, even when it is not there. Someone else looks first.
 
-Open `out/preview/flat.png`. Write, without using the brief's words:
+## 1. The stranger: `stranger.txt`
 
-1. What a stranger would see: each thing, and what each figure is doing.
-2. The worst fault.
+1. Copy `out/preview/flat.png` to `look-0.png` and the sheet of each main subject to `look-1.png`, `look-2.png` (names that give no hint).
+2. For each file start a new agent with only this prompt:
 
-Then compare with the brief. A thing named wrongly, a lost action, a floating or merged thing, or a missing time or weather is a fault. Fix the worst one (edit `scene.json` or `elements/<id>.json`, plan, run preview, check). Do this before you score.
+```text
+Open <absolute path of look-N.png>. Read no other file. Say what you see: each thing, what each figure does and with which hand, the place, time of day, weather, where the light comes from. Say "unsure" where you are. Then name the 3 things that look most wrong.
+```
 
-## 2. Score: `critic-report.json`
+3. Copy the answers into `stranger.txt`. No agents available: answer yourself, before you read the brief or `plan.txt` again.
+4. Compare with the brief, word by word. Whatever was not named, named wrongly or unsure is a fault. List them.
+
+## 2. Picture checks
+
+Open `out/preview/flat.png`. Every "no" goes on the list.
+
+- The main subject is noticed first; its outline stands out, its body is complete, its acting hands show?
+- The background has fewer lines and less contrast than the subject?
+- The accent colour is only on the focal thing?
+- You can point at the light source and at two things it lights?
+- Weather and time of day are clear in one second?
+- No identical shape in a row, no specks on a face or hand?
+- Nothing floats or is cut by a thing it should not touch?
+- The second story detail is visible?
+
+Fix the worst faults (edit, plan, run preview, check) before you score.
+
+## 3. Score: `critic-report.json`
 
 ```json
 {"schema": 1, "iteration": 1,
@@ -28,22 +48,28 @@ Then compare with the brief. A thing named wrongly, a lost action, a floating or
  "patches": []}
 ```
 
-| axis | 5 means |
-|---|---|
-| `value_hierarchy` | front, subject and back still separate when you squint |
-| `focal_readability` | the main subject is named at once |
-| `lighting_consistency` | light, shadows and time of day agree |
-| `pixel_craft` | clean shapes with construction detail |
-| `prompt_fidelity` | every word of the brief is visible, the action too |
+| axis | 5 means | if low, change |
+|---|---|---|
+| `value_hierarchy` | front, subject and back still separate when you squint | wall or subject materials, `haze` |
+| `focal_readability` | the main subject is named at once | its `h`, pose, what is behind it |
+| `lighting_consistency` | light, shadows and time of day agree | points, `key`, `ambient` |
+| `pixel_craft` | clean shapes with construction detail | redraw the element that looks worst |
+| `prompt_fidelity` | every word of the brief is visible, the action too | the word the stranger missed |
 
-Every score needs a note of at most 200 characters, naming what you saw. 3 is normal for a first picture.
+Every score needs a note of at most 200 characters, naming what was seen. 3 is normal for a first picture. Never raise a score without a visible change.
 
-Caps: a thing a stranger would not name: `prompt_fidelity` and `pixel_craft` at most 2. Action not visible: `prompt_fidelity` at most 2. Requested light or time not visible: `lighting_consistency` at most 2. `check.json` not passed: `prompt_fidelity` at most 3.
+Caps: a thing the stranger did not name: `prompt_fidelity` and `pixel_craft` at most 2. Action or weather not visible: `prompt_fidelity` at most 2. Requested light or time not visible: `lighting_consistency` at most 2. `check.json` not passed: `prompt_fidelity` at most 3.
 
-## 3. Gate
+## 4. Gate
 
 ```text
 kilnlight-studio critic gate --project out/project --blueprint scene-blueprint.json --report critic-report.json --state critic-state.json
 ```
 
-`repair` or `repair_lint`: fix, run preview, raise `iteration` by 1, gate again. Any other verdict: stop. If it names an earlier best, run `kilnlight-studio critic restore --snapshots snapshots --iter <n> --project out/project --blueprint scene-blueprint.json`.
+`repair` or `repair_lint`: keep going.
+
+1. Fix the lowest axis with the table, and every reason the gate names.
+2. Plan, run preview, check. Do section 1 with a new agent. Fault still named: fix again before you gate, because a round that scores no better ends the loop.
+3. Raise `iteration` by 1, score, gate.
+
+`pass` or `stop_...`: stop. If `restore` is a number, run `kilnlight-studio critic restore --snapshots snapshots --iter <n> --project out/project --blueprint scene-blueprint.json`, and do not run `scene plan` after it.
