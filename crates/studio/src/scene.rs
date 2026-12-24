@@ -311,6 +311,29 @@ pub fn validate_spec(spec: &SceneSpec) -> Vec<StudioError> {
     e
 }
 
+/// The part of [`plan_scene`]'s verdict that needs no base blueprint: every item has a source and its traits.
+pub(crate) fn unresolved(spec: &SceneSpec) -> Vec<StudioError> {
+    let mut errors = Vec::new();
+    for (i, item) in spec.items.iter().enumerate() {
+        // Whether a raster file exists depends on `--assets`.
+        if matches!(item.source, Some(Source::Raster { .. })) {
+            continue;
+        }
+        match resolve(i, item, None) {
+            Ok(Some(_)) => {}
+            Ok(None) => errors.push(StudioError::new(
+                "E_SCENE_NO_SOURCE",
+                format!("/items/{i}"),
+                format!("no source for: {}", item.subject),
+                "draw it: give the item a `drawing` source",
+            )),
+            Err(e) => errors.push(e),
+        }
+    }
+    errors.extend(trait_errors(spec));
+    errors
+}
+
 /// Turns the spec into a blueprint on top of `base`.
 ///
 /// Every item must resolve to a source. The missing subjects are reported together in one
@@ -567,12 +590,12 @@ pub fn check_scene(
                 })
             })
             .collect();
-        let composition = checks::composition(&image, &living, |x, y| {
-            doc.layers
-                .iter()
-                .rposition(|l| l.visible && is_opaque(&l.pixels, x, y))
-                .is_some_and(|i| sky[i])
-        });
+        let top = |x, y| doc.layers.iter().rposition(|l| l.visible && is_opaque(&l.pixels, x, y));
+        let owner = |x, y| {
+            let name = doc.layers[top(x, y)?].name.as_str();
+            Some((name, spec.items.iter().any(|i| i.id == name && i.role == Role::Backdrop)))
+        };
+        let composition = checks::composition(&image, &living, |x, y| top(x, y).is_some_and(|i| sky[i]), owner);
         let mut advice: Vec<Value> = Vec::new();
         for row in report["items"].as_array().into_iter().flatten() {
             for a in row["advice"].as_array().into_iter().flatten() {
@@ -582,6 +605,7 @@ pub fn check_scene(
             }
         }
         advice.extend(checks::repeats(&spec.items));
+        advice.extend(checks::held(&spec.items));
         report["advice"] = advice.into();
         report["passed"] = (passed && composition["status"] == "ok").into();
         report["composition"] = composition;
@@ -589,7 +613,20 @@ pub fn check_scene(
         staged.retain(|(id, _)| !spec.items.iter().any(|i| &i.id == id));
         summarise(&mut report, staged);
     }
+    report["next"] = next_step(&report).into();
     Ok(report)
+}
+
+/// What to do after this check, for the agent that just read it.
+fn next_step(report: &Value) -> String {
+    if report["passed"] == true {
+        return "PASSED. Run preview, have a new stranger name the picture, then critic gate.".into();
+    }
+    let first = report["problems"][0]["check"].as_str().map_or_else(
+        || "the statuses that are not `ok`".to_string(),
+        |check| format!("problem 1 ({check} of {})", report["problems"][0]["item"].as_str().unwrap_or("scene")),
+    );
+    format!("NOT FINISHED. Fix {first}, then scene plan, run preview and scene check again.")
 }
 
 /// One element alone, without the rest of the scene: its sheet, its `status` and its `problems`. `small`,
@@ -628,7 +665,7 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
     let mut all: Vec<(usize, Value)> = Vec::new();
     let mut add = |id: &str, mut p: Value| {
         let rank = match p["check"].as_str().unwrap_or_default() {
-            "no_focal" | "blank" | "tone" | "brief" => 0,
+            "no_focal" | "blank" | "uncovered" | "tone" | "brief" => 0,
             "order" => 1,
             "scale" => 2,
             "unsupported" => 3,

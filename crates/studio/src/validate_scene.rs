@@ -1,19 +1,67 @@
 //! `scene validate`: every fault of a scene and its element files at once, without drawing. The shape of the
 //! JSON is checked against the generated schemas, so each unknown, missing or mistyped field is its own fault;
-//! what parses then goes through the same rules as `scene plan`.
+//! what parses then goes through the same rules as `scene plan`. The verdict itself is the loader's: what
+//! [`load_scene`] and `plan` accept has no faults, and what they reject has at least one.
 
 use crate::blueprint::{Flags, Part, is_slug};
 use crate::error::StudioError;
 use crate::look::Look;
-use crate::research::{ELEMENT_MAX_BYTES, Element, Research, merge};
+use crate::research::{ELEMENT_MAX_BYTES, Element, Research, load_elements, merge};
 use crate::rig::{Move, Posed};
-use crate::scene::{SCENE_MAX_BYTES, SceneItem, SceneSpec, base_from_look, plan_scene, validate_spec};
+use crate::scene::{
+    SCENE_MAX_BYTES, SceneItem, SceneSpec, base_from_look, parse_scene, plan_scene, unresolved, validate_spec,
+};
 use crate::staging;
 use schemars::schema_for;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
+
+/// The scene spec with its element files merged in: what `scene plan`, `sheet` and `check` work on. With
+/// `item`, only that item and its file are read.
+///
+/// ```
+/// use kilnlight_studio::validate_scene::load_scene;
+/// use std::path::Path;
+/// let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../studio/scenes/pirate-cove.scene.json");
+/// assert_eq!(load_scene(&scene, Some("ship")).unwrap().items.len(), 1);
+/// ```
+pub fn load_scene(scene: &Path, item: Option<&str>) -> Result<SceneSpec, Vec<StudioError>> {
+    let bytes = fs::read(scene).map_err(|e| vec![io_error(scene, &e)])?;
+    let mut spec = parse_scene(&bytes)?;
+    if let Some(id) = item {
+        spec.items.retain(|i| i.id == id);
+        if spec.items.is_empty() {
+            return Err(vec![no_item(id)]);
+        }
+    }
+    load_elements(&mut spec, scene.parent().unwrap_or(Path::new(".")))?;
+    Ok(spec)
+}
+
+fn io_error(scene: &Path, e: &std::io::Error) -> StudioError {
+    StudioError::new("E_BUILD_IO", "", format!("{}: {e}", scene.display()), "check the file path")
+}
+
+fn no_item(id: &str) -> StudioError {
+    StudioError::new("E_CLI_USAGE", "", format!("no item {id:?} in the scene"), "name one of the item ids")
+}
+
+/// Loads and plans as `scene plan` does. Without a `look` there is no base to plan on, so only the rules
+/// that need none run.
+fn accept(scene: &Path, item: Option<&str>) -> Result<(), Vec<StudioError>> {
+    let spec = load_scene(scene, item)?;
+    let errors = match &spec.look {
+        Some(look) => {
+            look.palette("scene-look")?;
+            let base = base_from_look(&spec).expect("the look was just checked");
+            plan_scene(&spec, &base, None).err().unwrap_or_default()
+        }
+        None => unresolved(&spec),
+    };
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
 
 /// Checks `scene` and the element files beside it (only `item`'s, when given) and returns the faults, each
 /// `{file, path, code, message, fix}` and, for a wrong name or type, `allowed`.
@@ -26,8 +74,10 @@ use std::path::Path;
 /// ```
 pub fn validate_scene(scene: &Path, item: Option<&str>) -> Result<Vec<Value>, StudioError> {
     let file = scene.file_name().map_or_else(|| "scene.json".into(), |n| n.to_string_lossy().into_owned());
-    let io = |e: std::io::Error| StudioError::new("E_BUILD_IO", "", format!("{}: {e}", scene.display()), "check the file path");
-    let bytes = read_capped(scene, SCENE_MAX_BYTES as u64).map_err(io)?;
+    let bytes = read_capped(scene, SCENE_MAX_BYTES as u64).map_err(|e| io_error(scene, &e))?;
+    let Err(rejected) = accept(scene, item) else {
+        return Ok(Vec::new());
+    };
     let mut faults = Faults::default();
     let Some(mut value) = faults.json(&file, &bytes, SCENE_MAX_BYTES as u64) else {
         return Ok(faults.0);
@@ -39,7 +89,7 @@ pub fn validate_scene(scene: &Path, item: Option<&str>) -> Result<Vec<Value>, St
         .map(|i| i["id"].as_str().unwrap_or_default().to_string())
         .collect();
     if let Some(id) = item.filter(|id| !ids.iter().any(|i| i == id)) {
-        return Err(StudioError::new("E_CLI_USAGE", "", format!("no item {id:?} in the scene"), "name one of the item ids"));
+        return Err(no_item(id));
     }
     let wanted = |i: usize| item.is_none_or(|id| ids[i] == id);
     let schema = schema_for!(SceneSpec).to_value();
@@ -133,6 +183,12 @@ pub fn validate_scene(scene: &Path, item: Option<&str>) -> Result<Vec<Value>, St
             faults.rule(&file, &e, &index, &in_element, &ids, item);
         }
     }
+    // The loader says no and nothing above explains why: report what it said.
+    if faults.0.is_empty() {
+        for e in &rejected {
+            faults.add(&file, &e.path, e.code, e.message.clone(), None, e.hint.into());
+        }
+    }
     Ok(faults.0)
 }
 
@@ -140,6 +196,19 @@ fn read_capped(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)?.take(max + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+/// A `parts` entry under a `body`: a [`Part`] plus the fields `rig` takes out before reading it. Each entry
+/// overrides or adds a part, so no field is required.
+fn body_part() -> Value {
+    let mut part = schema_for!(Part).to_value();
+    if let Some(map) = part.as_object_mut() {
+        map.remove("required");
+    }
+    part["properties"]["on"] = json!({"type": "string"});
+    part["properties"]["behind"] = json!({"type": ["boolean", "string"]});
+    part["properties"]["level"] = json!({"type": "boolean"});
+    part
 }
 
 /// Where a field of each object may be written, for "it belongs there".
@@ -159,6 +228,7 @@ fn homes() -> Vec<(&'static str, Vec<String>)> {
         ("`source` in elements/<id>.json", drawing),
         ("an item in scene.json", keys(&schema_for!(SceneItem).to_value())),
         ("a part in `source.parts`", keys(&schema_for!(Part).to_value())),
+        ("a part in `source.parts` of a `source` with `body`", keys(&body_part())),
         ("`source` with a `body`", keys(&schema_for!(Posed).to_value())),
         ("`source.pose.<joint>`", keys(&schema_for!(Move).to_value())),
         ("`research` in elements/<id>.json", keys(&schema_for!(Research).to_value())),
@@ -228,11 +298,7 @@ impl Faults {
         if source.get("body").is_some() {
             let schema = schema_for!(Posed).to_value();
             self.shape(file, "/source", source, &schema, &schema);
-            // Each entry overrides or adds a part, so no field is required.
-            let mut part = schema_for!(Part).to_value();
-            if let Some(map) = part.as_object_mut() {
-                map.remove("required");
-            }
+            let part = body_part();
             for (i, p) in source.get_mut("parts").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
                 self.shape(file, &format!("/source/parts/{i}"), p, &part, &part);
             }

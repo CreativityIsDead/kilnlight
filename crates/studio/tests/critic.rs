@@ -579,3 +579,69 @@ fn emissive_gate_rejects_missing_bloom() {
         "{reasons:?}"
     );
 }
+
+#[test]
+fn gate_says_the_next_step_and_restore_brings_the_scene_back() {
+    let dir = scratch("critic-next");
+    let (bp, project) = built_blank(&dir);
+    fs::create_dir_all(dir.join("elements")).unwrap();
+    fs::write(dir.join("scene.json"), "one").unwrap();
+    fs::write(dir.join("elements/a.json"), "one").unwrap();
+    let (state, snaps, report) = (dir.join("state.json"), dir.join("snapshots"), dir.join("critic-report.json"));
+    write_report(&report, 1, 3, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    let next = g["next"].as_str().unwrap();
+    assert!(next.starts_with("NOT FINISHED: 1 rounds left") || next.starts_with("NOT FINISHED: 2 rounds left"), "{g}");
+    assert!(next.contains("(3)") && next.ends_with("iteration 2."), "{next}");
+
+    fs::write(dir.join("scene.json"), "two").unwrap();
+    fs::write(dir.join("elements/a.json"), "two").unwrap();
+    fs::write(dir.join("elements/b.json"), "added").unwrap();
+    let back = restore(&snaps, 1, &project, &bp).unwrap();
+    let read = |p: PathBuf| fs::read_to_string(p).unwrap();
+    assert_eq!(read(dir.join("scene.json")), "one");
+    assert_eq!(read(dir.join("elements/a.json")), "one");
+    assert!(!dir.join("elements/b.json").exists());
+    let kept = PathBuf::from(back["replaced"].as_str().unwrap());
+    assert!(kept.starts_with(&snaps));
+    assert_eq!(read(kept.join("scene/scene.json")), "two");
+    assert_eq!(read(kept.join("scene/elements/b.json")), "added");
+    assert!(kept.join("blueprint.json").is_file() && kept.join("project").is_dir());
+
+    write_report(&report, 2, 5, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert!(g["next"].as_str().unwrap().starts_with("Finish:"), "{g}");
+}
+
+/// A glowing lamp with its own point light on it: the pool already lifts what the glow would.
+#[test]
+fn a_lamp_lit_by_its_own_point_light_passes_the_bloom_check() {
+    let dir = scratch("critic-lamp");
+    let spec = serde_json::json!({"schema": 1, "title": "t", "brief": "lamp", "beat": "b",
+        "look": {"canvas": [320, 180], "light": "#ffc070", "shade": "#141838",
+            "materials": {"wall": {"colors": ["#506088"]}, "lamp": {"colors": ["#f09030", "#ffc45c", "#fff0b0"], "glow": true}},
+            "lighting": {"ambient": 165, "bands": 6,
+                "points": [{"x": 160, "y": 90, "height": 60, "radius": 250, "color": "#ffaa48", "intensity": 210}],
+                "bloom": {"enabled": true, "radius": 6, "intensity": 180, "bands": 3, "threshold": 80}}},
+        "items": [
+            {"id": "sky", "subject": "wall", "role": "backdrop", "plane": "sky_backdrop",
+             "source": {"kind": "ground", "ramp": "wall", "rect": [0, 0, 320, 180]}},
+            {"id": "lamp", "subject": "lamp", "role": "prop", "plane": "mid_props", "flags": {"is_emissive": true, "casts_shadow": false},
+             "real_cm": 10, "on": "air", "traits": [{"name": "glass", "parts": ["glass"]}],
+             "research": {"view": "front", "plan": "none", "aspect": 100,
+                "proportions": [{"name": "glass", "parts": ["glass"], "h": 100, "w": 100}],
+                "facts": [{"fact": "a", "source": "own knowledge"}]},
+             "source": {"kind": "drawing", "x": 160, "y": 100, "h": 20, "grid": 20,
+                "parts": [{"id": "glass", "ramp": "lamp", "tone": 2, "shape": {"ellipse": [0, 10, 8, 8]}}]}}
+        ]});
+    let spec = kilnlight_studio::scene::parse_scene(spec.to_string().as_bytes()).unwrap();
+    let base = kilnlight_studio::scene::base_from_look(&spec).unwrap();
+    let parsed = kilnlight_studio::scene::plan_scene(&spec, &base, None).unwrap_or_else(|e| panic!("{e:?}"));
+    let (bp, project) = (dir.join("scene-blueprint.json"), dir.join("project"));
+    fs::write(&bp, serde_json::to_vec(&parsed).unwrap()).unwrap();
+    build_project(&parsed, None, &project, false).unwrap();
+    let report = dir.join("critic-report.json");
+    write_report(&report, 1, 5, vec![]);
+    let g = gate(&project, &bp, &report, &dir.join("state.json"), &dir.join("snapshots")).unwrap();
+    assert_eq!(g["verdict"], "pass", "{g}");
+}

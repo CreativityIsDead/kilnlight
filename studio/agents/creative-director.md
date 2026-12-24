@@ -64,7 +64,7 @@ Copy the numbers from the layout. Drawings live in `elements/<id>.json`.
 
 ## 3. Research and draw: `elements/<id>.json`, `sheet-<id>.png`
 
-Things that touch go to one agent: person, held object, seat and table together. Use 3 to 5 agents: main group, second subject, backdrop, near and small things. Each researches, then draws. Start them at the same time. You cannot start agents: do each brief yourself, in turn.
+Things that touch go to one agent: person, held object, seat and table together. Use 3 to 5 agents: main group, second subject, backdrop, near and small things. Each researches, then draws. Start them at the same time. If your host has no tool to start agents, do each brief yourself, in turn; if it has one, you must use it.
 
 Fill in this brief: no `<...>` and no relative path left. Repeat "Element" to "Behind it" for each element:
 

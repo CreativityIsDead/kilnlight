@@ -218,6 +218,7 @@ fn blank_names_the_flat_area() {
     assert_eq!(report["composition"]["status"], "blank");
     let m = report["composition"]["problems"][0]["message"].as_str().unwrap();
     assert!(m.contains("100%") && m.contains("x 0..319"), "{m}");
+    assert!(m.contains("painted by back") && m.contains("(1)") && m.contains("look.lighting.points"), "{m}");
     assert_eq!(check(&scene(&[]))["composition"]["status"], "ok");
 }
 
@@ -389,4 +390,32 @@ fn a_look_quiets_backdrop_textures_and_deepens_narrow_subject_ramps() {
     colors.sort_unstable();
     colors.dedup();
     assert_eq!(colors.len(), 2, "the face and the seam");
+}
+
+#[test]
+fn unpainted_canvas_says_where_and_which_backdrop_to_widen() {
+    let mut v = scene(&[]);
+    v["items"][0]["source"]["parts"][0]["shape"] = json!({"poly": [[-150, 0], [160, 0], [160, 170], [-150, 170]]});
+    let report = check(&v);
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["composition"]["status"], "uncovered", "{report}");
+    let m = report["composition"]["problems"][0]["message"].as_str().unwrap();
+    assert!(m.contains("left edge, x 0..9: widen back") && m.contains("bottom edge, y 17"), "{m}");
+    assert!(report["next"].as_str().unwrap().contains("uncovered"), "{report}");
+    assert!(check(&scene(&[]))["next"].as_str().unwrap().starts_with("PASSED"));
+}
+
+#[test]
+fn a_tool_drawn_as_its_own_item_is_advised_into_the_holders_element() {
+    let mut tool = item("tool", "prop", [120, 130], 30, block("pale"));
+    tool["on"] = "air".into();
+    tool["touches"] = json!(["man"]);
+    let advised = |tool: &Value| {
+        let v = scene(&[item("man", "character", [100, 170], 80, block("pale")), tool.clone()]);
+        check(&v)["advice"].as_array().unwrap().iter().any(|a| a["check"] == "held")
+    };
+    assert!(advised(&tool));
+    // Standing on something, it is furniture rather than a held thing.
+    tool["on"] = "back".into();
+    assert!(!advised(&tool));
 }

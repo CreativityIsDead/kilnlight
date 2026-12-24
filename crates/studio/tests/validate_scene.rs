@@ -100,3 +100,198 @@ fn help_of_one_command_shows_only_that_command() {
     assert!(!text.contains("blueprint") && !text.contains("scene sheet"), "{text}");
     assert_eq!(text.split("example:\n").nth(1).unwrap().trim_end().lines().count(), 2, "{text}");
 }
+
+fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn cli(args: &[&str]) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_kilnlight-studio")).arg("--json").args(args).output().unwrap();
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{args:?}: {}", String::from_utf8_lossy(&out.stderr)))
+}
+
+/// Runs `validate`, `plan` and `sheet --item` on a scene and demands one verdict from all three. A `sheet`
+/// reads one item, so a fault is seen by at least one of them.
+fn verdict(path: &std::path::Path) -> (bool, Value) {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let scene: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let name = path.to_str().unwrap();
+    let out = dir.join(format!("verdict-{:?}", std::thread::current().id()));
+    let out = out.to_str().unwrap();
+    let report = cli(&["scene", "validate", "--scene", name]);
+    let valid = report["passed"] == true;
+    let mut plan = vec!["scene", "plan", "--scene", name, "--out", out];
+    let base = repo().join("studio/scenes/pirate-cove.base.blueprint.json");
+    let look = !scene["look"].is_null();
+    if !look {
+        let night = path.with_file_name(path.file_name().unwrap().to_str().unwrap().replace(".scene.", ".base.blueprint."));
+        let base = if night.is_file() && night != path { night } else { base };
+        plan.extend(["--base", base.to_str().unwrap()]);
+        assert_eq!(cli(&plan)["ok"], true, "{name}");
+        assert!(valid, "{name}: {report}");
+        return (valid, report);
+    }
+    let planned = cli(&plan);
+    assert_eq!(planned["ok"] == true, valid, "{name}: validate {report}\nplan {planned}");
+    let sheets = scene["items"].as_array().unwrap().iter().map(|item| {
+        let sheet = cli(&["scene", "sheet", "--scene", name, "--item", item["id"].as_str().unwrap(), "--out", out]);
+        // A backdrop without a drawing has no sheet.
+        let fine = sheet["command"] == "scene sheet" || sheet["errors"][0]["code"] == "E_SCENE_SHEET";
+        (fine, sheet)
+    });
+    let sheets: Vec<_> = sheets.collect();
+    assert_eq!(sheets.iter().all(|s| s.0), valid, "{name}: validate {report}\nsheets {sheets:?}");
+    (valid, report)
+}
+
+fn blocks(file: &str) -> Vec<Value> {
+    let text = fs::read_to_string(repo().join(file)).unwrap();
+    text.split("```json\n").skip(1).map(|b| serde_json::from_str(b.split("```").next().unwrap()).unwrap()).collect()
+}
+
+fn ramps_of(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            if let Some(r) = m.get("ramp").and_then(Value::as_str) {
+                out.push(r.into());
+            }
+            if let Some(r) = m.get("ramps").and_then(Value::as_object) {
+                out.extend(r.values().filter_map(Value::as_str).map(String::from));
+            }
+            m.values().for_each(|v| ramps_of(v, out));
+        }
+        Value::Array(a) => a.iter().for_each(|v| ramps_of(v, out)),
+        _ => {}
+    }
+}
+
+/// A scene around one `source` (or a whole element file), so that a fragment can be run.
+fn around(name: &str, element: &Value, part: &str) -> PathBuf {
+    let mut element = element.clone();
+    if element.get("kind").is_some() {
+        element = json!({"source": element});
+        element["research"] = json!({"view": "side", "plan": "none", "aspect": 100,
+            "proportions": [{"name": "p", "parts": [part], "h": 50, "w": 50}],
+            "facts": [{"fact": "a", "source": "own knowledge"}]});
+        element["traits"] = json!([{"name": "p", "parts": [part]}]);
+    }
+    let mut ramps = Vec::new();
+    ramps_of(&element, &mut ramps);
+    if let Some(body) = element["source"]["body"].as_str() {
+        // An unknown body has no file.
+        let text = fs::read_to_string(repo().join(format!("studio/bodies/{body}.json"))).unwrap_or("{}".into());
+        ramps_of(&serde_json::from_str(&text).unwrap(), &mut ramps);
+    }
+    let materials: serde_json::Map<_, _> = ramps.into_iter().map(|r| (r, json!({"colors": ["#808890"]}))).collect();
+    let mut s = scene();
+    s["look"]["materials"] = materials.into();
+    s["items"][0]["h"] = 100.into();
+    s["items"][0]["at"] = json!([160, 170]);
+    write(name, &s, &element)
+}
+
+#[test]
+fn every_example_gets_one_verdict_from_validate_sheet_and_plan() {
+    for entry in fs::read_dir(repo().join("studio/scenes")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.to_str().unwrap().ends_with(".scene.json") {
+            assert!(verdict(&path).0, "{path:?}");
+        }
+    }
+    for entry in fs::read_dir(repo().join("studio/bodies")).unwrap() {
+        let path = entry.unwrap().path();
+        let body = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let file: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let part = file["source"]["parts"][0]["id"].as_str().unwrap();
+        // The plan by name, and its file used as an element file (no research: rejected by all).
+        verdict(&around(&format!("file-{body}"), &file, part));
+        let mut source = json!({"kind": "drawing", "body": body});
+        let ramps: Vec<String> = {
+            let mut r = Vec::new();
+            ramps_of(&file, &mut r);
+            r
+        };
+        source["ramps"] = ramps.iter().map(|r| (r.clone(), Value::from(r.as_str()))).collect::<serde_json::Map<_, _>>().into();
+        let (valid, report) = verdict(&around(&format!("body-{body}"), &source, part));
+        assert!(valid, "{body}: {report}");
+    }
+
+    let skill = blocks("studio/skills/scene-blueprint/SKILL.md");
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("validate-worked");
+    fs::create_dir_all(dir.join("elements")).unwrap();
+    for (name, scene, elements) in [("smallest", &skill[0], &[][..]), ("worked", &skill[1], &[("lantern", 2), ("snail", 3)][..])] {
+        let path = dir.join(format!("{name}.json"));
+        fs::write(&path, scene.to_string()).unwrap();
+        for (id, block) in elements {
+            fs::write(dir.join(format!("elements/{id}.json")), skill[*block].to_string()).unwrap();
+        }
+        let (valid, report) = verdict(&path);
+        assert!(valid, "{name}: {report}");
+    }
+    let (valid, report) = verdict(&around("crate", &skill[5], "box"));
+    assert!(valid, "{report}");
+    let mut with_item = scene();
+    with_item["look"]["materials"] = json!({"wood": {"colors": ["#806040"]}});
+    with_item["items"] = json!([skill[4], {"id": "ground", "subject": "ground", "role": "backdrop", "plane": "far_silhouette",
+        "source": {"kind": "ground", "ramp": "wood", "rect": [0, 150, 320, 30]}}]);
+    // The item example without its element file: rejected by all three.
+    let path = dir.join("item.json");
+    fs::write(&path, with_item.to_string()).unwrap();
+    assert!(!verdict(&path).0);
+
+    for (i, source) in blocks("studio/skills/element-artist/SKILL.md").iter().enumerate() {
+        let part = match source["body"].as_str() {
+            Some("biped") => "torso",
+            Some(_) => "body",
+            None => "pot",
+        };
+        let (valid, report) = verdict(&around(&format!("artist-{i}"), source, part));
+        assert!(valid, "element-artist block {i}: {report}");
+    }
+    let mut researched = blocks("studio/agents/researcher.md")[0].clone();
+    researched["source"] = json!({"kind": "drawing", "body": "biped"});
+    verdict(&around("researcher", &researched, "torso"));
+}
+
+#[test]
+fn what_the_loader_rejects_validate_rejects_too() {
+    let posed = |parts: Value| json!({"kind": "drawing", "body": "biped", "parts": parts});
+    let coat = |extra: (&str, Value)| {
+        let mut part = json!({"id": "coat", "ramp": "main", "shape": {"ellipse": [0, 24, 8, 8]}});
+        part[extra.0] = extra.1;
+        posed(json!([part]))
+    };
+    let mut held = coat(("on", "hand-near".into()));
+    held["parts"][0]["behind"] = "torso".into();
+    held["parts"][0]["level"] = true.into();
+    held["ramps"] = json!({"main": "main", "accent": "accent", "dark": "dark", "skin": "skin"});
+    let (valid, report) = verdict(&around("held", &held, "torso"));
+    assert!(valid, "on, behind and level are the loader's: {report}");
+    for (name, source) in [
+        ("colour", coat(("colour", "red".into()))),
+        ("joint", coat(("on", "wing".into()))),
+        ("behind", coat(("behind", "nothing".into()))),
+        ("level", coat(("level", 3.into()))),
+        ("body", json!({"kind": "drawing", "body": "dragon"})),
+        ("flat", json!({"kind": "drawing", "grid": 8, "parts": [{"id": "a", "on": "torso", "ramp": "main", "shape": {"ellipse": [0, 4, 4, 4]}}]})),
+    ] {
+        let (valid, report) = verdict(&around(&format!("bad-{name}"), &source, "torso"));
+        assert!(!valid, "{name}: {report}");
+    }
+    for (name, change) in [
+        ("real-cm", ("real_cm", Value::Null)),
+        ("support", ("on", "ghost".into())),
+        ("field", ("grid", 8.into())),
+    ] {
+        let mut s = scene();
+        s["items"][0][change.0] = change.1;
+        let (valid, report) = verdict(&write(&format!("bad-{name}"), &s, &element()));
+        assert!(!valid, "{name}: {report}");
+    }
+    let mut e = element();
+    e["traits"][0]["parts"] = json!(["wing"]);
+    assert!(!verdict(&write("bad-trait", &scene(), &e)).0);
+    let mut e = element();
+    e.as_object_mut().unwrap().remove("research");
+    assert!(!verdict(&write("bad-research", &scene(), &e)).0);
+}

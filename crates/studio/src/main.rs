@@ -10,13 +10,12 @@ use kilnlight_studio::critic::{gate, restore};
 use kilnlight_studio::error::StudioError;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::quantize::{Options, quantize, report_json};
-use kilnlight_studio::research::load_elements;
 use kilnlight_studio::run::{RunOptions, Stage, run as run_studio};
 use kilnlight_studio::scene::{
-    SceneSpec, base_from_look, check_item, check_scene, element_sheet, parse_scene, plan_scene,
+    SceneSpec, base_from_look, check_item, check_scene, element_sheet, plan_scene,
 };
 use kilnlight_studio::validate::parse_and_validate;
-use kilnlight_studio::validate_scene::validate_scene;
+use kilnlight_studio::validate_scene::{load_scene, validate_scene};
 use serde_json::{Value, json};
 use std::env;
 use std::fs;
@@ -509,17 +508,10 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
 
 /// The scene spec with its element files merged in. With `item`, only that item and its file are read.
 fn scene(args: &[String], item: Option<&str>) -> Result<SceneSpec, Fail> {
-    let path = need(args, "--scene")?;
-    let mut spec = parse_scene(&read(path)?).map_err(Fail::Studio)?;
-    if let Some(id) = item {
-        spec.items.retain(|i| i.id == id);
-        if spec.items.is_empty() {
-            return Err(Fail::Usage(format!("no item {id:?} in the scene")));
-        }
-    }
-    let dir = Path::new(path).parent().unwrap_or(Path::new("."));
-    load_elements(&mut spec, dir).map_err(Fail::Studio)?;
-    Ok(spec)
+    load_scene(Path::new(need(args, "--scene")?), item).map_err(|errors| match errors.first() {
+        Some(e) if e.code == "E_CLI_USAGE" => Fail::Usage(e.message.clone()),
+        _ => Fail::Studio(errors),
+    })
 }
 
 fn write_png(out: &str, image: &kilnlight_core::pixels::PixelBuffer) -> Result<(), Fail> {
@@ -607,6 +599,10 @@ fn report_usage(json: bool, message: String) -> u8 {
     2
 }
 
+fn next_line(v: &Value) -> String {
+    v["next"].as_str().map_or_else(String::new, |n| format!("\nnext: {n}"))
+}
+
 fn text(v: &Value) -> String {
     if let Some(usage) = v["usage"].as_str() {
         return usage.into();
@@ -631,8 +627,8 @@ fn text(v: &Value) -> String {
                     p["message"].as_str().unwrap_or_default()
                 )
             });
-            return format!("passed: false\n{summary}{}", rows.collect::<String>());
+            return format!("passed: false\n{summary}{}{}", rows.collect::<String>(), next_line(v));
         }
     }
-    v.to_string()
+    format!("{v}{}", next_line(v))
 }

@@ -46,7 +46,7 @@ Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.js
 
 Drawing coordinates, widths, `at`, `h` and pose values may be written with fractions. They are rounded half away from zero when the file is read, so everything after that is integer; numbers over 1,000,000 or outside the field's range are refused.
 
-`scene validate --scene <s.json> [--item <id>]` reports every fault of the scene and element files at once, without drawing: file, JSON path, what is allowed and a fix (an unknown field names the place it belongs). Exit code 3 when there are faults. Without a `look` it checks the files' shape and the scene rules only.
+`scene validate --scene <s.json> [--item <id>]` reports every fault of the scene and element files at once, without drawing: file, JSON path, what is allowed and a fix (an unknown field names the place it belongs). Exit code 3 when there are faults. The verdict is the loader's own: whatever `scene plan` and `scene sheet --item` load and plan has no faults, and whatever they reject has at least one. Without a `look` there is no base to plan on, so it checks the files' shape, the scene rules, sources and traits only.
 
 `scene sheet` draws each `drawing` item alone beside its solid shape, to judge elements before composing.
 
@@ -136,9 +136,11 @@ In a scene with a `look`, each item also has `problems`: `{check, name, measure,
 | `flat_tones` | over 75% of 40 or more inner pixels sit within one 24-wide luma window | non-backdrop, not see-through or emissive |
 | `opaque_weather` | the solid pixels of a drawing on the `lighting_fx` plane cover over 6% of the lower half of the canvas, or over 15% of an item behind it | backdrop |
 
-The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `passed` also needs `composition.status` `ok`.
+The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `uncovered` when any canvas pixel of the final picture is transparent; the message names the edge strips and holes and the backdrop to widen. `passed` also needs `composition.status` `ok`.
 
-`advice` (per item and for the whole report) never fails anything: the proportion misses of posed bodies, and `repeats` when 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row.
+`advice` (per item and for the whole report) never fails anything: the proportion misses of posed bodies, and `repeats` when 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row, and `held` when a prop touches a character and neither rests on anything else nor carries anything.
+
+`scene check` ends with `next`, one line saying what to do now (printed last in text mode).
 
 `scene sheet --item <id>` plans one item from the `look`, without `--blueprint` and without reading the other element files. It writes that element's sheet and prints its `status` and `problems`, leaving out `small`, `merged` and the composition checks, which need the whole scene. Exit code 3 when there are problems.
 
@@ -171,7 +173,9 @@ run preview → agent scores PNG → critic gate → repair/patch → preview
                  └─ pass / stop (max 3, repeat, no progress) → restore best
 ```
 
-Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels; a failed effect check at the iteration cap is `stop_max_iter`. Schema: [`schemas/critic-report.v1.schema.json`](../schemas/critic-report.v1.schema.json).
+Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels; a failed effect check at the iteration cap is `stop_max_iter`. A lamp's point light already lifts its surroundings, so bloom is then judged without the point lights. The result has `next`: either `NOT FINISHED` with the rounds left and the lowest axis, or `Finish`.
+
+When `scene.json` is beside the blueprint, each gate snapshot holds it with `elements/*.json`, and `critic restore` puts them back together. Whatever a restore or a gate would overwrite is first kept in `<snapshots>/replaced_<n>/`. Schema: [`schemas/critic-report.v1.schema.json`](../schemas/critic-report.v1.schema.json).
 
 ## Error codes
 

@@ -460,12 +460,12 @@ pub(crate) fn opaque_weather(id: &str, lower: usize, (hidden, subject): (usize, 
 }
 
 /// The largest 4-connected area of one exact colour, leaving out the pixels `skip` accepts:
-/// `(pixels, colour, [x0, y0, x1, y1])`.
-fn flattest(image: &PixelBuffer, skip: impl Fn(u32, u32) -> bool) -> (usize, Rgba8, [usize; 4]) {
+/// `(pixels, colour, [x0, y0, x1, y1], one of its pixels)`.
+fn flattest(image: &PixelBuffer, skip: impl Fn(u32, u32) -> bool) -> (usize, Rgba8, [usize; 4], usize) {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let color = |i: usize| image.get((i % w) as u32, (i / w) as u32).expect("inside");
     let mut seen: Vec<bool> = (0..w * h).map(|i| skip((i % w) as u32, (i / w) as u32)).collect();
-    let mut best = (0, Rgba8 { r: 0, g: 0, b: 0, a: 0 }, [0; 4]);
+    let mut best = (0, Rgba8 { r: 0, g: 0, b: 0, a: 0 }, [0; 4], 0);
     for start in 0..w * h {
         if seen[start] {
             continue;
@@ -492,17 +492,113 @@ fn flattest(image: &PixelBuffer, skip: impl Fn(u32, u32) -> bool) -> (usize, Rgb
             }
         }
         if n > best.0 {
-            best = (n, c, b);
+            best = (n, c, b, start);
         }
     }
     best
 }
 
-/// Scene level: `no_focal` and `blank`. `living` holds the visible height of every character and creature.
+/// `uncovered`: canvas pixels that nothing paints, as edge strips and the three largest other holes, each with
+/// the backdrop that borders it most. `owner` gives the top layer of a pixel and whether it is a backdrop.
+fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a str, bool)>) -> Option<Value> {
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let open = |x: usize, y: usize| image.get(x as u32, y as u32).is_some_and(|p| p.a < 255);
+    let total = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|&(x, y)| open(x, y)).count();
+    if total == 0 {
+        return None;
+    }
+    let column = |x: usize| (0..h).all(|y| open(x, y));
+    let row = |y: usize| (0..w).all(|x| open(x, y));
+    let left = (0..w).take_while(|&x| column(x)).count();
+    let right = (0..w - left).take_while(|&n| column(w - 1 - n)).count();
+    let top = (0..h).take_while(|&y| row(y)).count();
+    let bottom = (0..h - top).take_while(|&n| row(h - 1 - n)).count();
+    let told = |x: usize, y: usize| x < left || x >= w - right || y < top || y >= h - bottom;
+    // The backdrop painting most of the given pixels is the one to widen.
+    let widen = |beside: &[(usize, usize)]| {
+        let mut n: BTreeMap<&str, usize> = BTreeMap::new();
+        for &(x, y) in beside.iter().filter(|&&(x, y)| !open(x, y)) {
+            if let Some((id, true)) = owner(x as u32, y as u32) {
+                *n.entry(id).or_default() += 1;
+            }
+        }
+        let id = n.into_iter().max_by_key(|&(_, n)| n).map(|(id, _)| id);
+        id.map_or_else(|| "add a backdrop behind it".into(), |id| format!("widen {id}"))
+    };
+    let mut places = Vec::new();
+    if left > 0 {
+        let line: Vec<_> = (0..h).map(|y| (left.min(w - 1), y)).collect();
+        places.push(format!("left edge, x 0..{}: {}", left - 1, widen(&line)));
+    }
+    if right > 0 {
+        let line: Vec<_> = (0..h).map(|y| (w - 1 - right, y)).collect();
+        places.push(format!("right edge, x {}..{}: {}", w - right, w - 1, widen(&line)));
+    }
+    if top > 0 {
+        let line: Vec<_> = (0..w).map(|x| (x, top.min(h - 1))).collect();
+        places.push(format!("top edge, y 0..{}: {}", top - 1, widen(&line)));
+    }
+    if bottom > 0 && top < h {
+        let line: Vec<_> = (0..w).map(|x| (x, h - 1 - bottom)).collect();
+        places.push(format!("bottom edge, y {}..{}: {}", h - bottom, h - 1, widen(&line)));
+    }
+    // What the strips do not cover: the three largest holes.
+    let mut seen = vec![false; w * h];
+    let mut holes = Vec::new();
+    for start in 0..w * h {
+        if seen[start] || !open(start % w, start / w) || told(start % w, start / w) {
+            continue;
+        }
+        seen[start] = true;
+        let (mut stack, mut n) = (vec![start], 0usize);
+        let mut b = [w, h, 0, 0];
+        let mut beside = Vec::new();
+        while let Some(i) = stack.pop() {
+            n += 1;
+            let (x, y) = (i % w, i / w);
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+            let next = [
+                (x > 0).then(|| i - 1),
+                (x + 1 < w).then(|| i + 1),
+                (y > 0).then(|| i - w),
+                (y + 1 < h).then(|| i + w),
+            ];
+            for j in next.into_iter().flatten() {
+                if !open(j % w, j / w) {
+                    beside.push((j % w, j / w));
+                } else if !seen[j] && !told(j % w, j / w) {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        holes.push((n, b, widen(&beside)));
+    }
+    holes.sort_by_key(|h| std::cmp::Reverse(h.0));
+    places.extend(holes.into_iter().take(3).map(|(_, [x0, y0, x1, y1], fix)| format!("x {x0}..{x1}, y {y0}..{y1}: {fix}")));
+    Some(problem(
+        "uncovered",
+        "scene",
+        "pixels",
+        total as i64,
+        0,
+        format!(
+            "{total} canvas pixels are not painted ({}). A backdrop must reach past all four edges of the {w}x{h} canvas",
+            places.join("; ")
+        ),
+    ))
+}
+
+/// Scene level: `uncovered`, `no_focal` and `blank`. `living` holds the visible height of every character and creature.
 /// `sky` marks the pixels where open sky shows: it may be flat.
-pub(crate) fn composition(image: &PixelBuffer, living: &[u32], sky: impl Fn(u32, u32) -> bool) -> Value {
+pub(crate) fn composition<'a>(
+    image: &PixelBuffer,
+    living: &[u32],
+    sky: impl Fn(u32, u32) -> bool,
+    owner: impl Fn(u32, u32) -> Option<(&'a str, bool)>,
+) -> Value {
     let canvas_h = image.height();
-    let mut problems = Vec::new();
+    let mut problems: Vec<Value> = uncovered(image, &owner).into_iter().collect();
     let tallest = living.iter().copied().max();
     let need = canvas_h.div_ceil(3);
     if let Some(tall) = tallest.filter(|&t| t < need) {
@@ -517,10 +613,15 @@ pub(crate) fn composition(image: &PixelBuffer, living: &[u32], sky: impl Fn(u32,
             ),
         ));
     }
-    let (n, c, [x0, y0, x1, y1]) = flattest(image, sky);
+    // Unpainted pixels are `uncovered`, not a flat area.
+    let (n, c, [x0, y0, x1, y1], at) = flattest(image, |x, y| sky(x, y) || image.get(x, y).is_some_and(|p| p.a == 0));
     let total = image.width() as usize * canvas_h as usize;
     let flat = (n * 100 / total) as i64;
     if n * 100 > total * MAX_FLAT as usize {
+        let w = image.width() as usize;
+        let item = owner((at % w) as u32, (at / w) as u32).map_or("the background", |(id, _)| id);
+        let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
+        let radius = ((x1 - x0).max(y1 - y0) / 2).max(24);
         problems.push(problem(
             "blank",
             "scene",
@@ -528,13 +629,37 @@ pub(crate) fn composition(image: &PixelBuffer, living: &[u32], sky: impl Fn(u32,
             flat,
             MAX_FLAT,
             format!(
-                "one flat area of colour {} covers {flat}% of the picture (inside x {x0}..{x1}, y {y0}..{y1}), limit {MAX_FLAT}%: add detail or texture there",
+                "one flat area of colour {} covers {flat}% of the picture (painted by {item}, inside x {x0}..{x1}, y {y0}..{y1}), limit {MAX_FLAT}%. Do one of: \
+                 (1) draw 2 or more shapes of another material across x {x0}..{x1}, y {y0}..{y1} (beam, post, shelf, hanging cloth) so no piece is over {MAX_FLAT}%; \
+                 (2) add a light to look.lighting.points: {{\"x\": {cx}, \"y\": {cy}, \"height\": 30, \"radius\": {radius}, \"color\": \"#ffb050\", \"intensity\": 150}}",
                 c.to_hex()
             ),
         ));
     }
     let status = problems.first().map_or(json!("ok"), |p| p["check"].clone());
     json!({"status": status, "flat_percent": flat, "problems": problems})
+}
+
+/// Advice `held`: a prop that touches a character and neither stands on anything nor carries anything is
+/// probably in its hand. Containers come as `x-back` and `x-front` and are not tools.
+pub(crate) fn held(items: &[SceneItem]) -> Vec<Value> {
+    let find = |id: &str| items.iter().find(|i| i.id == id);
+    let mut out = Vec::new();
+    for prop in items.iter().filter(|i| i.role == Role::Prop) {
+        let Some(holder) = items.iter().find(|c| {
+            c.role == Role::Character && (c.touches.contains(&prop.id) || prop.touches.contains(&c.id))
+        }) else {
+            continue;
+        };
+        let resting = prop.on.as_deref().is_some_and(|on| on != holder.id && find(on).is_some());
+        let carries = items.iter().any(|i| i.on.as_deref() == Some(prop.id.as_str()));
+        if resting || carries || prop.id.ends_with("-front") || prop.id.ends_with("-back") {
+            continue;
+        }
+        out.push(json!({"check": "held", "item": prop.id, "message": format!(
+            "{} touches {}: held things belong in the holder's element, as parts of {}", prop.id, holder.id, holder.id)}));
+    }
+    out
 }
 
 /// Copies of one shape from which an even row reads as stamped, and the size from which each copy is noticed.

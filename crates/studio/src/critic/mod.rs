@@ -26,7 +26,8 @@ const MIN_SHAFT_PIXELS: u32 = 16;
 /// Minimum bloom-changed pixels near emissive sources.
 const MIN_BLOOM_PIXELS: u32 = 4;
 
-/// Validate the report, lint the project, snapshot, update state, decide.
+/// Validate the report, lint the project, snapshot, update state, decide. A `scene.json` beside the blueprint
+/// is snapshotted with its element files.
 pub fn gate(
     project: &Path,
     blueprint: &Path,
@@ -55,6 +56,7 @@ pub fn gate(
                     "restore": state.best.filter(|b| *b != 0),
                     "best": best,
                     "iterations_left": 0,
+                    "next": finish(state.best.filter(|b| *b != 0)),
                 }));
             }
             return Err(err);
@@ -90,6 +92,7 @@ pub fn gate(
     };
 
     let snap = snapshots.join(format!("iter_{}", cur.iter));
+    keep_replaced(snapshots, &[&snap])?;
     write_snapshot(&snap, blueprint, project)?;
 
     let mut out = decide(&state, &cur);
@@ -110,12 +113,35 @@ pub fn gate(
         out.reasons
             .push(format!("lint clean with {} warnings", cur.lint_warnings));
     }
+    let (axis, score) = cur.scores.each().into_iter().min_by_key(|&(_, s)| s).expect("five axes");
+    let fault = if score < state.min_score {
+        format!("Lowest: {axis} ({score})")
+    } else {
+        format!("Scores pass, but: {}", out.reasons.join("; "))
+    };
+    let next = match out.verdict {
+        gate::Verdict::Repair | gate::Verdict::RepairLint => format!(
+            "NOT FINISHED: {} rounds left. {fault}. Fix that, then plan, run preview, scene check, new stranger, and gate again with iteration {}.",
+            out.iterations_left,
+            cur.iter + 1
+        ),
+        _ => finish(out.restore),
+    };
     state.history.push(cur);
     state.best = best_iter(&state.history);
     write_json(state_path, &state)?;
-    Ok(gate_json(&out))
+    let mut value = gate_json(&out);
+    value["next"] = next.into();
+    Ok(value)
 }
 
+fn finish(restore: Option<u8>) -> String {
+    let first = restore.map_or_else(String::new, |n| format!("run `critic restore --iter {n}`, then "));
+    format!("Finish: {first}run ... --stage all")
+}
+
+/// Puts the blueprint, the project and, when snapshotted, `scene.json` and `elements/` back as they were at
+/// gate iteration `iter`. What is replaced is moved or copied to `<snapshots>/replaced_<n>/` first.
 pub fn restore(
     snapshots: &Path,
     iter: u8,
@@ -131,17 +157,37 @@ pub fn restore(
             "restore an iteration that gate already wrote",
         ));
     }
-    fs::copy(snap.join("blueprint.json"), blueprint).map_err(io_err)?;
+    let saved = snap.join(SCENE_DIR);
+    let dir = blueprint.parent().unwrap_or(Path::new("."));
+    let scene = saved.join(SCENE_FILE).is_file();
+    let kept = keep_replaced(snapshots, &[])?;
+    if scene {
+        copy_scene(dir, &kept.join(SCENE_DIR))?;
+    }
+    if blueprint.is_file() {
+        fs::copy(blueprint, kept.join("blueprint.json")).map_err(io_err)?;
+    }
     if project.exists() {
+        copy_dir(project, &kept.join("project"))?;
         fs::remove_dir_all(project).map_err(io_err)?;
     }
+    fs::copy(snap.join("blueprint.json"), blueprint).map_err(io_err)?;
     copy_dir(&snap.join("project"), project)?;
+    if scene {
+        // Element files added since the snapshot would be planned again; they are in `kept`.
+        for path in element_files(dir)? {
+            fs::remove_file(path).map_err(io_err)?;
+        }
+        copy_scene(&saved, dir)?;
+    }
     Ok(json!({
         "ok": true,
         "command": "critic restore",
         "iter": iter,
         "project": project.display().to_string(),
         "blueprint": blueprint.display().to_string(),
+        "scene_restored": scene,
+        "replaced": kept.display().to_string(),
     }))
 }
 
@@ -201,13 +247,57 @@ fn load_state(path: &Path, bp: &Blueprint) -> Result<State, StudioError> {
         .map_err(|e| StudioError::new("E_CRITIC_REPORT", "", e.to_string(), "fix state.json"))
 }
 
-fn write_snapshot(snap: &Path, blueprint: &Path, project: &Path) -> Result<(), StudioError> {
-    if snap.exists() {
-        fs::remove_dir_all(snap).map_err(io_err)?;
+const SCENE_DIR: &str = "scene";
+const SCENE_FILE: &str = "scene.json";
+
+/// A new `<snapshots>/replaced_<n>/`, with each of `dirs` that exists moved into it.
+fn keep_replaced(snapshots: &Path, dirs: &[&Path]) -> Result<PathBuf, StudioError> {
+    let n = (1..).find(|n| !snapshots.join(format!("replaced_{n}")).exists()).expect("a free number");
+    let kept = snapshots.join(format!("replaced_{n}"));
+    let present: Vec<_> = dirs.iter().filter(|d| d.exists()).collect();
+    if dirs.is_empty() || !present.is_empty() {
+        fs::create_dir_all(&kept).map_err(io_err)?;
     }
+    for d in present {
+        fs::rename(d, kept.join(d.file_name().expect("a named directory"))).map_err(io_err)?;
+    }
+    Ok(kept)
+}
+
+fn element_files(dir: &Path) -> Result<Vec<PathBuf>, StudioError> {
+    let elements = dir.join("elements");
+    if !elements.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(elements).map_err(io_err)? {
+        let path = entry.map_err(io_err)?.path();
+        if path.is_file() && path.extension().is_some_and(|e| e == "json") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// Copies `scene.json` and `elements/*.json` of `from`, when there is a scene file.
+fn copy_scene(from: &Path, to: &Path) -> Result<(), StudioError> {
+    if !from.join(SCENE_FILE).is_file() {
+        return Ok(());
+    }
+    fs::create_dir_all(to.join("elements")).map_err(io_err)?;
+    fs::copy(from.join(SCENE_FILE), to.join(SCENE_FILE)).map_err(io_err)?;
+    for path in element_files(from)? {
+        fs::copy(&path, to.join("elements").join(path.file_name().expect("a file"))).map_err(io_err)?;
+    }
+    Ok(())
+}
+
+fn write_snapshot(snap: &Path, blueprint: &Path, project: &Path) -> Result<(), StudioError> {
     fs::create_dir_all(snap).map_err(io_err)?;
     fs::copy(blueprint, snap.join("blueprint.json")).map_err(io_err)?;
-    copy_dir(project, &snap.join("project"))
+    copy_dir(project, &snap.join("project"))?;
+    copy_scene(blueprint.parent().unwrap_or(Path::new(".")), &snap.join(SCENE_DIR))
 }
 
 pub fn copy_dir(src: &Path, dst: &Path) -> Result<(), StudioError> {
@@ -291,44 +381,58 @@ fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
     }
     let emissive = doc.layers.iter().any(|l| l.visible && l.is_emissive);
     if emissive && bp.lighting.bloom.enabled {
-        let on = flatten_lit(doc);
-        let mut off_doc = doc.clone();
-        off_doc.lights.bloom.enabled = false;
-        let off = flatten_lit(&off_doc);
-        let radius = i32::from(bp.lighting.bloom.radius.max(1));
-        let mut near = 0u32;
-        let w = doc.width;
-        let h = doc.height;
-        let mut seeds = Vec::new();
-        for layer in doc.layers.iter().filter(|l| l.visible && l.is_emissive) {
-            for y in 0..h {
-                for x in 0..w {
-                    if layer.pixels.get(x, y).is_some_and(|p| p.a != 0) {
-                        seeds.push((x as i32, y as i32));
-                    }
-                }
-            }
-        }
-        for y in 0..h {
-            for x in 0..w {
-                let i = ((y * w + x) * 4) as usize;
-                if on.as_bytes()[i..i + 4] == off.as_bytes()[i..i + 4] {
-                    continue;
-                }
-                if seeds.iter().any(|(sx, sy)| {
-                    (x as i32 - sx).abs() <= radius && (y as i32 - sy).abs() <= radius
-                }) {
-                    near += 1;
-                }
-            }
+        let mut near = bloom_near(doc, bp.lighting.bloom.radius);
+        // A lamp's own light already lifts what is around it one ramp step, the most a glow may do, so
+        // the glow cannot add to it. Judge the glow without the lamps.
+        if near < MIN_BLOOM_PIXELS && !doc.lights.points.is_empty() {
+            let mut unlamped = doc.clone();
+            unlamped.lights.points.clear();
+            near = bloom_near(&unlamped, bp.lighting.bloom.radius);
         }
         if near < MIN_BLOOM_PIXELS {
             fails.push(format!(
-                "emissive bloom requested but bloom changed {near} neighbourhood pixels: lower bloom.threshold, raise bloom.intensity to 128 or more, or disable bloom"
+                "emissive bloom requested but bloom changed {near} neighbourhood pixels: give the part that shines a material with \"glow\": true in look.materials, \
+                 lower lighting.bloom.threshold, raise bloom.intensity to 128 or more, and keep a surface behind the light; disable bloom only if nothing should glow"
             ));
         }
     }
     fails
+}
+
+/// Pixels near an emissive one that bloom changes.
+fn bloom_near(doc: &Document, radius: u8) -> u32 {
+    let on = flatten_lit(doc);
+    let mut off_doc = doc.clone();
+    off_doc.lights.bloom.enabled = false;
+    let off = flatten_lit(&off_doc);
+    let radius = i32::from(radius.max(1));
+    let mut near = 0u32;
+    let w = doc.width;
+    let h = doc.height;
+    let mut seeds = Vec::new();
+    for layer in doc.layers.iter().filter(|l| l.visible && l.is_emissive) {
+        for y in 0..h {
+            for x in 0..w {
+                if layer.pixels.get(x, y).is_some_and(|p| p.a != 0) {
+                    seeds.push((x as i32, y as i32));
+                }
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            if on.as_bytes()[i..i + 4] == off.as_bytes()[i..i + 4] {
+                continue;
+            }
+            if seeds.iter().any(|(sx, sy)| {
+                (x as i32 - sx).abs() <= radius && (y as i32 - sy).abs() <= radius
+            }) {
+                near += 1;
+            }
+        }
+    }
+    near
 }
 
 fn first(errors: Vec<StudioError>) -> StudioError {

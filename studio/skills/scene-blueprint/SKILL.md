@@ -134,6 +134,7 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 - `depth`: 0 is nearest, 255 farthest. `flip: true` faces the other way. 1 to 24 items.
 - `light` and `shade`: one warm, one cool. `materials`: one colour per material (five tones are derived), or 2 to 8, darkest first (skies need this). At most 16 materials and 64 colours. `glow: true` for light sources.
 - Any other backdrop is an element: `at` `[160, 179]`, `h` 180 in the item; `grid` 180, `outline` false in its `source`. It also needs `research` (1 proportion, 1 fact) and 1 trait.
+- Backdrop drawings must reach past all four canvas edges.
 - Weather: the same, with at least two tones and a small `depth`.
 
 ## Light (`look.lighting`)
