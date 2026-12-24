@@ -43,6 +43,21 @@ struct Body {
 struct Rig {
     #[serde(default)]
     joints: Vec<Joint>,
+    /// Slot (`head`, `tail`, `build`...) to named forms.
+    #[serde(default)]
+    variants: BTreeMap<String, BTreeMap<String, Variant>>,
+}
+
+/// A named form of one slot: the same changes an element could write itself, applied before its own.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Variant {
+    #[serde(default)]
+    pose: BTreeMap<String, Move>,
+    #[serde(default)]
+    remove: Vec<String>,
+    #[serde(default)]
+    parts: Vec<Map<String, Value>>,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +123,9 @@ pub(crate) struct Posed {
     body: String,
     #[serde(default)]
     ramps: BTreeMap<String, String>,
+    /// Slot to form, such as `{"head": "long", "tail": "tuft"}`; `scene bodies` lists them.
+    #[serde(default)]
+    variant: BTreeMap<String, String>,
     #[serde(default)]
     pose: BTreeMap<String, Move>,
     #[serde(default)]
@@ -176,6 +194,9 @@ pub fn catalog() -> Value {
             if b.rig.joints.is_empty() {
                 row["parts"] = b.source.parts.iter().map(|p| p.id.as_str()).collect();
             }
+            if !b.rig.variants.is_empty() {
+                row["variants"] = b.rig.variants.iter().map(|(slot, v)| (slot.clone(), json!(v.keys().collect::<Vec<_>>()))).collect();
+            }
             row
         })
         .collect();
@@ -187,7 +208,7 @@ pub fn catalog() -> Value {
 pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawing, Rigged), Fault> {
     let spec: Posed = serde_json::from_value(source).map_err(|e| {
         format!(
-            "{e}: a `source` with `body` takes only kind, body, ramps, pose, remove, parts, outline, flip; \
+            "{e}: a `source` with `body` takes only kind, body, ramps, variant, pose, remove, parts, outline, flip; \
              a pose entry takes turn, scale, stretch, move, to, bend"
         )
     })?;
@@ -203,6 +224,7 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         }
     };
 
+    let chosen = chosen(&spec, &body)?;
     let mut moves: Vec<Move> = vec![Move::default(); joints.len()];
     for (name, m) in &spec.pose {
         let i = find(name).ok_or_else(|| unknown_joint(name))?;
@@ -233,8 +255,27 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         }
         moves[i] = m.clone();
     }
+    // Sizes multiply and shifts add up over the forms; the last form to set an angle decides it.
+    let mut forms: BTreeMap<&str, Move> = BTreeMap::new();
+    for (name, m) in chosen.iter().flat_map(|v| &v.pose) {
+        let form = forms.entry(name).or_default();
+        form.turn = m.turn.or(form.turn);
+        form.join(&Move { turn: None, ..m.clone() }, false, false);
+    }
+    for (name, form) in &forms {
+        let name = *name;
+        let i = find(name).ok_or_else(|| unknown_joint(name))?;
+        // What the element aims or turns itself wins over the form's angles.
+        let aimed = joints.iter().any(|j| {
+            spec.pose.get(&j.name).is_some_and(|m| m.to.is_some())
+                && (j.name == name || j.limb.as_ref().is_some_and(|l| l.lower == name))
+        });
+        let turned = spec.pose.get(name).is_some_and(|m| m.turn.is_some())
+            || joints[i].limb.as_ref().is_some_and(|l| spec.pose.get(&l.lower).is_some_and(|m| m.turn.is_some()));
+        moves[i].join(form, aimed, turned);
+    }
 
-    let placed = collect(&spec, &body, &unknown_joint)?;
+    let placed = collect(&spec, &body, &chosen, &unknown_joint)?;
     let changed = placed
         .iter()
         .filter(|p| !body.source.parts.iter().any(|q| q.id == p.part.id && q.shape == p.part.shape))
@@ -323,12 +364,57 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         flip: spec.flip,
         quiet: false,
     };
-    let posed = !spec.pose.is_empty();
+    let posed = !spec.pose.is_empty() || !chosen.is_empty();
     Ok((drawing, Rigged { posed, changed, turned, rest_height, height: tall, problems }))
 }
 
-/// The body's parts after `remove`, with the added and replaced ones, in paint order, each with its joint.
-fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) -> Result<Vec<Placed>, Fault> {
+impl Move {
+    /// Adds a form's move: angles and shifts add up, sizes multiply. `aimed`: the element gives this limb a `to`,
+    /// so the form's angles are dropped; `turned`: it turns the limb, so the form's `to` is.
+    fn join(&mut self, form: &Move, aimed: bool, turned: bool) {
+        let percent = |a: Option<i64>, b: Option<i64>| b.map_or(a, |b| Some(a.unwrap_or(100) * b / 100));
+        self.scale = percent(self.scale, form.scale);
+        self.stretch = percent(self.stretch, form.stretch);
+        if let Some([du, dv]) = form.shift {
+            let [u, v] = self.shift.unwrap_or([0, 0]);
+            self.shift = Some([u + du, v + dv]);
+        }
+        if !aimed {
+            if let Some(t) = form.turn {
+                self.turn = Some(self.turn.unwrap_or(0) + t);
+            }
+            if !turned && self.to.is_none() && form.to.is_some() {
+                self.to = form.to;
+                self.bend = self.bend.take().or_else(|| form.bend.clone());
+            }
+        }
+    }
+}
+
+/// The forms named in `variant`, in slot order, with `rest` last: it has the final word on angles and legs.
+fn chosen<'a>(spec: &Posed, body: &'a Body) -> Result<Vec<&'a Variant>, Fault> {
+    let mut picks: Vec<_> = spec.variant.iter().collect();
+    picks.sort_by_key(|(slot, _)| *slot == "rest");
+    picks
+        .into_iter()
+        .map(|(slot, name)| {
+            let slots = &body.rig.variants;
+            let list = |names: Vec<&String>| names.into_iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            let forms = slots.get(slot).ok_or_else(|| {
+                if slots.is_empty() {
+                    format!("body {:?} has no variants: remove `variant`", spec.body)
+                } else {
+                    format!("variant {slot:?} is not in body {:?}; use one of: {}", spec.body, list(slots.keys().collect()))
+                }
+            })?;
+            forms.get(name).ok_or_else(|| format!("variant {slot:?}: {name:?} is unknown; use one of: {}", list(forms.keys().collect())))
+        })
+        .collect()
+}
+
+/// The body's parts with the chosen forms and then the element's own `remove` and `parts` applied, in paint
+/// order, each with its joint.
+fn collect(spec: &Posed, body: &Body, chosen: &[&Variant], unknown_joint: &dyn Fn(&str) -> String) -> Result<Vec<Placed>, Fault> {
     let joints = &body.rig.joints;
     let joint_of = |id: &str| joints.iter().position(|j| j.parts.iter().any(|p| p == id));
     let root = (!joints.is_empty()).then_some(0);
@@ -338,14 +424,42 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
         .iter()
         .map(|p| Placed { part: p.clone(), joint: joint_of(&p.id).or(root), level: false })
         .collect();
+    let mut gone = BTreeSet::new();
+    for v in chosen {
+        change(&mut out, &mut gone, &v.remove, &v.parts, body, spec, unknown_joint)?;
+    }
+    change(&mut out, &mut gone, &spec.remove, &spec.parts, body, spec, unknown_joint)?;
+    // A part clipped to a removed part goes with it.
+    let mut kept = BTreeSet::new();
+    out.retain(|p| {
+        let keep = p.part.clip.as_ref().is_none_or(|c| kept.contains(c) || !gone.contains(c));
+        if keep {
+            kept.insert(p.part.id.clone());
+        }
+        keep
+    });
+    Ok(out)
+}
 
-    for name in &spec.remove {
-        let gone: Vec<String> = if body.source.parts.iter().any(|p| &p.id == name) {
+/// Takes parts out, then adds or replaces parts.
+fn change(
+    out: &mut Vec<Placed>,
+    gone: &mut BTreeSet<String>,
+    remove: &[String],
+    parts: &[Map<String, Value>],
+    body: &Body,
+    spec: &Posed,
+    unknown_joint: &dyn Fn(&str) -> String,
+) -> Result<(), Fault> {
+    let joints = &body.rig.joints;
+    let root = (!joints.is_empty()).then_some(0);
+    for name in remove {
+        let ids: Vec<String> = if out.iter().any(|p| &p.part.id == name) || body.source.parts.iter().any(|p| &p.id == name) {
             vec![name.clone()]
-        } else if let Some(j) = joints.iter().find(|j| &j.name == name) {
-            j.parts.clone()
+        } else if let Some(j) = joints.iter().position(|j| &j.name == name) {
+            out.iter().filter(|p| p.joint == Some(j)).map(|p| p.part.id.clone()).collect()
         } else {
-            let ids: Vec<_> = body.source.parts.iter().map(|p| p.id.as_str()).collect();
+            let ids: Vec<_> = out.iter().map(|p| p.part.id.as_str()).collect();
             let names: Vec<_> = joints.iter().map(|j| j.name.as_str()).collect();
             return Err(format!(
                 "remove {name:?}: body {:?} has no such part or joint; parts: {}; joints: {}",
@@ -354,10 +468,11 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
                 names.join(", ")
             ));
         };
-        out.retain(|p| !gone.contains(&p.part.id));
+        out.retain(|p| !ids.contains(&p.part.id));
+        gone.extend(ids);
     }
 
-    for entry in &spec.parts {
+    for entry in parts {
         let mut entry = entry.clone();
         let on = entry.remove("on");
         let behind = entry.remove("behind");
@@ -405,37 +520,18 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
             }
             // Several parts behind the whole body keep the order they were written in.
             (None, Some(0)) => {
-                let first = out.iter().take_while(|p| spec_behind_all(spec, &p.part.id)).count();
+                let first = out.iter().take_while(|p| behind_all(parts, &p.part.id)).count();
                 out.insert(first, new);
             }
             (None, Some(at)) => out.insert(at, new),
             (None, None) => out.push(new),
         }
     }
-    // A part clipped to a removed part goes with it.
-    let mut kept = BTreeSet::new();
-    out.retain(|p| {
-        let keep = p.part.clip.as_ref().is_none_or(|c| kept.contains(c) || !spec.remove_covers(body, c));
-        if keep {
-            kept.insert(p.part.id.clone());
-        }
-        keep
-    });
-    Ok(out)
+    Ok(())
 }
 
-fn spec_behind_all(spec: &Posed, id: &str) -> bool {
-    spec.parts
-        .iter()
-        .any(|p| p.get("id").and_then(Value::as_str) == Some(id) && p.get("behind") == Some(&Value::Bool(true)))
-}
-
-impl Posed {
-    fn remove_covers(&self, body: &Body, id: &str) -> bool {
-        self.remove.iter().any(|n| {
-            n == id || body.rig.joints.iter().any(|j| &j.name == n && j.parts.iter().any(|p| p == id))
-        })
-    }
+fn behind_all(parts: &[Map<String, Value>], id: &str) -> bool {
+    parts.iter().any(|p| p.get("id").and_then(Value::as_str) == Some(id) && p.get("behind") == Some(&Value::Bool(true)))
 }
 
 /// Renames ramps and checks that every part ends up with a material of the scene.
@@ -606,9 +702,10 @@ fn solve(joints: &[Joint], moves: &[Move], drop: i64) -> (Vec<Xf>, Vec<Value>) {
                 xf.rot = turn(between(upper_bone, (mid.0 - pivot.0, mid.1 - pivot.1)), xf.rot);
                 let lower_turn = between(lower_bone, (hand.0 - mid.0, hand.1 - mid.1));
                 aimed.insert(k, turn(lower_turn, lower.rot));
-                if (want - d).abs() > SUB / 2 {
-                    let unit_of = |v: i64| (v + SUB / 2).div_euclid(SUB);
-                    let got = [unit_of(hand.0 + off.0), unit_of(hand.1 + off.1 + drop)];
+                let unit_of = |v: i64| (v + SUB / 2).div_euclid(SUB);
+                let got = [unit_of(hand.0 + off.0), unit_of(hand.1 + off.1 + drop)];
+                // A miss that rounds to the point asked for is no miss.
+                if (want - d).abs() > SUB / 2 && got != target {
                     let top = [unit_of(pivot.0), unit_of(pivot.1 + drop)];
                     let (side_word, reach) = if want > d { ("far", a + b) } else { ("near", (a - b).abs()) };
                     problems.push(problem(

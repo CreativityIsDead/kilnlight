@@ -73,21 +73,27 @@ fn with_shade_floor_the_key_sets_the_highlights() {
 }
 
 #[test]
-fn a_soft_pool_has_a_broken_edge_and_lifts_its_heart() {
-    let pool = PointLight { x: 40, y: 16, height: 20, radius: 40, color: Rgba8 { r: 255, g: 255, b: 255, a: 255 }, intensity: 255 };
-    let base = Lights { points: vec![pool], ..lights(120, None) };
-    let hard = render_lit(&doc(16, base.clone()));
-    let soft = render_lit(&doc(16, Lights { soft_pools: true, ..base }));
-    // The heart is one step above what the light alone gives.
-    assert!(soft[0].get(40, 16).unwrap().r > hard[0].get(40, 16).unwrap().r);
-    // Far from the light nothing changes.
-    assert_eq!(soft[0].get(79, 0), hard[0].get(79, 0));
-    // The edge is broken: inside one material's column, some row changes tone more than once.
-    let broken = (0..32).any(|y| {
-        (0..5).any(|c| {
-            let row: Vec<u8> = (c * 16..c * 16 + 16).map(|x| soft[0].get(x, y).unwrap().r).collect();
-            row.windows(2).filter(|w| w[0] != w[1]).count() >= 2
-        })
-    });
-    assert!(broken);
+fn a_soft_pool_fades_without_a_ring() {
+    let pool = PointLight { x: 128, y: 16, height: 40, radius: 120, color: Rgba8 { r: 255, g: 255, b: 255, a: 255 }, intensity: 255 };
+    // One tone, 256 wide, in the dark: every change of tone is the light's.
+    let mut wall = doc(52, Lights { points: vec![pool], bands: 2, soft_pools: true, ..lights(100, None) });
+    let (w, h) = (wall.layers[0].pixels.width(), 32);
+    for y in 0..h {
+        for x in 0..w {
+            wall.layers[0].pixels.set(x, y, Rgba8 { r: 110, g: 110, b: 110, a: 255 }).unwrap();
+        }
+    }
+    wall.layers[0].casts_shadow = false;
+    let lit = render_lit(&wall);
+    let mean = |x0: u32| (0..8).flat_map(|y| (0..8).map(move |x| (x0 + x, 12 + y))).map(|(x, y)| u32::from(lit[0].get(x, y).unwrap().r)).sum::<u32>() / 64;
+    let fall: Vec<u32> = (16..=31).map(|i| mean(i * 8)).collect();
+    // Brighter at the heart than painted, never brighter further out, and no jump of a whole ramp step.
+    assert!(fall[0] > 110, "{fall:?}");
+    assert!(fall.windows(2).all(|p| p[1] <= p[0] && p[0] - p[1] < 40), "{fall:?}");
+    assert!(fall[15] < fall[0] / 2, "{fall:?}");
+    // The opt-in only: without it the same light keeps its bands.
+    wall.lights.soft_pools = false;
+    let hard = render_lit(&wall);
+    let tones: std::collections::BTreeSet<u8> = (128..248).map(|x| hard[0].get(x, 16).unwrap().r).collect();
+    assert!(tones.len() <= 3);
 }

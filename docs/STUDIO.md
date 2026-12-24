@@ -55,8 +55,8 @@ Drawing coordinates, widths, `at`, `h` and pose values may be written with fract
 Scenes and blueprints without a `look` are unaffected by all of these.
 
 - **Contact shadows** are one `ground_shadow` layer under the standing items. Length and direction follow the key light.
-- **Lights.** The scene sets two opt-in `lighting` fields, both default false. `soft_pools` (set when there are point lights) breaks the falloff band edges and lifts the inner pool one ramp step. `shade_floor` keeps shadow-casting layers from dropping far down their ramp on the dark side, and scales their tone contrast with the key strength against ambient, so key intensity stays visible.
-- **Glows.** Ramp snapping follows the light factor, so a bloom that only tints would vanish. With `shade_floor`, bloom never darkens, and where its weight is 64 or more a pixel goes one ramp step up (one step in total with a light pool).
+- **Lights.** The scene sets two opt-in `lighting` fields, both default false. `soft_pools` (set when there are point lights) takes point lights out of the `bands` and spreads them over the ramp with 8 by 8 ordered dither along the whole radius, up to one ramp step beyond the painted tone at the heart. On shadow-casting layers the dither is narrow, so faces stay clean. `shade_floor` keeps shadow-casting layers from dropping far down their ramp on the dark side, and scales their tone contrast with the key strength against ambient, so key intensity stays visible.
+- **Glows.** Ramp snapping follows the light factor, so a bloom that only tints would vanish. With `shade_floor`, bloom never darkens, and where its weight is 64 or more a pixel goes one ramp step up, on top of any light pool.
 - **Narrow ramps.** A material of 2 to 4 given colours whose luma span is under 64, used by no backdrop, gets up to two darker tones.
 - **Backdrop drawings** are built `quiet`, so wall textures do not compete with the subjects.
 
@@ -91,20 +91,23 @@ The engine checks the form only. It cannot tell whether a fact or an address is 
 
 A drawing `source` may name a body instead of listing parts:
 
-`{kind: "drawing", body, ramps?, pose?, remove?, parts?, outline?, flip?}`
+`{kind: "drawing", body, ramps?, variant?, pose?, remove?, parts?, outline?, flip?}`
 
 | field | meaning |
 |---|---|
 | `ramps` | plan ramp name to scene material |
+| `variant` | slot to a named form, such as `{"head": "long", "tail": "tuft"}` |
 | `pose` | joint name to `{turn, scale, stretch, move, to, bend}`. `turn` is degrees clockwise; `to` `[u, v]` places the wrist, sole or paw of a limb's top joint, and elbow and knee bend to suit |
 | `parts` | parts added, or replaced by id. `on` names the joint a part follows, `behind` sets paint order, `level: true` keeps a carried thing upright |
 | `remove` | part ids, or joint names (that joint's own parts only) |
 
-Added parts are written in the plan's rest coordinates. The lowest point of the posed figure is put on the ground, and `to` points are read in that final frame. The result is an ordinary drawing: the blueprint and the renderer never see a joint. Sizes in `research.proportions` are compared with the unposed height, turned or reached parts are not measured, and `aspect` is not checked. A `to` out of range is a `reach` problem that names a point that works. `kilnlight-studio scene bodies` lists every body's joints, part ids and ramps.
+Added parts are written in the plan's rest coordinates. The lowest point of the posed figure is put on the ground, and `to` points are read in that final frame. The result is an ordinary drawing: the blueprint and the renderer never see a joint. Sizes in `research.proportions` are compared with the unposed height, turned or reached parts are not measured, and `aspect` is not checked. A `to` out of range is a `reach` problem that names a point that works. `kilnlight-studio scene bodies` lists every body's joints, part ids, ramps and variants.
+
+A form is a small patch in the body file, `rig.variants.<slot>.<form>: {pose?, parts?, remove?}`, in the same terms an element uses, so a new form needs no Rust. Forms are applied in slot order with `rest` last, then the element's own `remove`, `parts` and `pose`. Sizes multiply and shifts add up. The last form that sets a joint's angle decides it, and the element's `turn` is added to that; the element's `to` replaces a form's angles on that limb. Names describe shapes, never species. `quadruped` has slots for head, ears, horns, neck, back, tail, build, legs, feet and rest (`lying`, `curled`, `sitting`); `biped` and `seated-biped` have build, hair and beard. Hair and beard forms use the ramp `hair`. Biped builds scale the torso joint, so clothes added `on` it fit every build.
 
 ### See-through parts
 
-`cover` (5..=95) on a part paints about that percent of its pixels in slanted, uneven clumps (deterministic value noise) that thin at the edge: smoke, dust, mist, glass. Such a part has no outline, contact shade or cast shadow, and does not hide or outline what is behind it.
+`cover` (5..=95) on a part is its density: smoke, dust, mist, glass. The density is highest in the middle, thins out over the whole way to the edge and swells slowly (deterministic value noise). It is painted in three strengths (20, 40 and 65 percent) with 8 by 8 ordered dither between neighbouring ones. At build time each pixel becomes that mixture of its own colour and the colour beneath it, added to the palette with `veil-on-N` ramps, so light moves both alike. When the palette is full (256 colours), the nearest existing colour is used. Over nothing it stays plain. Such a part has no outline, contact shade or cast shadow, and does not hide or outline what is behind it.
 
 Limits: title 1..=80 characters, brief 1..=500, beat 1..=200, 1 to 24 items, subject 1..=40, ids are unique slugs. `brief` is copied from the user's words exactly. `plan` writes it to the blueprint prompt, and `scene check` compares the items with it, so a reworded brief can hide a missing subject. `omit` lists subject words that appear in the brief but are left out on purpose (for example `["sign"]` for "no sign of life"). Use it only for false hits or agreed exclusions.
 

@@ -170,6 +170,71 @@ fn bad_names_list_the_valid_ones() {
     fails("ramp", ramp, &["\"velvet\"", "coat"]);
 }
 
+/// `scene bodies` lists every form. Each loads by its own and with every build and rest, without a problem.
+#[test]
+fn every_variant_works_with_every_build_and_rest() {
+    let catalog = kilnlight_studio::rig::catalog();
+    let mut seen = 0;
+    for name in ["quadruped", "biped", "seated-biped"] {
+        let row = catalog["bodies"].as_array().unwrap().iter().find(|b| b["body"] == name).unwrap();
+        let slots = row["variants"].as_object().unwrap();
+        let names = |slot: &str| -> Vec<String> {
+            let forms = slots.get(slot).and_then(Value::as_array);
+            forms.into_iter().flatten().map(|v| v.as_str().unwrap().to_string()).collect()
+        };
+        let mut ramps = json!({"main": "fur", "accent": "cream", "dark": "leather"});
+        if name != "quadruped" {
+            ramps["skin"] = "skin".into();
+        }
+        let mut check = |variant: Value| {
+            let mut ramps = ramps.clone();
+            if variant.get("hair").or(variant.get("beard")).is_some_and(|v| v != "none") {
+                ramps["hair"] = "iron".into();
+            }
+            let source = json!({"kind": "drawing", "body": name, "ramps": ramps, "variant": variant});
+            let spec = load("variant", &source).unwrap_or_else(|e| panic!("{name} {variant}: {e}"));
+            let rigged = spec.items[0].rigged.as_ref().unwrap();
+            assert!(rigged.problems.is_empty() && rigged.posed, "{name} {variant}: {:?}", rigged.problems);
+            seen += 1;
+        };
+        for slot in slots.keys() {
+            for form in names(slot) {
+                check(json!({slot: form}));
+                for other in ["build", "rest"].iter().filter(|o| *o != slot) {
+                    for second in names(other) {
+                        check(json!({slot: form, *other: second}));
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 400, "{seen}");
+}
+
+/// The forms change the figure, `rest` decides the angles, and the element's own pose comes on top.
+#[test]
+fn a_variant_is_a_starting_point() {
+    let animal = |variant: Value, pose: Value| {
+        json!({"kind": "drawing", "body": "quadruped", "ramps": {"main": "fur", "accent": "cream", "dark": "leather"},
+            "variant": variant, "pose": pose, "parts": [mark("tail", [-16, 28])]})
+    };
+    let height = |name: &str, variant: Value| load(name, &animal(variant, json!({}))).unwrap().items[0].rigged.as_ref().unwrap().height;
+    let plain = height("v-plain", json!({}));
+    assert!(height("v-tall", json!({"build": "tall", "neck": "long"})) > plain * 5 / 4);
+    assert!(height("v-lying", json!({"rest": "lying"})) < plain * 9 / 10);
+    // The element's reach wins over the form's legs.
+    let spec = load("v-reach", &animal(json!({"legs": "long"}), json!({"leg-near-front": {"to": [20, 64]}}))).unwrap();
+    assert!(spec.items[0].rigged.as_ref().unwrap().problems.is_empty());
+    let fails = |name: &str, variant: Value, needles: &[&str]| {
+        let message = load(name, &animal(variant, json!({}))).expect_err(name);
+        for n in needles {
+            assert!(message.contains(n), "{name}: {message}");
+        }
+    };
+    fails("v-slot", json!({"beak": "long"}), &["\"beak\"", "head", "tail"]);
+    fails("v-form", json!({"tail": "fox"}), &["\"fox\"", "brush", "tuft"]);
+}
+
 /// Every `json` block of the element-artist skill is a `source` that loads and passes as written.
 #[test]
 fn the_skill_examples_pass() {

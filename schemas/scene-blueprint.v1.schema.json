@@ -660,7 +660,7 @@
           "$ref": "#/$defs/SnapMode"
         },
         "soft_pools": {
-          "description": "Point light band edges are ordered-dithered, and the heart of each pool lifts ramp colours one step\n(scenes with a `look`).",
+          "description": "Point lights skip `bands` and spread over the ramp with ordered dither along their whole radius, and the\nheart of each pool lifts ramp colours one step (scenes with a `look`).",
           "type": "boolean"
         }
       }
@@ -744,7 +744,7 @@
           "default": null
         },
         "cover": {
-          "description": "5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,\nlight beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.",
+          "description": "5..=95: density in percent of a see-through part that tints what is behind it, fading at the edge: dust, smoke, mist, spray,\nlight beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.",
           "type": [
             "integer",
             "null"

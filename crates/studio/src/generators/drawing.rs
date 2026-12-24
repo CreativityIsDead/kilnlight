@@ -4,6 +4,7 @@
 use super::prims::{SUB, ellipse_pts, fill_poly, shade};
 use crate::blueprint::{Drawing, Part, Shape, Texture};
 use crate::hash::fnv1a64;
+use kilnlight_light::dither::rank8;
 use kilnlight_core::{color::Rgba8, pixels::PixelBuffer};
 use std::collections::BTreeMap;
 
@@ -21,7 +22,12 @@ pub struct Cell {
     pub body: bool,
     /// Painted by a `cover` part: see-through, so it hides and outlines nothing.
     pub soft: bool,
+    /// How strongly a see-through pixel tints what is behind it, percent: one of [`VEILS`]. 0 when solid.
+    pub veil: u8,
 }
+
+/// The strengths of a see-through pixel. Dither only ever mixes neighbours, so no step shows as a dot grid.
+pub const VEILS: [u8; 4] = [0, 20, 40, 65];
 
 type Pt = (i64, i64);
 
@@ -294,6 +300,7 @@ fn paint(
         };
         (base + grain(part.texture, x - x0, y - y0, index, quiet)).clamp(0, i64::from(LEVELS) - 1) as u8
     };
+    let depths = part.cover.map(|_| depths(&solid, (x0, y0, x1, y1), (wi, hi)));
     let mut touched = Vec::new();
     for y in y0..=y1 {
         for x in x0..=x1 {
@@ -305,10 +312,17 @@ fn paint(
                     continue;
                 }
             }
-            if part.cover.is_some_and(|c| !veiled(&solid, (x, y), (wi, hi), side, c, index)) {
-                continue;
+            let mut veil = 0;
+            if let (Some(cover), Some(depths)) = (part.cover, &depths) {
+                let depth = depths[((y - y0) * (x1 - x0 + 1) + x - x0) as usize];
+                veil = density(x, y, depth, side, cover, index);
+                if veil == 0 {
+                    continue;
+                }
+                // Overlapping clouds add up instead of cutting holes in each other.
+                veil = veil.max(out[at(x, y)].map_or(0, |o| o.veil));
             }
-            touched.push((at(x, y), Cell { part: index, level: level(x, y), body: true, soft: part.cover.is_some() }));
+            touched.push((at(x, y), Cell { part: index, level: level(x, y), body: true, soft: veil > 0, veil }));
         }
     }
     // Contact shade: what the part sits on gets darker around it, so parts of one ramp stay apart.
@@ -331,35 +345,73 @@ fn paint(
     }
 }
 
-/// Whether a `cover` part paints this pixel: drifting clumps, thinner towards the shape's edge.
-fn veiled(solid: &dyn Fn(i64, i64) -> bool, (x, y): (i64, i64), (w, h): (i64, i64), side: i64, cover: u8, salt: u16) -> bool {
-    let fade = (side / 3).clamp(1, 8);
-    let depth = (1..fade)
-        .find(|&d| {
-            [(d, 0), (-d, 0), (0, d), (0, -d)].iter().any(|(dx, dy)| !solid_or_edge(solid, x + dx, y + dy, w, h))
-        })
-        .unwrap_or(fade);
-    let here = i64::from(cover) * (depth + 1) / (fade + 1);
-    haze(x, y, salt) < here
+/// Distance of every pixel in `b` (inclusive) to the edge of the shape, in thirds of a pixel: a two-pass 3-4
+/// chamfer. The canvas edge is no edge, so a cropped cloud does not thin out at the frame.
+fn depths(solid: &dyn Fn(i64, i64) -> bool, b: (i64, i64, i64, i64), (w, h): (i64, i64)) -> Vec<i64> {
+    const FAR: i64 = 1 << 20;
+    let (x0, y0, x1, y1) = b;
+    let cols = x1 - x0 + 1;
+    let mut out: Vec<i64> = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).map(|(x, y)| if solid(x, y) { FAR } else { 0 }).collect();
+    let mut pass = |xs: &[i64], ys: &[i64], step: i64| {
+        for &y in ys {
+            for &x in xs {
+                let i = ((y - y0) * cols + x - x0) as usize;
+                for (dx, dy, cost) in [(-step, 0, 3), (0, -step, 3), (-step, -step, 4), (step, -step, 4)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    let there = if (x0..=x1).contains(&nx) && (y0..=y1).contains(&ny) {
+                        out[((ny - y0) * cols + nx - x0) as usize]
+                    } else if nx < 0 || ny < 0 || nx >= w || ny >= h {
+                        FAR
+                    } else {
+                        0
+                    };
+                    out[i] = out[i].min(there + cost);
+                }
+            }
+        }
+    };
+    let (mut xs, mut ys): (Vec<i64>, Vec<i64>) = ((x0..=x1).collect(), (y0..=y1).collect());
+    pass(&xs, &ys, 1);
+    xs.reverse();
+    ys.reverse();
+    pass(&xs, &ys, -1);
+    out
 }
 
-/// A value in 0..100 that varies smoothly in slanted, stretched clumps with a little grain: two octaves of
-/// integer value noise, stretched back out to fill the range.
+/// Strength with which a `cover` part paints this pixel, one of [`VEILS`]. A dense core thins out over the
+/// whole way to the edge, uneven like a cloud, and ordered dither carries every step of that.
+fn density(x: i64, y: i64, depth: i64, side: i64, cover: u8, salt: u16) -> u8 {
+    let fade = (side * 3 / 2).clamp(3, 72);
+    let d = depth.min(fade);
+    // Smoothstep, 0..=1000.
+    let rise = d * d * (3 * fade - 2 * d) * 1000 / (fade * fade * fade);
+    let here = i64::from(cover) * rise * (45 + haze(x, y, salt) * 110 / 100) / 100_000;
+    if here < 2 {
+        return 0;
+    }
+    let low = VEILS.iter().rposition(|&v| i64::from(v) <= here).unwrap_or(0);
+    let Some(&next) = VEILS.get(low + 1) else { return VEILS[low] };
+    let gap = i64::from(next - VEILS[low]);
+    if (here - i64::from(VEILS[low])) * 64 > gap * i64::from(rank8(x as u32, y as u32)) + gap / 2 { next } else { VEILS[low] }
+}
+
+/// A value in 0..100 that swells and sinks slowly over wide, flat billows: two octaves of integer value noise.
 fn haze(x: i64, y: i64, salt: u16) -> i64 {
     let octave = |x: i64, y: i64, (cw, ch): (i64, i64)| {
         let lattice = |i: i64, j: i64| {
             ((fnv1a64(&[&i.to_le_bytes(), &j.to_le_bytes(), &salt.to_le_bytes(), &cw.to_le_bytes()]) >> 24) % 100) as i64
         };
+        let ease = |f: i64, n: i64| f * f * (3 * n - 2 * f) * 256 / (n * n * n);
         let (i, j) = (x.div_euclid(cw), y.div_euclid(ch));
-        let (fx, fy) = (x.rem_euclid(cw), y.rem_euclid(ch));
-        let top = lattice(i, j) * (cw - fx) + lattice(i + 1, j) * fx;
-        let low = lattice(i, j + 1) * (cw - fx) + lattice(i + 1, j + 1) * fx;
-        (top * (ch - fy) + low * fy) / (cw * ch)
+        let (fx, fy) = (ease(x.rem_euclid(cw), cw), ease(y.rem_euclid(ch), ch));
+        let top = lattice(i, j) * (256 - fx) + lattice(i + 1, j) * fx;
+        let low = lattice(i, j + 1) * (256 - fx) + lattice(i + 1, j + 1) * fx;
+        (top * (256 - fy) + low * fy) / (256 * 256)
     };
-    // Rows slide sideways, so the clumps trail instead of standing in a grid.
+    // Rows slide sideways, so the billows trail instead of standing in a grid.
     let u = x + y;
-    let v = (octave(u, y, (9, 4)) * 2 + octave(u, y, (3, 2))) / 3;
-    (50 + (v - 50) * 2).clamp(0, 99)
+    let v = (octave(u, y, (30, 11)) * 2 + octave(u, y, (13, 6))) / 3;
+    (50 + (v - 50) * 3 / 2).clamp(0, 99)
 }
 
 /// Outside the canvas counts as solid, so a cropped part gets no false edge at the frame.

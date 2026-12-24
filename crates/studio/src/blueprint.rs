@@ -457,7 +457,7 @@ pub struct Part {
     #[serde(default, deserialize_with = "crate::num::round")]
     #[schemars(with = "Option<[f64; 3]>")]
     pub spin: Option<[i16; 3]>,
-    /// 5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,
+    /// 5..=95: density in percent of a see-through part that tints what is behind it, fading at the edge: dust, smoke, mist, spray,
     /// light beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<u8>,

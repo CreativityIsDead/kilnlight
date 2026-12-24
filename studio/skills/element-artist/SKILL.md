@@ -23,10 +23,22 @@ Has a body plan? Name it in `body` and move its joints. Never copy its parts: li
 |---|---|
 | `body` | plan name |
 | `ramps` | `{plan ramp: material}`. biped: `main` top and sleeves, `dark` legs and hair, `accent` shoes, belt, collar, `skin`. Others: `main`, `accent`, `dark` |
+| `variant` | `{slot: form}`: ready heads, tails, builds, below |
 | `pose` | `{joint: move}`, moves below |
 | `parts` | parts to add, or to replace (same id) |
 | `remove` | part ids, or joint names (children stay: list each, such as `arm-far`, `forearm-far`, `hand-far`) |
 | `flip`, `outline` | face left; dark edge line |
+
+### `variant`: choose the form first
+
+The plain plan is nobody in particular. Compare your subject's outline with these forms and pick one in every slot that differs. Then pose.
+
+| plan | slot: forms |
+|---|---|
+| quadruped | `head`: blunt, long, round, snout, trunk, wedge. `ears`: drooping, fan, leaf, long, pointed, round. `horns`: branched, coiled, curved, straight. `neck`: long, maned, ruff, short. `back`: fleece, hump, humps, shell, spines. `tail`: brush, heavy, plume, stub, thin, tuft. `build`: hunched, lean, low, massive, stocky, tall. `legs`: long, short. `feet`: hooves, paws. `rest`: curled (asleep), lying, sitting |
+| biped, seated-biped | `build`: broad, child, slim, stooped, stout. `hair`: bun, curly, fringe, long, none, short. `beard`: full, long, moustache |
+
+Hair and beard forms use the ramp `hair`: map it.
 
 | move | meaning |
 |---|---|
@@ -83,16 +95,17 @@ Write an added part in **rest** coordinates (table above), as if nobody had move
 ]}
 ```
 
-## Example 2: trotting long dog with short legs (`stretch`, `scale`)
+## Example 2: trotting long animal with short legs
 
 ```json
-{"kind": "drawing", "body": "quadruped", "ramps": {"main": "fur", "accent": "cream", "dark": "leather"}, "remove": ["ear-far"],
-"pose": {"body": {"stretch": 125}, "leg-near-front": {"to": [26, 63], "stretch": 70}, "shin-near-front": {"stretch": 70}, "leg-far-front": {"to": [10, 62], "stretch": 70}, "shin-far-front": {"stretch": 70}, "leg-near-hind": {"to": [-10, 64], "stretch": 70}, "shin-near-hind": {"stretch": 70}, "leg-far-hind": {"to": [-20, 60], "stretch": 70}, "shin-far-hind": {"stretch": 70}, "muzzle": {"scale": 115}, "tail": {"turn": 20}}}
+{"kind": "drawing", "body": "quadruped", "ramps": {"main": "fur", "accent": "cream", "dark": "leather"},
+"variant": {"head": "wedge", "ears": "drooping", "tail": "thin", "legs": "short"},
+"pose": {"body": {"stretch": 125}, "leg-near-front": {"to": [26, 63]}, "leg-far-front": {"to": [10, 62]}, "leg-near-hind": {"to": [-10, 64]}, "leg-far-hind": {"to": [-20, 60]}}}
 ```
 
 ## Smoke, dust, steam, glass: `cover`
 
-`"cover": 45` makes a part see-through (percent of pixels painted, 5 to 95). Use 30 to 60. No outline. Works in any part.
+`"cover": 45` makes a part see-through (density in percent, 5 to 95; use 30 to 60). It tints what is behind it and fades out towards its edge, so draw it large.
 
 ```json
 {"kind": "drawing", "grid": 64,
