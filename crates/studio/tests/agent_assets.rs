@@ -207,3 +207,27 @@ fn the_worked_example_and_the_octopus_bar_pass_the_critic_gate() {
     gates_clean("snail", &spec);
     gates_clean("octopus", &parse_scene(&fs::read(root().join("studio/scenes/octopus-bar.scene.json")).unwrap()).unwrap());
 }
+
+/// The director is a loop around `next`, and its time table names every light recipe the skill lists.
+#[test]
+fn the_director_loops_on_next_and_the_recipes_are_real() {
+    let read = |p: &str| fs::read_to_string(root().join(p)).unwrap();
+    assert!(studio_usage().contains("  next --scene "));
+    let director = read("studio/agents/creative-director.md");
+    assert!(director.contains("kilnlight-studio next --scene scene.json") && director.contains("only when it prints `DONE`"));
+    let skill = read("studio/skills/scene-blueprint/SKILL.md");
+    for recipe in kilnlight_studio::look::Recipe::ALL {
+        let name = serde_json::to_value(recipe).unwrap();
+        let name = format!("`{}`", name.as_str().unwrap());
+        assert!(director.contains(&name) && skill.contains(&name), "{name}");
+    }
+}
+
+/// Small models lose the thread in long instructions: the agent files and the three main skills stay this short.
+#[test]
+fn the_instructions_stay_short() {
+    let files = ["agents/creative-director.md", "agents/researcher.md", "agents/element-artist.md",
+        "skills/art-critic/SKILL.md", "skills/element-artist/SKILL.md", "skills/scene-blueprint/SKILL.md"];
+    let bytes: u64 = files.iter().map(|f| fs::metadata(root().join("studio").join(f)).unwrap().len()).sum();
+    assert!(bytes <= 33_192, "{bytes}");
+}

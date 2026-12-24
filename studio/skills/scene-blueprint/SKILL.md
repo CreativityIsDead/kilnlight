@@ -127,7 +127,7 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 
 ## `scene.json` rules
 
-- Every item except a `backdrop` needs `real_cm` (true height in centimetres, as posed) and `on` (the `id` of an item in this file, or `"air"` if it flies or hangs). `"touches": ["id"]` lists what it must touch. If the check reports a wrong scale, change `h` or the placement, never `real_cm`.
+- Every item except a `backdrop` needs `real_cm` (true height in centimetres, as posed) and `on` (the `id` of an item in this file, or `"air"` if it flies or hangs). `"touches": ["id"]` lists what it must touch. The main subject sets the scale; things near the horizon are smaller.
 - Shadows are automatic under each thing that is `on` a backdrop. Never draw them.
 - `brief`: the user's exact words. Each meaningful word is in an item's `subject` (at most 40 characters) or a key of `expressed`.
 - `role`: `character`, `creature`, `prop`, `backdrop`. `plane`: `sky_backdrop`, `far_silhouette`, `mid_architecture`, `mid_props`, `lighting_fx`, `foreground_frame`.
@@ -139,6 +139,7 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 
 ## Light (`look.lighting`)
 
+- `"recipe"`: `noon`, `overcast`, `golden`, `dusk`, `night_lamp`, `night_moon`, `indoor_day`, `indoor_fire`. It sets everything but `points`. A field you write replaces that field.
 - `key` `direction` is `[right, up, towards viewer]`. A point light's `x`, `y` are canvas pixels.
 - `"haze": {"enabled": true, "color": "#8090a8", "near": 60, "far": 240, "max_strength": 140}` fades far layers.
 - `"shadows": {"enabled": true}`: near things shade what is behind them.
@@ -146,6 +147,4 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 
 ## `scene check`
 
-First run `kilnlight-studio scene validate --scene scene.json`: every file fault at once.
-
-Each entry of `problems` says what to change. `brief.status` not `ok`: claim the listed words. `tone.status` not `ok`: lighten materials, `light` or `ambient`. `blank`: add colours to the ramp, quiet texture, or something in front. `no_focal`: raise the main subject's `h`.
+`kilnlight-studio scene validate --scene scene.json` lists every file fault at once. Each entry of `problems` says what to change; `set` is the field and value.

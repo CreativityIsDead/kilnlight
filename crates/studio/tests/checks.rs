@@ -218,7 +218,7 @@ fn blank_names_the_flat_area() {
     assert_eq!(report["composition"]["status"], "blank");
     let m = report["composition"]["problems"][0]["message"].as_str().unwrap();
     assert!(m.contains("100%") && m.contains("x 0..319"), "{m}");
-    assert!(m.contains("painted by back") && m.contains("(1)") && m.contains("look.lighting.points"), "{m}");
+    assert!(m.contains("painted by back") && m.contains("Draw 6 or more shapes"), "{m}");
     assert_eq!(check(&scene(&[]))["composition"]["status"], "ok");
 }
 

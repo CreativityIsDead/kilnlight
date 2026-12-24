@@ -42,7 +42,11 @@ Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.js
 
 `look` is the scene's colour recipe: `canvas`, `seed`, `light`, `shade`, `unity` (0..=60, default 20), `materials` (name to `{colors, glow?, note?}`) and optional `lighting`. One material colour becomes a five-tone ramp that leans to `light` at the top and `shade` at the bottom. 2 to 8 colours are used as given. With a `look`, the palette, canvas, seed and lighting come from it, `--base` may be left out, and `snap` is always `ramp`, so a lit pixel never changes material. `scene check` then also fails on brief words that no item, `omit` or `expressed` entry claims.
 
-`traits` lists what makes a subject recognisable, each with the drawing parts that show it. In a scene with a `look`, a drawn character or creature needs 3 and any other drawing 1. `scene check` reports a trait as missing when one of its parts shows fewer than 3 pixels.
+### Light recipes
+
+`look.lighting.recipe` names a ready-made light: `noon`, `overcast`, `golden`, `dusk`, `night_lamp`, `night_moon`, `indoor_day`, `indoor_fire`. It sets ambient, key, bands, haze, shadows and bloom. The sun or lamp takes the colour of `look.light`; at night the key is moonlight. It sets no `points`, and bloom stays off when no material glows. Any lighting field given beside it replaces that field as a whole. `scene plan` writes the numbers out, so a blueprint never names a recipe. `tests/recipes.rs` checks each one with five mid-tone colours: at least three tones 10 luma apart, and no failed check. The daylight recipes give a subject nearly the same tones; they differ in haze and in the direction of light and shadow.
+
+`traits` lists what makes a subject recognisable, each with the drawing parts that show it. In a scene with a `look`, a drawn character or creature needs 3 and any other drawing 1. `scene check` reports a trait as missing when one of its parts shows fewer than 3 pixels. In a scene with a `look`, two things count as shown as well: a surface under its own markings (parts clipped to it, or parts of the same material over at least a quarter of its area), and a trait of 4 or more parts of which half show.
 
 Drawing coordinates, widths, `at`, `h` and pose values may be written with fractions. They are rounded half away from zero when the file is read, so everything after that is integer; numbers over 1,000,000 or outside the field's range are refused.
 
@@ -126,22 +130,29 @@ Base templates: `blueprint new --template dusk-coast` is a 320 by 180 coast back
 
 `passed` is true only when every item is `ok`, `tone.status` is `ok` and `missing_subjects` is empty. Exit code 3 otherwise.
 
-In a scene with a `look`, each item also has `problems`: `{check, name, measure, got, want, message}`, where `message` says what to change. The first one sets the status of an otherwise `ok` item.
+In a scene with a `look`, each item also has `problems`: `{check, name, measure, got, want, message, set?}`, where `message` says what to change. The first one sets the status of an otherwise `ok` item. `set` is the same fix for a program: `{item, <field>: value}`, a field of that item in `scene.json`. `tests/fixes.rs` applies such fixes, one check at a time, and asserts that the problem goes and no other comes.
+
+`missing_traits` tells for each lost part how many pixels are drawn, visible and needed, what covers it (a part or an item), or that it is too small, clipped away or off the canvas, and one change.
 
 | check | rule | applies to |
 |---|---|---|
 | `floating` | a detached group of 4 or more pixels holds a part not in `research.loose` | non-backdrop |
-| `off_canvas` | over 10% of the drawing's pixels are outside the canvas | non-backdrop |
+| `off_canvas` | over 10% of the drawing's pixels are outside the canvas; 60% for a prop on `foreground_frame`, no limit for a prop taller than the canvas | non-backdrop |
+| `scale` | see below | non-backdrop, not on a far plane |
 | `proportions` | `aspect`, `h` or `w` is more than 1.6 times off research, and by more than max(6, 30% of wanted); one problem per element, worst measure first. An element that uses `body` gets every miss over max(6, 30%) as `advice` instead | non-backdrop |
 | `unchanged_plan` | over 60% of parts keep the id and shape of the named body plan | all drawings |
-| `small` | visible height under 1/4 of the canvas (character) or 1/8 (creature) | character, creature |
+| `small` | visible height under 1/4 of the canvas (character) or 1/8 (creature) | character, creature; not on a far plane |
 | `merged` | over 60% of silhouette edge points differ under 16 luma from what is behind | non-backdrop |
-| `flat_tones` | over 75% of 40 or more inner pixels sit within one 24-wide luma window | non-backdrop, not see-through or emissive |
+| `flat_tones` | over 75% of 40 or more inner pixels sit within one 24-wide luma window | non-backdrop, not see-through, emissive or on a far plane |
 | `opaque_weather` | the solid pixels of a drawing on the `lighting_fx` plane cover over 6% of the lower half of the canvas, or over 15% of an item behind it | backdrop |
+
+A far plane is `far_silhouette` or `sky_backdrop`: its things may have any size and one tone.
+
+`scale` compares each thing with the main subject only (the tallest character, else the tallest creature, else the middle prop), which is never told to change. The horizon is the top of the highest `ground` or `water`, else the `horizon` of the sky; a `boards` floor means a room without one. A thing may have the main subject's pixels per centimetre, or what perspective gives its ground row, or anything between, with 35% slack. Too big is a problem, but no figure is asked to go below the size `small` wants. Too small beside or in front of the main subject is a problem; the fix is a larger `h`, or, when that does not fit the canvas, a row nearer the horizon or the far plane. Too small on a farther row, or 60 or more deeper than the main subject, may be meant and is `advice`. A thing wider than tall may give its length as `real_cm`.
 
 The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `uncovered` when any canvas pixel of the final picture is transparent; the message names the edge strips and holes and the backdrop to widen. `passed` also needs `composition.status` `ok`.
 
-`advice` (per item and for the whole report) never fails anything: the proportion misses of posed bodies, and `repeats` when 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row, and `held` when a prop touches a character and neither rests on anything else nor carries anything.
+`advice` (per item and for the whole report) never fails anything: the proportion misses of posed bodies, doubtful `scale`, `repeats` when 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row, and `held` when a prop touches a character and neither rests on anything else nor carries anything.
 
 `scene check` ends with `next`, one line saying what to do now (printed last in text mode).
 
@@ -150,6 +161,7 @@ The report then has `composition: {status, flat_percent, problems}`: `no_focal` 
 ## Commands
 
 ```text
+kilnlight-studio next --scene <s.json> [--assets <dir>]
 kilnlight-studio blueprint validate|schema|new|patch
 kilnlight-studio scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> [--assets <dir>]
 kilnlight-studio scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
@@ -167,6 +179,23 @@ kilnlight-studio critic gate|repair|diff|restore
 `run` writes `<out>/project`, `<out>/preview`, `<out>/export` and `<out>/run-log.json`. `--stage export` requires a preview of the same blueprint digest (`E_RUN_STALE` otherwise). Two runs of the same blueprint produce byte-equal logs and exports. Variant export uses the blueprint mood names; if the blueprint has none, `run` exports `moonlight`, `torch`, and `overcast`. Engine `kilnlight export --variants all` is unchanged.
 
 Exit codes match `kilnlight`: 0 ok, 1 failed, 2 bad arguments, 3 lint/validation found errors.
+
+## What to do next
+
+`next` reads the folder of `scene.json` and prints the one next action of the director's procedure, with the exact command: `NOT DONE (step k of 8): <why>`, or `DONE` with the paths. It writes nothing, uses no clock, and exits 0 in both cases. `--json` gives `{done, step, steps, state, why, do, commands}`, or `{done: true, verdict, paths}`.
+
+| step | states |
+|---|---|
+| 1 plan | `plan_missing`, `plan_incomplete` (names the lines of the layout block that are not filled in) |
+| 2 scene | `scene_missing`, `scene_invalid`, `scene_without_look` |
+| 3 draw | `elements_missing`, `elements_invalid`, `sheets_stale` |
+| 4 preview | `preview_stale`: `scene-blueprint.json` and `out/run-log.json` must have the digest that the scene plans to now |
+| 5 light | `light_unproven`, `light_unchanged` (`before.png` equals the preview); only before the first gate |
+| 6 check | `check_missing`, `check_failed` (first problem). After 8 failed versions in a row it goes on to the critic |
+| 7 critic | `stranger_missing`, `report_missing`, `gate_missing`, `repair` |
+| 8 finish | `restore`, `export_missing`, then `done` |
+
+`stranger.txt` belongs to a picture by its line `PICTURE <hash>`, and `critic-report.json` by its optional `picture`. Three commands leave notes in `.studio/` of the work folder: `scene sheet --item` (hash of the element file), `scene check` (blueprint digest, first problem, failed versions) and `critic gate` (verdict, and the hashes of the state and the picture). They do so only when their files lie beside `scene.json`, and for `scene check` only with a `look`. A final verdict is final: `next` then only restores and exports. It cannot see whether a stranger was really asked or a picture opened, only that the texts name the present picture.
 
 ## Critic loop
 

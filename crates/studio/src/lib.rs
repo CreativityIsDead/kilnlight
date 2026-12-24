@@ -8,6 +8,7 @@ pub mod error;
 pub mod generators;
 pub mod hash;
 pub mod look;
+pub mod next;
 mod num;
 pub mod patch;
 pub mod quantize;

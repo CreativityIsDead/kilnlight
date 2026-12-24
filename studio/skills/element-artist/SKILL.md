@@ -138,6 +138,7 @@ Answer each with yes before you stop:
 - Action clear? The hand touches the tool, the tool touches its target, and both stick out past the body in the white shape. Tools are at least 2 units wide.
 - Face clear? Eyes, nose, mouth or their covering are separate shapes, darker or lighter than the skin.
 - Main materials clearly lighter or darker than the colour behind it?
+- Built up? Every prop has at least 4 parts in 2 materials: body, rim or edge, what holds it (legs, string, hook), what is in or on it. No plain box or lump.
 - Marked? Every named shape and material has its own mark (a rolled end a spiral, a weave its lines).
 - Rows varied? Things in a row differ in height, width, colour or gap. `repeat` is for ribs, slats and stitches only.
 - Small scattered things (insects, snow, leaves, birds)? 3 sizes: few large and near, most 1 or 2 pixels. Most sit in 2 or 3 clusters near their cause, few far away, none on a face or hand.

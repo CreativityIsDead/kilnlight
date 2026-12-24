@@ -4,7 +4,7 @@
 use crate::blueprint::{BpPalette, MAX_COLORS, MAX_RAMPS};
 use crate::error::StudioError;
 use kilnlight_core::color::Rgba8;
-use kilnlight_core::lights::{Dither, KeyLight, Lights, SnapMode};
+use kilnlight_core::lights::{BloomConfig, DepthHaze, Dither, DustMotes, KeyLight, LightShaft, Lights, PointLight, ShadowConfig, SnapMode};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -25,12 +25,120 @@ pub struct Look {
     pub unity: u8,
     /// Ramp name to material. Every `ramp` and `accent` in the items names one of these.
     pub materials: BTreeMap<String, Material>,
-    /// Full engine lighting. When absent, a soft key in the `light` colour from the upper left.
+    /// A named `recipe`, engine lighting fields, or both. When absent, a soft key in the `light` colour from the upper left.
     #[serde(default)]
-    pub lighting: Option<Lights>,
+    pub lighting: Option<Lighting>,
     /// The planner adds a soft shadow under each thing that stands on a backdrop.
     #[serde(default = "default_true")]
     pub ground_shadows: bool,
+}
+
+/// Ready-made light. It is written out in full when the scene is planned, so a blueprint never names one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Recipe {
+    /// Clear day, high sun.
+    Noon,
+    /// Even grey daylight: rain, snow, fog.
+    Overcast,
+    /// Low warm sun, still bright.
+    Golden,
+    /// After sunset or before sunrise.
+    Dusk,
+    /// Dark, lit by lamps or a fire: add `points`.
+    NightLamp,
+    /// Moonlight only.
+    NightMoon,
+    /// A room by day.
+    IndoorDay,
+    /// A room lit by fire or lamps: add `points`.
+    IndoorFire,
+}
+
+impl Recipe {
+    pub const ALL: [Recipe; 8] = [
+        Recipe::Noon,
+        Recipe::Overcast,
+        Recipe::Golden,
+        Recipe::Dusk,
+        Recipe::NightLamp,
+        Recipe::NightMoon,
+        Recipe::IndoorDay,
+        Recipe::IndoorFire,
+    ];
+
+    /// The recipe with a sun or lamp of colour `light`. Moonlight keeps its own colour.
+    fn lights(self, light: Rgba8) -> Lights {
+        let rgb = |r, g, b| Rgba8 { r, g, b, a: 255 };
+        let moon = rgb(0xa8, 0xb8, 0xff);
+        // direction, key colour, key intensity, ambient, haze colour and strength (0: none), bloom
+        let (direction, color, intensity, ambient, haze, bloom) = match self {
+            Recipe::Noon => ([-1, 3, 1], light, 130, 185, (rgb(0xc4, 0xd8, 0xe8), 90), false),
+            Recipe::Overcast => ([-1, 3, 2], light, 90, 195, (rgb(0xb4, 0xbc, 0xc4), 130), false),
+            Recipe::Golden => ([-3, 2, 2], light, 150, 165, (rgb(0xe8, 0xb8, 0x88), 100), false),
+            Recipe::Dusk => ([-3, 1, 1], light, 140, 165, (rgb(0x90, 0x78, 0xa0), 120), true),
+            Recipe::NightLamp => ([-1, 2, 1], moon, 140, 165, (rgb(0x30, 0x40, 0x70), 110), true),
+            Recipe::NightMoon => ([-1, 2, 1], moon, 140, 160, (rgb(0x40, 0x54, 0x88), 120), true),
+            Recipe::IndoorDay => ([-2, 2, 1], light, 130, 175, (rgb(0, 0, 0), 0), false),
+            Recipe::IndoorFire => ([-1, 2, 2], light, 130, 165, (rgb(0, 0, 0), 0), true),
+        };
+        Lights {
+            ambient,
+            key: Some(KeyLight { direction, color, intensity }),
+            bands: 3,
+            shadows: ShadowConfig { enabled: true, ..ShadowConfig::default() },
+            haze: DepthHaze { enabled: haze.1 > 0, color: haze.0, near: 100, far: 240, max_strength: haze.1, bands: 0 },
+            bloom: BloomConfig { enabled: bloom, radius: 4, intensity: 110, bands: 3, threshold: 150, emissive_indices: Vec::new() },
+            ..Lights::default()
+        }
+    }
+}
+
+/// The engine's lighting fields, all optional. What is given replaces that field of the `recipe`; without a
+/// recipe, what is missing takes the engine's default.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Lighting {
+    pub recipe: Option<Recipe>,
+    /// 0..=255, added to every lit pixel.
+    pub ambient: Option<u8>,
+    pub key: Option<KeyLight>,
+    pub points: Vec<PointLight>,
+    pub bands: Option<u8>,
+    pub shafts: Vec<LightShaft>,
+    pub bloom: Option<BloomConfig>,
+    pub shadows: Option<ShadowConfig>,
+    pub haze: Option<DepthHaze>,
+    pub dust: Option<DustMotes>,
+    /// Silhouette rim mix, 0..=255.
+    pub rim: Option<u8>,
+    pub dither: Option<Dither>,
+    /// Always `ramp` in a scene with a `look`.
+    pub snap: Option<SnapMode>,
+    /// Set by the planner.
+    pub soft_pools: Option<bool>,
+    /// Set by the planner.
+    pub shade_floor: Option<bool>,
+}
+
+impl Lighting {
+    fn expand(&self, light: Rgba8, glow: &[u8]) -> Lights {
+        let mut l = self.recipe.map_or_else(Lights::default, |r| r.lights(light));
+        // Nothing in the scene glows: there is nothing to bloom.
+        l.bloom.enabled &= !glow.is_empty();
+        l.ambient = self.ambient.unwrap_or(l.ambient);
+        l.key = self.key.clone().or(l.key);
+        l.points = self.points.clone();
+        l.bands = self.bands.unwrap_or(l.bands);
+        l.shafts = self.shafts.clone();
+        l.bloom = self.bloom.clone().unwrap_or(l.bloom);
+        l.shadows = self.shadows.clone().unwrap_or(l.shadows);
+        l.haze = self.haze.clone().unwrap_or(l.haze);
+        l.dust = self.dust.clone().unwrap_or(l.dust);
+        l.rim = self.rim.unwrap_or(l.rim);
+        l.dither = self.dither.unwrap_or(l.dither);
+        l
+    }
 }
 
 fn default_true() -> bool {
@@ -209,7 +317,7 @@ impl Look {
 
     /// The given lighting, or a soft key in the `light` colour. `snap` is always `ramp`. Glowing tones feed the bloom list if it is empty.
     pub fn lights(&self, glow: &[u8]) -> Lights {
-        let mut l = self.lighting.clone().unwrap_or_else(|| Lights {
+        let mut l = self.lighting.as_ref().map(|l| l.expand(self.light, glow)).unwrap_or_else(|| Lights {
             ambient: 120,
             key: Some(KeyLight { direction: [-1, 1, 1], color: self.light, intensity: 150 }),
             bands: 2,

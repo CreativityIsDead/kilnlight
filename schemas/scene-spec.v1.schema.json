@@ -456,41 +456,74 @@
       },
       "additionalProperties": false
     },
-    "Lights": {
-      "description": "Scene lighting for a document. Integers only, so results are identical on every machine.",
+    "Lighting": {
+      "description": "The engine's lighting fields, all optional. What is given replaces that field of the `recipe`; without a\nrecipe, what is missing takes the engine's default.",
       "type": "object",
       "properties": {
         "ambient": {
-          "description": "0–255, added to every lit pixel. Default 64.",
-          "type": "integer",
+          "description": "0..=255, added to every lit pixel.",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint8",
-          "default": 64,
+          "default": null,
           "maximum": 255,
           "minimum": 0
         },
         "bands": {
-          "description": "0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).",
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint8",
-          "default": 0,
+          "default": null,
           "maximum": 255,
           "minimum": 0
         },
         "bloom": {
-          "description": "Emissive bloom.",
-          "$ref": "#/$defs/BloomConfig"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BloomConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "dither": {
-          "description": "Ordered dithering of the banded light factor; has no effect while `bands` is 0. Default `none`.",
-          "$ref": "#/$defs/Dither"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dither"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "dust": {
-          "description": "Dust motes.",
-          "$ref": "#/$defs/DustMotes"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DustMotes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "haze": {
-          "description": "Depth haze.",
-          "$ref": "#/$defs/DepthHaze"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DepthHaze"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "key": {
           "anyOf": [
@@ -510,37 +543,76 @@
             "$ref": "#/$defs/PointLight"
           }
         },
+        "recipe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Recipe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "rim": {
-          "description": "Silhouette rim mix, 0..=255. 0 = off.",
-          "type": "integer",
+          "description": "Silhouette rim mix, 0..=255.",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint8",
+          "default": null,
           "maximum": 255,
           "minimum": 0
         },
         "shade_floor": {
-          "description": "On shadow-casting layers, ramp snapping never takes a colour that would collapse below half its ramp position, so a lit subject\nkeeps several tones in dim light, and the key intensity against ambient sets how far apart its lit and\nshaded ramp positions are (scenes with a `look`).",
-          "type": "boolean"
+          "description": "Set by the planner.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
         },
         "shadows": {
-          "description": "Occluder shadows.",
-          "$ref": "#/$defs/ShadowConfig"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShadowConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "shafts": {
-          "description": "Light shafts. Empty = off.",
           "type": "array",
+          "default": [],
           "items": {
             "$ref": "#/$defs/LightShaft"
           }
         },
         "snap": {
-          "description": "How lit colours are matched to the palette. Default `rgb` (v1.0 behaviour).",
-          "$ref": "#/$defs/SnapMode"
+          "description": "Always `ramp` in a scene with a `look`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "soft_pools": {
-          "description": "Point lights skip `bands` and spread over the ramp with ordered dither along their whole radius, and the\nheart of each pool lifts ramp colours one step (scenes with a `look`).",
-          "type": "boolean"
+          "description": "Set by the planner.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Look": {
       "description": "How the whole scene is coloured and lit. With a `look`, the palette comes from here and no base is needed.",
@@ -566,10 +638,10 @@
           "$ref": "#/$defs/Rgba8"
         },
         "lighting": {
-          "description": "Full engine lighting. When absent, a soft key in the `light` colour from the upper left.",
+          "description": "A named `recipe`, engine lighting fields, or both. When absent, a soft key in the `light` colour from the upper left.",
           "anyOf": [
             {
-              "$ref": "#/$defs/Lights"
+              "$ref": "#/$defs/Lighting"
             },
             {
               "type": "null"
@@ -874,6 +946,51 @@
         "parts",
         "h",
         "w"
+      ]
+    },
+    "Recipe": {
+      "description": "Ready-made light. It is written out in full when the scene is planned, so a blueprint never names one.",
+      "oneOf": [
+        {
+          "description": "Clear day, high sun.",
+          "type": "string",
+          "const": "noon"
+        },
+        {
+          "description": "Even grey daylight: rain, snow, fog.",
+          "type": "string",
+          "const": "overcast"
+        },
+        {
+          "description": "Low warm sun, still bright.",
+          "type": "string",
+          "const": "golden"
+        },
+        {
+          "description": "After sunset or before sunrise.",
+          "type": "string",
+          "const": "dusk"
+        },
+        {
+          "description": "Dark, lit by lamps or a fire: add `points`.",
+          "type": "string",
+          "const": "night_lamp"
+        },
+        {
+          "description": "Moonlight only.",
+          "type": "string",
+          "const": "night_moon"
+        },
+        {
+          "description": "A room by day.",
+          "type": "string",
+          "const": "indoor_day"
+        },
+        {
+          "description": "A room lit by fire or lamps: add `points`.",
+          "type": "string",
+          "const": "indoor_fire"
+        }
       ]
     },
     "Research": {

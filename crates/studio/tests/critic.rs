@@ -86,6 +86,7 @@ fn write_report(path: &Path, iter: u8, score: u8, patches: Vec<PatchOp>) {
         schema: CRITIC_SCHEMA,
         iteration: iter,
         scores: Scores::all(score),
+        picture: None,
         notes,
         patches,
     };
@@ -439,6 +440,7 @@ fn high_scores_need_evidence() {
         schema: CRITIC_SCHEMA,
         iteration: 1,
         scores: Scores::all(5),
+        picture: None,
         notes: BTreeMap::new(),
         patches: vec![],
     };

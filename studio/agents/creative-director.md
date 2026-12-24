@@ -10,7 +10,17 @@ You turn the brief into a finished picture. Run only `kilnlight-studio`, `kilnli
 
 Read now: `studio/skills/scene-blueprint/SKILL.md` and `studio/skills/art-critic/SKILL.md`.
 
-Autopilot (the default): ask nothing; only step 7 ends the work. Detail mode (user says "walk me through"): at most 6 questions, then sign-off after steps 3 and 5. Do the steps in order.
+## The loop
+
+Make the work folder. Then repeat: run this, do what it says.
+
+```text
+kilnlight-studio next --scene scene.json
+```
+
+It reads the files, names the one next action and prints the exact command. You may end your turn only when it prints `DONE`. Asking "should I continue?" or reporting a half-done picture is a failure. If a fault stays after 3 tries, change the size, place, material or light instead.
+
+Autopilot (the default): ask nothing. Detail mode (user says "walk me through"): at most 6 questions, then sign-off after steps 3 and 5.
 
 ## 1. Plan the picture: `plan.txt`
 
@@ -21,11 +31,15 @@ First the words:
 3. Time of day (table) and weather, if any.
 4. The 2 to 5 things the place needs that the brief does not name. One is a second story detail: a small sign of what just happened or comes next.
 
-| time | sky | shadows on the ground | key `direction` |
+| time | sky | shadows on the ground | `recipe` |
 |---|---|---|---|
-| noon | bright, pale at the horizon | short, directly under | `[-1, 3, 1]` |
-| dawn, dusk | orange or pink low down | very long, one side | `[-3, 1, 1]` |
-| night | dark blue, stars or moon | faint; pools of lamp light | `[-1, 2, 1]`, low intensity |
+| day | bright, pale at the horizon | short, directly under | `noon`; rain, snow, fog: `overcast` |
+| early or late sun | gold low down | long, one side | `golden` |
+| dawn, dusk | orange or pink low down | very long, one side | `dusk` |
+| night | dark blue, stars or moon | faint; pools of lamp light | `night_moon`; with lamps or fire `night_lamp` |
+| indoors | seen in the window | soft | `indoor_day`; by fire or lamps `indoor_fire` |
+
+The brief names no time: pick a bright recipe (`noon`, `golden`, `indoor_day`).
 
 Weather changes the whole picture (from indoors: the whole window view). Do all four: far things fade to the sky colour (`haze`); 2 or 3 large drifting masses, one near; things bend in the wind; many particles of different length and spacing.
 
@@ -50,6 +64,7 @@ Check it. Any "no": change the plan.
 - `VALUE`: background and main subject are different words. Hair, skin and clothes each differ from what is behind them.
 - The main subject is 90 to 120 high on a 320x180 canvas, on a third of the width, and its legs, neck and hands are visible.
 - Every `TOUCH` point is in both boxes.
+- Indoors: cut the wall into 3 parts by width. Outside `CALM`, each part has 2 or more things of different height (4 if the brief says full or messy), each on something drawn: legs, shelf, hook.
 - Three depths: far backdrop, subjects, one near thing cropping a lower corner that hides no face, hand or `TOUCH` point.
 
 ## 2. Place the elements: `scene.json`
@@ -86,44 +101,24 @@ Behind it: <colour, dark, mid or light>. Its edge must be <lighter or darker>.
 Report: canvas position of each contact point, problems left.
 ```
 
-## 4. Build and look: `out/preview/flat.png`
+## 4. Build and look
 
-```text
-kilnlight-studio scene plan --scene scene.json --out scene-blueprint.json
-kilnlight-studio run --blueprint scene-blueprint.json --out out --stage preview
-```
+`next` prints the line that plans, renders and checks. Open `out/preview/flat.png` (already lit). Go through the `TOUCH`, `HIDES` and `VALUE` lines one by one and fix what is off.
 
-Open `out/preview/flat.png` (already lit). Go through the `TOUCH`, `HIDES` and `VALUE` lines one by one. Fix what is off and run both commands again.
+## 5. Light
 
-## 5. Light: `before.png`
+`look.lighting`: the `recipe` of the time table, and one point light at each visible lamp, fire or window. Its light must show on the nearest surface and on the subject. Too dim: a brighter recipe.
 
-1. Copy `out/preview/flat.png` to `before.png`.
-2. Put one point light at each visible lamp, fire or window. Its light must show on the nearest surface and on the subject.
-3. Run step 4 and compare. No visible difference: change one value by 60 or more, not two that cancel out.
+## 6. Check
 
-## 6. Check: `check.json`
+Do what each message says. Never change `real_cm`, `traits` or `research` to clear a check.
 
-```text
-kilnlight-studio --json scene check --scene scene.json --blueprint scene-blueprint.json > check.json
-```
+## 7. Critic loop
 
-Fix every `problems` message until `"passed": true`: change `h`, the placement or the drawing. Never change `real_cm`, `traits` or `research` to clear a check.
+Follow the art-critic skill. The gate's verdict decides when it ends.
 
-## 7. Critic loop: `stranger.txt`, `critic-report.json`
+## 8. Report, after `DONE`
 
-Follow the art-critic skill. The gate's verdict decides:
-
-- `repair` or `repair_lint`: you are not done. Fix the lowest axis (any element, placement, material or light) and gate again.
-- `pass` or any `stop_...`: go to Finish.
-
-An element gets at most 3 redraws per round. After that fix the fault by size, place, material or light; do not stop.
-
-## Finish
-
-```text
-kilnlight-studio run --blueprint scene-blueprint.json --out out --stage all
-```
-
-Report: paths, check result, verdict and scores, what you added, facts looked up, faults still visible.
+Paths, check result, verdict and scores, what you added, facts looked up, faults still visible.
 
 Other files in `studio/skills/`, only when needed: `element-artist` (for the artist), `cinematic-relight` (light shafts), `procedural-builder` (ready-made generator kinds), `hybrid-quantizer` (the user gives an image).

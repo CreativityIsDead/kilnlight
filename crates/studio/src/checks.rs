@@ -1,11 +1,12 @@
 //! Geometry and picture checks for scenes with a `look` (plan 0019). Each problem states the measured value,
 //! the wanted value and the fix, so a small model can act without judging the picture. Integer-only.
 
-use crate::blueprint::{Drawing, Part, Shape, Source};
+use crate::blueprint::{Drawing, Part, Plane, Shape, Source};
 use crate::generators::drawing::{Cell, whole};
 use crate::research::{PLANS, Proportion, Research};
 use crate::rig::Rigged;
 use crate::scene::{Role, SceneItem};
+use crate::staging::{body, far_plane, least_height};
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::pixels::PixelBuffer;
 use serde_json::{Value, json};
@@ -16,7 +17,17 @@ pub(crate) fn problem(check: &str, name: &str, measure: &str, got: i64, want: i6
     json!({"check": check, "name": name, "measure": measure, "got": got, "want": want, "message": message})
 }
 
+/// The fix of a problem in a form a program can apply: set `field` of `item` in `scene.json` to `value`.
+pub(crate) fn with_set(mut p: Value, item: &str, field: &str, value: Value) -> Value {
+    if !value.is_null() {
+        p["set"] = json!({"item": item, (field): value});
+    }
+    p
+}
+
 const MAX_OFF_CANVAS: i64 = 10;
+/// A near thing on the `foreground_frame` plane is there to be cropped.
+const MAX_OFF_CANVAS_FRAME: i64 = 60;
 const MAX_SAME_AS_PLAN: i64 = 60;
 const MIN_GROUP: usize = 4;
 const EDGE_LUMA: u32 = 16;
@@ -42,8 +53,8 @@ pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> (Vec<Value>, Vec
         let (cells, w, h, x0, y0) = whole(d);
         // See-through pixels join nothing and float nowhere.
         let solid: Vec<Option<Cell>> = cells.iter().map(|c| c.filter(|c| !c.soft)).collect();
-        floating(&mut out, d, r, &solid, w as usize, h as usize);
-        off_canvas(&mut out, &cells, w, (x0, y0), canvas);
+        floating(&mut out, d, r, rig.map_or(1, |g| g.fine.max(1)), &solid, w as usize, h as usize);
+        off_canvas(&mut out, item, d, &cells, w, (x0, y0), canvas);
         match rig {
             // A posed or restyled body need not match guessed numbers.
             Some(_) => advice.extend(proportions(d, r, rig).into_iter().map(|m| m.problem)),
@@ -110,7 +121,7 @@ fn groups(cells: &[Option<Cell>], w: usize, h: usize) -> Vec<Vec<(i64, i64)>> {
     out
 }
 
-fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, cells: &[Option<Cell>], w: usize, h: usize) {
+fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, fine: i64, cells: &[Option<Cell>], w: usize, h: usize) {
     let groups = groups(cells, w, h);
     let Some((main, rest)) = groups.split_first() else { return };
     let part = |(x, y): (i64, i64)| {
@@ -152,7 +163,7 @@ fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, cells: &[Option<Cel
         if way.is_empty() {
             way = "away".into();
         }
-        let units = (gap * i64::from(d.grid) + i64::from(d.h) - 1) / i64::from(d.h.max(1));
+        let units = (gap * i64::from(d.grid) / fine + i64::from(d.h) - 1) / i64::from(d.h.max(1));
         let names = ids.join(", ");
         out.push(problem(
             "floating",
@@ -168,41 +179,73 @@ fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, cells: &[Option<Cel
     }
 }
 
-fn off_canvas(out: &mut Vec<Value>, cells: &[Option<Cell>], w: u32, (x0, y0): (i32, i32), (cw, ch): (u32, u32)) {
-    let (mut all, mut outside) = (0i64, 0i64);
+fn off_canvas(out: &mut Vec<Value>, item: &SceneItem, d: &Drawing, cells: &[Option<Cell>], w: u32, (x0, y0): (i32, i32), (cw, ch): (u32, u32)) {
+    let (cw, ch) = (i64::from(cw), i64::from(ch));
+    let painted: Vec<(i64, i64)> = cells
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is_some())
+        .map(|(i, _)| (i64::from(x0) + i64::from(i as u32 % w), i64::from(y0) + i64::from(i as u32 / w)))
+        .collect();
+    let all = painted.len() as i64;
+    let outside = |dx: i64, dy: i64| {
+        painted.iter().filter(|(x, y)| x + dx < 0 || y + dy < 0 || x + dx >= cw || y + dy >= ch).count() as i64
+    };
     // Pixels past each edge: left, right, top, bottom.
-    let mut past = [0i64; 4];
-    for (i, _) in cells.iter().enumerate().filter(|(_, c)| c.is_some()) {
-        let x = i64::from(x0) + (i as u32 % w) as i64;
-        let y = i64::from(y0) + (i as u32 / w) as i64;
-        let over = [-x, x + 1 - i64::from(cw), -y, y + 1 - i64::from(ch)];
-        all += 1;
-        outside += i64::from(over.iter().any(|&v| v > 0));
-        for (p, v) in past.iter_mut().zip(over) {
-            *p = (*p).max(v);
-        }
-    }
-    if outside * 100 <= all * MAX_OFF_CANVAS {
+    let past = painted.iter().fold([0i64; 4], |p, &(x, y)| {
+        [p[0].max(-x), p[1].max(x + 1 - cw), p[2].max(-y), p[3].max(y + 1 - ch)]
+    });
+    let (Some(l), Some(r), Some(t), Some(b)) = (
+        painted.iter().map(|p| p.0).min(),
+        painted.iter().map(|p| p.0).max(),
+        painted.iter().map(|p| p.1).min(),
+        painted.iter().map(|p| p.1).max(),
+    ) else {
+        return;
+    };
+    let (wide, tall) = (r - l + 1, b - t + 1);
+    let prop = item.role == Role::Prop;
+    let limit = if prop && item.plane == Plane::ForegroundFrame { MAX_OFF_CANVAS_FRAME } else { MAX_OFF_CANVAS };
+    let gone = outside(0, 0);
+    // A thing taller than the picture is meant to be cropped by it.
+    if gone * 100 <= all * limit || prop && tall > ch {
         return;
     }
-    let got = (outside * 100 + all / 2) / all;
+    let got = (gone * 100 + all / 2) / all;
     let edges: Vec<String> = ["left", "right", "top", "bottom"]
         .iter()
         .zip(past)
         .filter(|(_, v)| *v > 0)
         .map(|(edge, v)| format!("{v} px past the {edge} edge"))
         .collect();
-    out.push(problem(
+    let (dx, dy) = (past[0] - past[1], past[2] - past[3]);
+    // Sideways first: that keeps it on its ground.
+    let shift = [(dx, 0), (0, dy), (dx, dy)].into_iter().find(|&(x, y)| outside(x, y) * 100 <= all * limit);
+    let (field, value, fix) = match shift.filter(|_| wide <= cw && tall <= ch) {
+        Some((x, y)) => {
+            let at = [i64::from(d.x) + x, i64::from(d.y) + y];
+            ("at", json!(at), format!("set at to [{}, {}]", at[0], at[1]))
+        }
+        None => {
+            let h = (i64::from(d.h) * cw / wide).min(i64::from(d.h) * ch / tall).max(8);
+            // A figure made that small would no longer be the main subject.
+            if !prop && tall * h / i64::from(d.h).max(1) < (ch + 2) / 3 {
+                let fix = format!("it is larger than the canvas: keep `h` and draw it narrower, at most {cw} px wide, turned or curled up");
+                ("h", Value::Null, fix)
+            } else {
+                ("h", json!(h), format!("it is larger than the canvas: set h to {h} and `at` to the middle"))
+            }
+        }
+    };
+    let p = problem(
         "off_canvas",
         "drawing",
         "percent",
         got,
-        MAX_OFF_CANVAS,
-        format!(
-            "{got}% of the drawing is outside the {cw}x{ch} canvas, limit {MAX_OFF_CANVAS}% ({}): move `at` inwards or lower `h`",
-            edges.join(", ")
-        ),
-    ));
+        limit,
+        format!("{got}% of the drawing is outside the {cw}x{ch} canvas, limit {limit}% ({}): {fix}", edges.join(", ")),
+    );
+    out.push(with_set(p, &item.id, field, value));
 }
 
 /// Width and height of the parts `ids` (all when `None`) drawn alone, without clip or outline.
@@ -342,14 +385,15 @@ pub(crate) fn luma(p: Rgba8) -> u32 {
     (u32::from(p.r) * 54 + u32::from(p.g) * 183 + u32::from(p.b) * 19) / 256
 }
 
-/// Percent of silhouette edge points where the picture 2 px inside and 2 px outside has almost the same luma.
+/// Percent of silhouette edge points where the picture 2 px inside and 2 px outside has almost the same luma,
+/// and the mean luma outside.
 /// `own` says whether a pixel belongs to the item, `seen` whether it also shows.
-pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, seen: impl Fn(u32, u32) -> bool) -> i64 {
+pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, seen: impl Fn(u32, u32) -> bool) -> (i64, i64) {
     let (w, h) = (i64::from(image.width()), i64::from(image.height()));
     let inside_canvas = |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h;
     let lum = |x: i64, y: i64| luma(image.get(x as u32, y as u32).expect("inside"));
     let shows = |x: i64, y: i64| inside_canvas(x, y) && seen(x as u32, y as u32);
-    let (mut all, mut weak) = (0i64, 0i64);
+    let (mut all, mut weak, mut behind) = (0i64, 0i64, 0i64);
     for y in 0..h {
         for x in 0..w {
             if !shows(x, y) {
@@ -364,16 +408,20 @@ pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, see
                 // As deep as the item goes, up to 2 px: thin limbs are measured at their own colour.
                 let deep = (1..=2).take_while(|&k| shows(x - k * dx, y - k * dy)).count() as i64;
                 all += 1;
+                behind += i64::from(lum(ox, oy));
                 weak += i64::from(lum(x - deep * dx, y - deep * dy).abs_diff(lum(ox, oy)) < EDGE_LUMA);
             }
         }
     }
-    if all == 0 { 0 } else { weak * 100 / all }
+    if all == 0 { (0, 0) } else { (weak * 100 / all, behind / all) }
 }
 
-/// `small` for a character or creature, `merged` for those and props. `visible_h` is the height of what shows.
-pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> Vec<Value> {
-    let div = match role {
+/// `small` for a character or creature, `merged` for those and props. `visible_h` is the height of what shows,
+/// `painted_h` that of all of it on the canvas, and `behind` the mean luma around it.
+pub(crate) fn presence(item: &SceneItem, (visible_h, painted_h): (u32, u32), canvas_h: u32, (weak, behind): (i64, i64)) -> Vec<Value> {
+    let div = match item.role {
+        // Far scenery may hold a tiny figure. The main subject has `no_focal`.
+        Role::Character | Role::Creature if far_plane(item) => None,
         Role::Character => Some(4),
         Role::Creature => Some(8),
         Role::Prop => None,
@@ -381,18 +429,24 @@ pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> 
     };
     let mut out = Vec::new();
     if let Some((div, need)) = div.map(|d| (d, canvas_h.div_ceil(d))).filter(|&(_, need)| visible_h < need) {
-        out.push(problem(
+        let whole = visible_h * 10 >= painted_h * 9;
+        let h = body(item).map(|b| (b.h * least_height(item.role, canvas_h.into())).div_euclid(i64::from(visible_h.max(1))) + 1);
+        let (fix, value) = match h.filter(|_| whole) {
+            Some(h) => (format!("set h to {h}"), json!(h)),
+            None => ("most of it is hidden: move it out from behind what covers it".into(), Value::Null),
+        };
+        let p = problem(
             "small",
             "item",
             "visible_h",
             visible_h.into(),
             need.into(),
-            format!(
-                "only {visible_h} px of its height shows, it needs {need} px (1/{div} of the {canvas_h} px canvas): raise `h` or uncover it"
-            ),
-        ));
+            format!("only {visible_h} px of its height shows, it needs {need} px (1/{div} of the {canvas_h} px canvas): {fix}"),
+        );
+        out.push(with_set(p, &item.id, "h", value));
     }
     if weak > MAX_WEAK_EDGE {
+        let way = if behind < 110 { "lighter" } else { "darker" };
         out.push(problem(
             "merged",
             "item",
@@ -400,7 +454,7 @@ pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> 
             weak,
             MAX_WEAK_EDGE,
             format!(
-                "{weak}% of its outline is almost as light or dark as what is behind it, limit {MAX_WEAK_EDGE}%: use a lighter or darker material for it, or change what is behind it"
+                "{weak}% of its outline is almost as light or dark as what is behind it (luma {behind}), limit {MAX_WEAK_EDGE}%: use a {way} material for it, one at least 40 levels away from {behind}, or change what is behind it"
             ),
         ));
     }
@@ -408,8 +462,10 @@ pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> 
 }
 
 /// `flat_tones`: nearly all of a subject's inner pixels lie in one narrow luma window, dark or bright.
-pub(crate) fn flat_tones(mut lumas: Vec<u32>) -> Option<Value> {
-    if lumas.len() < 40 {
+/// `behind` says that the item stands well behind the main subject.
+pub(crate) fn flat_tones(item: &SceneItem, behind: bool, mut lumas: Vec<u32>) -> Option<Value> {
+    // A far silhouette is one tone by design.
+    if lumas.len() < 40 || far_plane(item) {
         return None;
     }
     lumas.sort_unstable();
@@ -424,19 +480,24 @@ pub(crate) fn flat_tones(mut lumas: Vec<u32>) -> Option<Value> {
     }
     let got = (most * 100 / lumas.len()) as i64;
     (got > MAX_ONE_VALUE).then(|| {
-        let fix = if low < 128 {
-            "it is one dark mass: use a lighter material, add lighter parts (`tone` 3 or 4), or raise look.lighting.ambient or the key intensity"
-        } else {
-            "it is one bright mass: give the material a darker shadow colour (or one local colour), add shaded parts (`tone` 1), or raise the key intensity against ambient"
+        let drawn = matches!(item.source, Some(Source::Drawing(_)));
+        let fix = match (low < 128, drawn) {
+            (true, true) => "it is one dark mass: add lighter parts (`tone` 3 or 4), use a lighter material, or raise the key intensity",
+            (true, false) => "it is one dark mass: use a lighter material, or give the material 5 colours from dark to light",
+            (false, true) => "it is one bright mass: give the material a darker shadow colour (or one local colour), add shaded parts (`tone` 1), or raise the key intensity",
+            (false, false) => "it is one bright mass: give the material 5 colours from dark to light",
         };
-        problem(
+        let far = item.role == Role::Prop && behind;
+        let also = if far { ". It stands far back: with its plane set to far_silhouette it may be one tone" } else { "" };
+        let p = problem(
             "flat_tones",
             "item",
             "percent",
             got,
             MAX_ONE_VALUE,
-            format!("{got}% of it lies between luma {low} and {}, limit {MAX_ONE_VALUE}%: {fix}", low + ONE_VALUE),
-        )
+            format!("{got}% of it lies between luma {low} and {}, limit {MAX_ONE_VALUE}%: {fix}{also}", low + ONE_VALUE),
+        );
+        with_set(p, &item.id, "plane", if far { "far_silhouette".into() } else { Value::Null })
     })
 }
 
@@ -589,29 +650,32 @@ fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a s
     ))
 }
 
-/// Scene level: `uncovered`, `no_focal` and `blank`. `living` holds the visible height of every character and creature.
+/// Scene level: `uncovered`, `no_focal` and `blank`. `focal` is the character or creature
+/// that shows most: its visible height, id and `h`.
 /// `sky` marks the pixels where open sky shows: it may be flat.
 pub(crate) fn composition<'a>(
     image: &PixelBuffer,
-    living: &[u32],
+    focal: Option<(u32, &str, i64)>,
     sky: impl Fn(u32, u32) -> bool,
     owner: impl Fn(u32, u32) -> Option<(&'a str, bool)>,
 ) -> Value {
     let canvas_h = image.height();
     let mut problems: Vec<Value> = uncovered(image, &owner).into_iter().collect();
-    let tallest = living.iter().copied().max();
     let need = canvas_h.div_ceil(3);
-    if let Some(tall) = tallest.filter(|&t| t < need) {
-        problems.push(problem(
+    if let Some((tall, id, h)) = focal.filter(|f| f.0 < need) {
+        // Half of the canvas, not just the limit: nothing that comes later should bring it under again.
+        let want = h * i64::from(canvas_h / 2) / i64::from(tall.max(1));
+        let p = problem(
             "no_focal",
             "scene",
             "visible_h",
             tall.into(),
             need.into(),
             format!(
-                "the tallest character or creature shows {tall} px, one needs {need} px (1/3 of the {canvas_h} px canvas): raise `h` of the main subject"
+                "the tallest character or creature shows {tall} px, one needs {need} px (1/3 of the {canvas_h} px canvas): set h of the main subject, {id}, to {want}, and enlarge what stands beside it by the same factor"
             ),
-        ));
+        );
+        problems.push(with_set(p, id, "h", want.into()));
     }
     // Unpainted pixels are `uncovered`, not a flat area.
     let (n, c, [x0, y0, x1, y1], at) = flattest(image, |x, y| sky(x, y) || image.get(x, y).is_some_and(|p| p.a == 0));
@@ -620,8 +684,8 @@ pub(crate) fn composition<'a>(
     if n * 100 > total * MAX_FLAT as usize {
         let w = image.width() as usize;
         let item = owner((at % w) as u32, (at / w) as u32).map_or("the background", |(id, _)| id);
-        let (cx, cy) = ((x0 + x1) / 2, (y0 + y1) / 2);
-        let radius = ((x1 - x0).max(y1 - y0) / 2).max(24);
+        // That many cuts leave pieces under the limit.
+        let cuts = (n * 100).div_ceil(total * MAX_FLAT as usize).max(3) - 1;
         problems.push(problem(
             "blank",
             "scene",
@@ -629,9 +693,7 @@ pub(crate) fn composition<'a>(
             flat,
             MAX_FLAT,
             format!(
-                "one flat area of colour {} covers {flat}% of the picture (painted by {item}, inside x {x0}..{x1}, y {y0}..{y1}), limit {MAX_FLAT}%. Do one of: \
-                 (1) draw 2 or more shapes of another material across x {x0}..{x1}, y {y0}..{y1} (beam, post, shelf, hanging cloth) so no piece is over {MAX_FLAT}%; \
-                 (2) add a light to look.lighting.points: {{\"x\": {cx}, \"y\": {cy}, \"height\": 30, \"radius\": {radius}, \"color\": \"#ffb050\", \"intensity\": 150}}",
+                "one flat area of colour {} covers {flat}% of the picture (painted by {item}, inside x {x0}..{x1}, y {y0}..{y1}), limit {MAX_FLAT}%. Draw {cuts} or more shapes of another material across x {x0}..{x1}, y {y0}..{y1}, spread out (beam, post, shelf, hanging cloth; not right behind the main subject), so that no piece left between them is over {MAX_FLAT}%",
                 c.to_hex()
             ),
         ));

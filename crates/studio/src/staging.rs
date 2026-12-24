@@ -1,14 +1,14 @@
 //! Staging (plan 0019): where things stand, how big they are and what they touch, measured so that nobody has
 //! to judge it by eye. Active only in scenes with a `look`. Integer-only.
 
-use crate::blueprint::{Blueprint, BpLayer, Flags, Plane, Source};
-use crate::checks::problem;
+use crate::blueprint::{Blueprint, BpLayer, Flags, GroundStyle, Plane, Source};
+use crate::checks::{problem, with_set};
 use crate::error::StudioError;
 use crate::generators::{drawing, light_side};
 use crate::scene::{Role, SceneItem, SceneSpec};
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::Document;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The layer `plan_scene` adds under the things standing on a backdrop.
 pub const SHADOW_LAYER: &str = "ground-shadows";
@@ -92,11 +92,13 @@ pub(crate) fn missing_errors(spec: &SceneSpec) -> Vec<StudioError> {
 }
 
 /// What the checks and the shadows need to know about one item: ground point, `h` and the pixels it paints.
-struct Body {
-    x: i64,
-    y: i64,
-    h: i64,
-    /// Painted height and width, and the middle of that width.
+pub(crate) struct Body {
+    pub x: i64,
+    pub y: i64,
+    pub h: i64,
+    /// Middle of the painted width.
+    mid: i64,
+    /// Painted height and width.
     tall: i64,
     wide: i64,
     /// Lowest painted row.
@@ -106,7 +108,7 @@ struct Body {
     foot_mid: i64,
 }
 
-fn body(item: &SceneItem) -> Option<Body> {
+pub(crate) fn body(item: &SceneItem) -> Option<Body> {
     let (x, y, h) = match item.source.as_ref() {
         Some(Source::Drawing(d)) => (i64::from(d.x), i64::from(d.y), i64::from(d.h)),
         Some(Source::Figure { x, y, h, .. } | Source::Creature { x, y, h, .. } | Source::Prop { x, y, h, .. }) => {
@@ -118,7 +120,7 @@ fn body(item: &SceneItem) -> Option<Body> {
         }
     };
     let (mut tall, mut wide) = (h, h / 2);
-    let (mut foot, mut foot_mid, mut base) = (h / 2, x, y);
+    let (mut foot, mut foot_mid, mut base, mut mid) = (h / 2, x, y, x);
     if let Some(Source::Drawing(d)) = item.source.as_ref() {
         let (cells, w, _, x0, y0) = drawing::whole(d);
         let painted = cells.iter().enumerate().filter(|(_, c)| c.is_some_and(|c| c.body));
@@ -131,6 +133,7 @@ fn body(item: &SceneItem) -> Option<Body> {
             tall = i64::from(btm - t + 1);
             base = i64::from(y0) + i64::from(btm);
             wide = i64::from(r - l + 1);
+            mid = i64::from(x0) + i64::from(l + r) / 2;
             let low = btm.saturating_sub((btm - t) / 5);
             let xs: Vec<u32> = painted.filter(|(i, _)| *i as u32 / w >= low).map(|(i, _)| i as u32 % w).collect();
             let (a, z) = (xs.iter().copied().min().unwrap_or(l), xs.iter().copied().max().unwrap_or(r));
@@ -138,7 +141,7 @@ fn body(item: &SceneItem) -> Option<Body> {
             foot_mid = i64::from(x0) + i64::from(a + z) / 2;
         }
     }
-    Some(Body { x, y, h, tall, wide, base, foot, foot_mid })
+    Some(Body { x, y, h, mid, tall, wide, base, foot, foot_mid })
 }
 
 /// Adds the shadow layer behind the items and in front of what they stand on. `bp.layers` is already sorted.
@@ -219,8 +222,8 @@ struct Built<'a> {
     pixels: Vec<(i64, i64)>,
 }
 
-/// Staging problems as `(item id, problem)`: `order`, `scale`, `unsupported`, `apart`.
-pub(crate) fn problems(spec: &SceneSpec, bp: &Blueprint, doc: &Document, soft: &[Vec<bool>]) -> Vec<(String, Value)> {
+/// Staging problems as `(item id, problem)`: `order`, `scale`, `unsupported`, `apart`. Then the `scale` advice.
+pub(crate) fn problems(spec: &SceneSpec, bp: &Blueprint, doc: &Document, soft: &[Vec<bool>]) -> (Vec<(String, Value)>, Vec<(String, Value)>) {
     let width = i64::from(doc.width);
     let built: Vec<Built> = spec
         .items
@@ -240,7 +243,8 @@ pub(crate) fn problems(spec: &SceneSpec, bp: &Blueprint, doc: &Document, soft: &
         .collect();
     let mut out = Vec::new();
     order(spec, bp, doc, &built, &mut out);
-    scale(spec, i64::from(doc.height), &mut out);
+    let mut advice = Vec::new();
+    scale(spec, bp, (width, i64::from(doc.height)), &mut out, &mut advice);
     let of = |id: &str| built.iter().find(|b| b.item.id == id);
     for b in built.iter().filter(|b| b.item.role != Role::Backdrop) {
         if let Some(support) = b.item.on.as_deref().and_then(of) {
@@ -252,14 +256,15 @@ pub(crate) fn problems(spec: &SceneSpec, bp: &Blueprint, doc: &Document, soft: &
             apart(b, other, (width, i64::from(doc.height)), light_side(bp), &mut out);
         }
     }
-    out
+    (out, advice)
 }
 
 /// `sky` and `skyline` sit behind `water` and `ground`; a backdrop that fills the canvas sits behind everything
 /// that is not a backdrop.
 fn order(spec: &SceneSpec, bp: &Blueprint, doc: &Document, built: &[Built], out: &mut Vec<(String, Value)>) {
-    let mut report = |id: &str, got: u8, want: u8, message: String| {
-        out.push((id.to_string(), problem("order", id, "depth", got.into(), want.into(), message)));
+    let mut report = |id: &str, got: u8, want: u8, message: String, (fix, depth): (&str, u8)| {
+        let p = problem("order", id, "depth", got.into(), want.into(), message);
+        out.push((id.to_string(), with_set(p, fix, "depth", depth.into())));
     };
     for (i, far) in bp.layers.iter().enumerate() {
         if !matches!(far.source, Source::Sky { .. } | Source::Skyline { .. }) {
@@ -273,12 +278,8 @@ fn order(spec: &SceneSpec, bp: &Blueprint, doc: &Document, built: &[Built], out:
             .max();
         if let Some((depth, floor_id)) = floor {
             let want = depth.saturating_add(10);
-            let fix = if want > depth {
-                format!("give {} depth {want}", far.id)
-            } else {
-                format!("give {floor_id} depth {}", depth - 10)
-            };
-            report(&far.id, far.effective_depth(), want, format!("{} is drawn in front of {floor_id}, so the floor is hidden: {fix}", far.id));
+            let (id, to) = if want > depth { (far.id.as_str(), want) } else { (floor_id, depth - 10) };
+            report(&far.id, far.effective_depth(), want, format!("{} is drawn in front of {floor_id}, so the floor is hidden: give {id} depth {to}", far.id), (id, to));
         }
     }
     let area = (doc.width * doc.height) as usize;
@@ -290,36 +291,78 @@ fn order(spec: &SceneSpec, bp: &Blueprint, doc: &Document, built: &[Built], out:
         if behind.is_empty() {
             continue;
         }
-        let deepest = spec
+        let (deepest, deepest_id) = spec
             .items
             .iter()
             .filter(|i| i.role != Role::Backdrop)
             .filter_map(|i| bp.layers.iter().find(|l| l.id == i.id))
-            .map(BpLayer::effective_depth)
+            .map(|l| (l.effective_depth(), l.id.as_str()))
             .max()
-            .unwrap_or(0);
+            .unwrap_or((0, ""));
         let want = deepest.saturating_add(10);
+        // Nothing is deeper than 255: then the thing in front of it has to come nearer.
+        let (id, to) = if want > deepest { (b.item.id.as_str(), want) } else { (deepest_id, 230) };
         let names: Vec<_> = behind.iter().map(|o| o.item.id.as_str()).collect();
         report(
             &b.item.id,
             bp.layers[b.layer.min(bp.layers.len() - 1)].effective_depth(),
             want,
-            format!("{} fills the canvas in front of {}: give {} depth {want}", b.item.id, names.join(", "), b.item.id),
+            format!("{} fills the canvas in front of {}: give {id} depth {to}", b.item.id, names.join(", ")),
+            (id, to),
         );
     }
 }
 
-/// Pixels per centimetre agree among things on about the same ground row, and do not grow farther away.
-fn scale(spec: &SceneSpec, canvas_h: i64, out: &mut Vec<(String, Value)>) {
+/// The row where flat ground ends, if the scene says so. Floor boards mean a room, whose floor line is not the
+/// horizon.
+fn horizon(spec: &SceneSpec) -> Option<i64> {
+    let sources = || spec.items.iter().filter_map(|i| i.source.as_ref());
+    if sources().any(|s| matches!(s, Source::Ground { style: GroundStyle::Boards, .. })) {
+        return None;
+    }
+    let floor = sources()
+        .filter_map(|s| match s {
+            Source::Ground { rect, .. } | Source::Water { rect, .. } => Some(rect[1]),
+            _ => None,
+        })
+        .filter(|&y| y > 0)
+        .min();
+    let sky = || sources().find_map(|s| if let Source::Sky { horizon, .. } = s { *horizon } else { None });
+    floor.or_else(sky).map(i64::from)
+}
+
+/// Far scenery: a silhouette that may have any size and one tone.
+pub(crate) fn far_plane(item: &SceneItem) -> bool {
+    matches!(item.plane, Plane::SkyBackdrop | Plane::FarSilhouette)
+}
+
+/// The smallest painted height that no other check calls too small.
+pub(crate) fn least_height(role: Role, canvas_h: i64) -> i64 {
+    match role {
+        Role::Character => (canvas_h + 3) / 4 + 2,
+        Role::Creature => (canvas_h + 7) / 8 + 2,
+        Role::Prop | Role::Backdrop => 10,
+    }
+}
+
+/// Is `item` this much deeper than another: then its small size is meant.
+const FAR_BEHIND: u8 = 60;
+
+/// Sizes are judged against the main subject only, and it is never the one to change. On flat ground a thing's
+/// scale grows with its distance below the horizon, so anything between that and the main subject's own scale is
+/// right. Too big, or too small beside the main subject, is a fault; what may be meant to be far away is advice.
+fn scale(spec: &SceneSpec, bp: &Blueprint, canvas: (i64, i64), out: &mut Vec<(String, Value)>, advice: &mut Vec<(String, Value)>) {
     struct Sized<'a> {
         item: &'a SceneItem,
+        b: Body,
         /// Ground row: that of the thing it rests on, unless that is a backdrop.
         row: i64,
-        h: i64,
-        tall: i64,
+        /// It stands on the scenery itself, so `row` is its own.
+        free: bool,
         cm: i64,
         /// Pixels per centimetre, times 10000.
         s: i64,
+        depth: u8,
     }
     let row_of = |item: &SceneItem| {
         let mut it = item;
@@ -333,56 +376,98 @@ fn scale(spec: &SceneSpec, canvas_h: i64, out: &mut Vec<(String, Value)>) {
                 None => break,
             }
         }
-        body(it).map(|b| b.y)
+        body(it).map(|b| (b.y, it.id == item.id))
     };
     let all: Vec<Sized> = spec
         .items
         .iter()
-        .filter(|i| i.role != Role::Backdrop)
+        .filter(|i| i.role != Role::Backdrop && !far_plane(i))
         .filter_map(|item| {
-            let cm = i64::from(item.real_cm?);
+            let cm = i64::from(item.real_cm?).max(1);
             let b = body(item)?;
-            Some(Sized { item, row: row_of(item)?, h: b.h, tall: b.tall, cm, s: b.tall * 10_000 / cm.max(1) })
+            let (row, free) = row_of(item)?;
+            let depth = bp.layers.iter().find(|l| l.id == item.id)?.effective_depth();
+            Some(Sized { item, row, free, cm, s: b.tall * 10_000 / cm, b, depth })
         })
         .collect();
-    // The main subject: the tallest character, else the tallest creature.
+    // The main subject: the tallest character, else the tallest creature, else the middle one of the props.
     let main = [Role::Character, Role::Creature]
         .iter()
-        .find_map(|r| all.iter().filter(|a| a.item.role == *r).max_by_key(|a| a.tall));
-    let near = canvas_h / 10;
-    let reference = |group: &[&Sized]| -> Option<i64> {
-        if let Some(m) = group.iter().find(|a| main.is_some_and(|m| m.item.id == a.item.id)) {
-            return Some(m.s);
+        .find_map(|r| all.iter().filter(|a| a.item.role == *r).max_by_key(|a| a.b.tall))
+        .or_else(|| {
+            let mut by_scale: Vec<&Sized> = all.iter().collect();
+            by_scale.sort_by_key(|a| a.s);
+            by_scale.get(all.len() / 2).copied()
+        });
+    let Some(m) = main.filter(|m| m.s > 0) else { return };
+    let sky_line = horizon(spec).filter(|&h| h < m.row);
+    let near = canvas.1 / 10;
+    for a in all.iter().filter(|a| a.item.id != m.item.id && a.b.tall > 0) {
+        let id = a.item.id.as_str();
+        // Permille of the main subject's scale that perspective gives this row.
+        let seen = sky_line.map(|h| (a.row - h).max(0) * 1000 / (m.row - h));
+        let (level, farther) = ((a.row - m.row).abs() <= near, a.row < m.row - near);
+        let least = if a.row > m.row + near { 1000 } else { seen.unwrap_or(if farther { 0 } else { 1000 }).min(1000) };
+        let grows = a.row > m.row + near || a.item.plane == Plane::ForegroundFrame;
+        let most = if level { seen.unwrap_or(1000).max(1000) } else { 1000 };
+        // Its height at the main subject's scale.
+        let same = (m.s * a.cm + 5_000) / 10_000;
+        let smallest = least_height(a.item.role, canvas.1);
+        let too_big = !grows && a.b.tall * 100 > (same * most / 1000).max(smallest) * (100 + SCALE_SLACK);
+        let too_small = a.b.tall * 100 < same * least / 1000 * (100 - SCALE_SLACK);
+        // A thing lying down is often given its length.
+        let lying = a.b.wide > a.b.tall && (a.b.wide * 10_000 / a.cm - m.s).abs() * 100 <= m.s * SCALE_SLACK;
+        if !too_big && (!too_small || lying) {
+            continue;
         }
-        let mut s: Vec<i64> = group.iter().map(|a| a.s).collect();
-        s.sort_unstable();
-        (!s.is_empty()).then(|| (s[(s.len() - 1) / 2] + s[s.len() / 2]) / 2)
-    };
-    for a in &all {
-        let level: Vec<&Sized> = all.iter().filter(|o| (o.row - a.row).abs() <= near).collect();
-        let nearer: Vec<&Sized> = all.iter().filter(|o| o.row - a.row > near).collect();
-        let off = |r: i64| (a.s - r).abs() * 100 > r * SCALE_SLACK;
-        let beside = (level.len() > 1).then(|| reference(&level)).flatten().filter(|&r| off(r));
-        let farther = reference(&nearer).filter(|&r| a.s * 100 > r * (100 + SCALE_SLACK));
-        let Some(r) = beside.or(farther).filter(|&r| r > 0) else { continue };
-        let drawn_cm = a.tall * 10_000 / r;
-        let want_px = (r * a.cm + 5_000) / 10_000;
-        let want_h = ((a.h * want_px + a.tall / 2) / a.tall.max(1)).clamp(8, 1024);
-        let why = if beside.is_some() { "like the things beside it" } else { "it stands farther away than larger-scaled things" };
-        out.push((
-            a.item.id.clone(),
-            problem(
-                "scale",
-                &a.item.id,
-                "h",
-                a.h,
-                want_h,
-                format!(
-                    "{} is drawn for a {drawn_cm} cm tall thing, it is {} cm ({why}): set h to {want_h}",
-                    a.item.id, a.cm
+        let want = if too_big { same.max(smallest) } else { same };
+        let drawn = matches!(a.item.source, Some(Source::Drawing(_)));
+        let want_h = ((a.b.h * want + a.b.tall / 2) / a.b.tall).max(if drawn { 8 } else { 12 });
+        let says = format!(
+            "{id} ({} cm) is drawn {} px tall; at the scale of {} ({} cm, {} px) it is about {want} px",
+            a.cm, a.b.tall, m.item.id, m.cm, m.b.tall
+        );
+        let report = |fix: String| problem("scale", id, "h", a.b.h, want_h, format!("{says}: {fix}"));
+        let set_h = || with_set(report(format!("set h of {id} to {want_h}")), id, "h", want_h.into());
+        if too_big {
+            out.push((id.into(), set_h()));
+            continue;
+        }
+        let half = a.b.wide * want / a.b.tall / 2;
+        let fits = a.b.base - want >= -1
+            && a.b.mid - half >= 0
+            && a.b.mid + half < canvas.0
+            && want_h <= if drawn { 1024 } else { 160 };
+        // Closer to the horizon there is a row where the present size is right.
+        let row = sky_line.map(|h| h + ((m.row - h) * a.s / m.s).max(2)).filter(|&y| a.free && y < a.row);
+        let far = format!("or, if it is far scenery, set its plane to far_silhouette and its depth to {}", m.depth.max(140) + 60);
+        let meant = farther || a.depth >= m.depth.saturating_add(FAR_BEHIND);
+        if meant {
+            let up = row.map_or_else(String::new, |y| format!("move it up to row {y}, closer to the horizon, "));
+            let grow = if fits { format!("set h of {id} to {want_h}, ") } else { String::new() };
+            advice.push((id.into(), report(format!("if it should look that near, {grow}{up}{far}"))));
+        } else if fits {
+            out.push((id.into(), set_h()));
+        } else if a.item.role != Role::Prop {
+            advice.push((id.into(), report("the canvas has no room for that. Leave it, or place it farther back".into())));
+        } else {
+            let crop = if drawn && want_h <= 1024 { format!(", or set h to {want_h} and let the canvas crop it") } else { String::new() };
+            let p = match row {
+                Some(y) => with_set(
+                    report(format!("it does not fit there. Set at of {id} to [{}, {y}], closer to the horizon, {far}{crop}", a.b.x)),
+                    id,
+                    "at",
+                    json!([a.b.x, y]),
                 ),
-            ),
-        ));
+                None => with_set(
+                    report(format!("it does not fit there. Set the plane of {id} to far_silhouette, so that it reads as far away{crop}")),
+                    id,
+                    "plane",
+                    "far_silhouette".into(),
+                ),
+            };
+            out.push((id.into(), p));
+        }
     }
 }
 
@@ -412,9 +497,10 @@ fn unsupported(b: &Built, support: &Built, out: &mut Vec<(String, Value)>) {
     let at = b.item.at.map(|[x, y]| (i64::from(x) + dx, i64::from(y) + dy));
     let at = at.or_else(|| body(b.item).map(|p| (p.x + dx, p.y + dy)));
     let fix = at.map_or_else(|| "move it onto it".into(), |(x, y)| format!("set at to [{x}, {y}]"));
+    let set = at.map_or(Value::Null, |(x, y)| json!([x, y]));
     out.push((
         b.item.id.clone(),
-        problem(
+        with_set(problem(
             "unsupported",
             &b.item.id,
             "gap",
@@ -424,7 +510,7 @@ fn unsupported(b: &Built, support: &Built, out: &mut Vec<(String, Value)>) {
                 "{} is {gap} px from {}, which it is `on`: {fix}, or change `on`",
                 b.item.id, support.item.id
             ),
-        ),
+        ), &b.item.id, "at", set),
     ));
 }
 
@@ -449,44 +535,54 @@ fn apart(a: &Built, b: &Built, canvas: (i64, i64), light: (i64, i64), out: &mut 
             .collect()
     };
     let (ra, rb) = (rim(&a.pixels), rim(&b.pixels));
-    let Some((from, to)) = ra
+    let Some((from, to_px)) = ra
         .iter()
         .flat_map(|&p| rb.iter().map(move |&q| (p, q)))
         .min_by_key(|(p, q)| (p.0 - q.0).pow(2) + (p.1 - q.1).pow(2))
     else {
         return;
     };
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let (dx, dy) = (to_px.0 - from.0, to_px.1 - from.1);
     let gap = dx.abs().max(dy.abs()) - 1;
     if gap <= 1 {
         return;
     }
-    let mut way = Vec::new();
-    if dy != 0 {
-        way.push(format!("{} px {}", dy.abs(), if dy < 0 { "up" } else { "down" }));
-    }
-    if dx != 0 {
-        way.push(format!("{} px {}", dx.abs(), if dx < 0 { "left" } else { "right" }));
-    }
-    let way = way.join(" and ");
-    out.push((
-        a.item.id.clone(),
-        problem(
-            "apart",
-            &b.item.id,
-            "gap",
-            gap,
-            1,
-            format!(
-                "{} does not touch {}: a {gap} px gap between {} {} and {} {}; move {} {way}, or reach there with a pose",
-                a.item.id,
-                b.item.id,
-                a.item.id,
-                part_at(a.item, canvas, light, from),
-                b.item.id,
-                part_at(b.item, canvas, light, to),
-                a.item.id,
-            ),
+    // A thing keeps its footing: it moves up or down only when it rests on nothing, or on the other one.
+    // Within 2 px a sideways step alone is enough.
+    let dy = if dy.abs() <= 2 { 0 } else { dy };
+    let loose = |i: &SceneItem, on: &SceneItem| dy == 0 || i.on.as_deref().is_none_or(|s| s == AIR || s == on.id);
+    let living = |i: &SceneItem| matches!(i.role, Role::Character | Role::Creature);
+    let mut movable = [(a.item, b.item, 1), (b.item, a.item, -1)]
+        .into_iter()
+        .filter(|(i, on, _)| i.role != Role::Backdrop && loose(i, on))
+        .collect::<Vec<_>>();
+    movable.sort_by_key(|(i, ..)| living(i));
+    // Up to the neighbouring pixel, not onto it.
+    let step = |d: i64| if d.abs() > gap { d - d.signum() } else { d };
+    let to = movable.first().and_then(|(i, _, sign)| Some((*i, body(i)?, *sign)));
+    let fix = to.as_ref().map_or_else(
+        || format!("both stand on something, so reach over with a pose or a longer part: {} px {} and {} px {}", dx.abs(), if dx < 0 { "left" } else { "right" }, dy.abs(), if dy < 0 { "up" } else { "down" }),
+        |(i, p, sign)| format!("set at of {} to [{}, {}], or reach there with a pose", i.id, p.x + sign * step(dx), p.y + sign * step(dy)),
+    );
+    let p = problem(
+        "apart",
+        &b.item.id,
+        "gap",
+        gap,
+        1,
+        format!(
+            "{} does not touch {}: a {gap} px gap between {} {} and {} {}: {fix}",
+            a.item.id,
+            b.item.id,
+            a.item.id,
+            part_at(a.item, canvas, light, from),
+            b.item.id,
+            part_at(b.item, canvas, light, to_px),
         ),
-    ));
+    );
+    let p = match to {
+        Some((i, at, sign)) => with_set(p, &i.id, "at", json!([at.x + sign * step(dx), at.y + sign * step(dy)])),
+        None => p,
+    };
+    out.push((a.item.id.clone(), p));
 }

@@ -16,7 +16,7 @@ You see what you meant to draw, even when it is not there. Someone else looks fi
 Open <absolute path of look-N.png>. Read no other file. Say what you see: each thing, what each figure does and with which hand, the place, time of day, weather, where the light comes from. Say "unsure" where you are. Then name the 3 things that look most wrong.
 ```
 
-3. Copy the answers into `stranger.txt`. If your host has no tool to start agents, answer yourself; if it has one, you must use it. Answering yourself, do it before you read the brief or `plan.txt` again.
+3. Copy the answers into `stranger.txt`, below the line `PICTURE <hash>` that `next` prints. If your host has no tool to start agents, answer yourself; if it has one, you must use it. Answering yourself, do it before you read the brief or `plan.txt` again.
 4. Compare with the brief, word by word. Whatever was not named, named wrongly or unsure is a fault. List them.
 
 ## 2. Picture checks
@@ -37,7 +37,7 @@ Fix the worst faults (edit, plan, run preview, check) before you score.
 ## 3. Score: `critic-report.json`
 
 ```json
-{"schema": 1, "iteration": 1,
+{"schema": 1, "iteration": 1, "picture": "<hash that next prints>",
  "scores": {"value_hierarchy": 3, "focal_readability": 4, "lighting_consistency": 3, "pixel_craft": 3, "prompt_fidelity": 3},
  "notes": {
   "value_hierarchy": "Far wall and coat are the same dark value.",
@@ -62,14 +62,10 @@ Caps: a thing the stranger did not name: `prompt_fidelity` and `pixel_craft` at 
 
 ## 4. Gate
 
-```text
-kilnlight-studio critic gate --project out/project --blueprint scene-blueprint.json --report critic-report.json --state critic-state.json
-```
-
-`repair` or `repair_lint`: keep going.
+`next` prints the command. `repair` or `repair_lint`: keep going.
 
 1. Fix the lowest axis with the table, and every reason the gate names.
-2. Plan, run preview, check. Do section 1 with a new agent. Fault still named: fix again before you gate, because a round that scores no better ends the loop.
+2. Do section 1 again with a new agent. Fault still named: fix again before you gate, because a round that scores no better ends the loop.
 3. Raise `iteration` by 1, score, gate.
 
-`pass` or `stop_...`: stop. If `restore` is a number, run `kilnlight-studio critic restore --snapshots snapshots --iter <n> --project out/project --blueprint scene-blueprint.json`, and do not run `scene plan` after it.
+`pass` or `stop_...`: change nothing more. `next` prints the last commands. Do not run `scene plan` again.

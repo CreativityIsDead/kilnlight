@@ -191,7 +191,7 @@ pub fn restore(
     }))
 }
 
-fn load_report(path: &Path, bp: &Blueprint, state: &State) -> Result<CriticReport, StudioError> {
+pub(crate) fn load_report(path: &Path, bp: &Blueprint, state: &State) -> Result<CriticReport, StudioError> {
     let bytes = fs::read(path).map_err(|_| report_err("critic-report.json is missing"))?;
     let report: CriticReport = serde_json::from_slice(&bytes)
         .map_err(|e| report_err(&format!("critic report JSON: {e}")))?;
@@ -233,7 +233,7 @@ fn load_report(path: &Path, bp: &Blueprint, state: &State) -> Result<CriticRepor
     Ok(report)
 }
 
-fn load_state(path: &Path, bp: &Blueprint) -> Result<State, StudioError> {
+pub(crate) fn load_state(path: &Path, bp: &Blueprint) -> Result<State, StudioError> {
     if !path.exists() {
         return Ok(State {
             max_iterations: max_iterations(bp.quality.max_repair_iterations),

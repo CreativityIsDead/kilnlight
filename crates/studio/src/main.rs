@@ -8,6 +8,7 @@ use kilnlight_studio::critic::diff::diff_snapshots;
 use kilnlight_studio::critic::repair::repair_project;
 use kilnlight_studio::critic::{gate, restore};
 use kilnlight_studio::error::StudioError;
+use kilnlight_studio::next;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::quantize::{Options, quantize, report_json};
 use kilnlight_studio::run::{RunOptions, Stage, run as run_studio};
@@ -34,6 +35,7 @@ commands:
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
   quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
   run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
+  next --scene <s.json> [--assets <dir>]   (the one thing to do now in the scene's work folder, or DONE)
   scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> [--assets <dir>]   (--base may be left out when the scene has a look)
   scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
   scene sheet --scene <s.json> --item <id> --out <png>   (one element with its problems; needs a look, no blueprint)
@@ -126,6 +128,10 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "run" => run_cmd(&args[1..]),
         "critic" => critic_cmd(&args[1..]),
         "scene" => scene_cmd(&args[1..]),
+        "next" => {
+            let tool = env::args().next().unwrap_or_else(|| "kilnlight-studio".into());
+            Ok(next::next(Path::new(need(args, "--scene")?), flag(args, "--assets").map(Path::new), &tool))
+        }
         other => Err(Fail::Usage(format!("unknown command {other:?}"))),
     }
 }
@@ -139,6 +145,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ("build", "kilnlight-studio build --blueprint bp.json --out out/project\nkilnlight lint --project out/project"),
     ("quantize", "kilnlight-studio quantize --in art.png --palette p.gpl --size 320x180 --out art-q.png\nkilnlight-studio quantize --in art.png --blueprint bp.json --layer hero --out hero.png"),
     ("run", "kilnlight-studio run --blueprint bp.json --out out --stage preview\nkilnlight-studio run --blueprint bp.json --out out --stage export"),
+    ("next", "kilnlight-studio next --scene scene.json\nkilnlight-studio --json next --scene work/scene.json"),
     ("scene plan", "kilnlight-studio scene plan --scene scene.json --out bp.json\nkilnlight-studio scene check --scene scene.json --blueprint bp.json"),
     ("scene sheet", "kilnlight-studio scene sheet --scene scene.json --item crate --out crate.png\nkilnlight-studio scene sheet --scene scene.json --blueprint bp.json --out sheet.png"),
     ("scene check", "kilnlight-studio scene check --scene scene.json --blueprint bp.json\nkilnlight-studio --json scene check --scene scene.json --blueprint bp.json"),
@@ -405,6 +412,7 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
                 &snapshots,
             )
             .map_err(|e| Fail::Studio(vec![e]))?;
+            next::note_gate(Path::new(state), Path::new(project), &value).map_err(|e| Fail::Studio(vec![e]))?;
             Ok(value)
         }
         "repair" => {
@@ -459,17 +467,23 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
         }
         "check" => {
             let spec = scene(args, None)?;
-            let bp =
-                parse_and_validate(&read(need(args, "--blueprint")?)?).map_err(Fail::Studio)?;
+            let file = need(args, "--blueprint")?;
+            let bp = parse_and_validate(&read(file)?).map_err(Fail::Studio)?;
             let assets = flag(args, "--assets").map(Path::new);
-            check_scene(&spec, &bp, assets).map_err(Fail::Studio)
+            let report = check_scene(&spec, &bp, assets).map_err(Fail::Studio)?;
+            next::note_check(Path::new(need(args, "--scene")?), Path::new(file), &bp, &report)
+                .map_err(|e| Fail::Studio(vec![e]))?;
+            Ok(report)
         }
         "sheet" => {
             if let Some(id) = flag(args, "--item") {
+                let path = Path::new(need(args, "--scene")?);
+                let element = next::element_hash(path, id);
                 let spec = scene(args, Some(id))?;
                 let out = need(args, "--out")?;
                 let (sheet, row) = check_item(&spec).map_err(Fail::Studio)?;
                 write_png(out, &sheet)?;
+                next::note_sheet(path, id, element, Path::new(out)).map_err(|e| Fail::Studio(vec![e]))?;
                 return Ok(json!({
                     "ok": true,
                     "passed": row["status"] == "ok",
@@ -606,6 +620,9 @@ fn next_line(v: &Value) -> String {
 fn text(v: &Value) -> String {
     if let Some(usage) = v["usage"].as_str() {
         return usage.into();
+    }
+    if v["command"] == "next" {
+        return next::text(v);
     }
     if let Some(faults) = v["faults"].as_array() {
         let s = |v: &Value| v.as_str().unwrap_or_default().to_string();

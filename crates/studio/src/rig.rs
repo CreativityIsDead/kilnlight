@@ -26,6 +26,8 @@ pub struct Rigged {
     /// Height with the same sizes and no turn or reach, and height as posed.
     pub rest_height: i64,
     pub height: i64,
+    /// Units of the finished drawing's grid in one unit of the body plan.
+    pub fine: i64,
     pub problems: Vec<Value>,
 }
 
@@ -365,7 +367,7 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         quiet: false,
     };
     let posed = !spec.pose.is_empty() || !chosen.is_empty();
-    Ok((drawing, Rigged { posed, changed, turned, rest_height, height: tall, problems }))
+    Ok((drawing, Rigged { posed, changed, turned, rest_height, height: tall, fine, problems }))
 }
 
 impl Move {

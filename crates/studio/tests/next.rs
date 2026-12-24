@@ -1,0 +1,202 @@
+//! `next` walks a work folder from nothing to DONE, using only the commands it prints itself.
+
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("next-{name}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("elements")).unwrap();
+    dir
+}
+
+fn next(dir: &Path) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_kilnlight-studio"))
+        .args(["--json", "next", "--scene", "scene.json"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// The state now. It must name an action, and asking again must change nothing.
+fn state(dir: &Path) -> String {
+    let v = next(dir);
+    assert_eq!(v, next(dir));
+    assert!(v["done"] == true || !v["do"].as_str().unwrap().is_empty());
+    v["state"].as_str().unwrap().into()
+}
+
+/// Runs what `next` prints, in a shell, as an agent does.
+fn obey(dir: &Path, expect: &str) {
+    let v = next(dir);
+    assert_eq!(v["state"], expect, "{v}");
+    let commands = v["commands"].as_array().unwrap();
+    assert!(!commands.is_empty(), "{v}");
+    for c in commands {
+        let out = Command::new("sh").args(["-c", c.as_str().unwrap()]).current_dir(dir).output().unwrap();
+        // 3: ran and found problems.
+        assert!(matches!(out.status.code(), Some(0 | 3)), "{c}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+const PLAN: &str = "a snail\nPATHS /w\nHORIZON y 128\nSURFACE ground 128\nBOX snail x 1..2\nTOUCH none\nHIDES none\nLIGHT:\n - lantern at [224, 116]\nVALUE background = dark\nACCENT orange\nCALM x 1..2\nGROUPS one\n";
+
+/// The worked example of the scene-blueprint skill: `scene.json`, lantern, snail.
+fn example() -> Vec<String> {
+    let text = fs::read_to_string(root().join("studio/skills/scene-blueprint/SKILL.md")).unwrap();
+    text.split("```json\n").skip(2).take(3).map(|b| b.split("```").next().unwrap().to_string()).collect()
+}
+
+fn edit(path: &Path, f: impl FnOnce(&mut Value)) {
+    let mut v: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    f(&mut v);
+    fs::write(path, v.to_string()).unwrap();
+}
+
+fn picture(dir: &Path) -> String {
+    let v = next(dir);
+    assert_eq!(v["state"], "stranger_missing", "{v}");
+    v["do"].as_str().unwrap().split("PICTURE ").nth(1).unwrap()[..16].into()
+}
+
+fn describe(dir: &Path) -> String {
+    let hash = picture(dir);
+    fs::write(dir.join("stranger.txt"), format!("PICTURE {hash}\n{}", "A snail beside a glowing paper lantern at night. ".repeat(3))).unwrap();
+    hash
+}
+
+fn score(dir: &Path, iteration: u8, picture: &str, n: u8) {
+    let axes = kilnlight_studio::critic::report::AXES;
+    let map = |v: Value| axes.iter().map(|a| (a.to_string(), v.clone())).collect::<serde_json::Map<_, _>>();
+    let report = json!({"schema": 1, "iteration": iteration, "picture": picture, "scores": map(n.into()), "notes": map("the shell is a flat sheet".into())});
+    fs::write(dir.join("critic-report.json"), report.to_string()).unwrap();
+}
+
+#[test]
+fn next_leads_from_an_empty_folder_to_done() {
+    let dir = scratch("walk");
+    let write = |name: &str, text: &str| fs::write(dir.join(name), text).unwrap();
+    assert_eq!(state(&dir), "plan_missing");
+    write("plan.txt", &PLAN.replace("ACCENT orange", "ACCENT <colour>").replace("CALM x 1..2\n", ""));
+    let v = next(&dir);
+    assert_eq!(v["state"], "plan_incomplete");
+    assert!(v["why"].as_str().unwrap().ends_with("no filled line for: ACCENT, CALM"), "{v}");
+    write("plan.txt", PLAN);
+
+    let files = example();
+    assert_eq!(state(&dir), "scene_missing");
+    write("scene.json", &files[0].replace("\"depth\": 70", "\"deep\": 70"));
+    let v = next(&dir);
+    assert_eq!(v["state"], "scene_invalid");
+    assert!(v["why"].as_str().unwrap().contains("unknown field `deep`"), "{v}");
+    write("scene.json", &files[0]);
+
+    let v = next(&dir);
+    assert_eq!((v["state"].as_str(), v["step"].as_u64()), (Some("elements_missing"), Some(3)));
+    assert!(v["why"].as_str().unwrap().ends_with("lantern, snail"), "{v}");
+    write("elements/lantern.json", &files[1]);
+    // Researched, not drawn.
+    write("elements/snail.json", &files[2]);
+    edit(&dir.join("elements/snail.json"), |v| { v.as_object_mut().unwrap().remove("source"); });
+    assert!(next(&dir)["why"].as_str().unwrap().ends_with(": snail"));
+    write("elements/snail.json", &files[2].replace("\"grid\": 34", "\"grit\": 34"));
+    let v = next(&dir);
+    assert_eq!(v["state"], "elements_invalid");
+    assert!(v["why"].as_str().unwrap().contains("elements/snail.json"), "{v}");
+    write("elements/snail.json", &files[2]);
+
+    obey(&dir, "sheets_stale");
+    assert_eq!(state(&dir), "preview_stale");
+    // A redraw makes its own sheet stale, and only that.
+    write("elements/snail.json", &files[2].replace("[-5, 15, 16, 15]", "[-5, 15, 16, 14]"));
+    assert!(next(&dir)["why"].as_str().unwrap().ends_with(": snail"));
+    obey(&dir, "sheets_stale");
+    obey(&dir, "preview_stale");
+    obey(&dir, "light_unproven");
+    assert_eq!(state(&dir), "light_unchanged");
+    edit(&dir.join("scene.json"), |v| v["look"]["lighting"]["points"][0]["intensity"] = 250.into());
+    obey(&dir, "preview_stale");
+
+    // A problem of the check is told, and goes away with its cause.
+    let good = fs::read(dir.join("scene.json")).unwrap();
+    edit(&dir.join("scene.json"), |v| v["items"][2]["h"] = 20.into());
+    obey(&dir, "preview_stale");
+    let v = next(&dir);
+    assert_eq!(v["state"], "check_failed");
+    assert!(v["why"].as_str().unwrap().contains("[scale] lantern: "), "{v}");
+    fs::write(dir.join("scene.json"), good).unwrap();
+    obey(&dir, "preview_stale");
+
+    let first = describe(&dir);
+    assert_eq!(state(&dir), "report_missing");
+    score(&dir, 1, "0000000000000000", 3);
+    assert_eq!(state(&dir), "report_missing");
+    score(&dir, 1, &first, 3);
+    obey(&dir, "gate_missing");
+    let v = next(&dir);
+    assert_eq!(v["state"], "repair");
+    assert!(v["why"].as_str().unwrap().contains("2 rounds left") && v["why"].as_str().unwrap().contains("Lowest: value_hierarchy (3): the shell"), "{v}");
+
+    // A changed picture needs new eyes and a new report. A worse one ends the loop and brings the best back.
+    edit(&dir.join("scene.json"), |v| v["look"]["lighting"]["ambient"] = 140.into());
+    obey(&dir, "preview_stale");
+    let second = describe(&dir);
+    assert_ne!(first, second);
+    assert_eq!(state(&dir), "report_missing");
+    score(&dir, 2, &second, 2);
+    obey(&dir, "gate_missing");
+    obey(&dir, "restore");
+    obey(&dir, "export_missing");
+    let v = next(&dir);
+    assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_no_progress")), "{v}");
+    assert!(dir.join(v["paths"]["export"].as_str().unwrap()).is_dir());
+    let text = kilnlight_studio::next::text(&v);
+    assert!(text.starts_with("DONE\n") && text.contains("out/preview/flat.png"), "{text}");
+    fs::remove_dir_all(dir.join("out/export")).unwrap();
+    assert_eq!(state(&dir), "export_missing");
+}
+
+/// A check that cannot be satisfied does not hold the work up for ever.
+#[test]
+fn after_eight_failed_versions_the_critic_goes_on() {
+    let dir = scratch("stuck");
+    let files = example();
+    fs::write(dir.join("plan.txt"), PLAN).unwrap();
+    fs::write(dir.join("elements/lantern.json"), &files[1]).unwrap();
+    fs::write(dir.join("elements/snail.json"), &files[2]).unwrap();
+    fs::write(dir.join("before.png"), "another picture").unwrap();
+    fs::write(dir.join("scene.json"), &files[0]).unwrap();
+    edit(&dir.join("scene.json"), |v| v["items"][3]["at"] = json!([4, 166]));
+    obey(&dir, "sheets_stale");
+    for n in 1..=8 {
+        edit(&dir.join("scene.json"), |v| v["look"]["seed"] = n.into());
+        obey(&dir, "preview_stale");
+        if n < 8 {
+            assert_eq!(state(&dir), "check_failed");
+        }
+    }
+    let v = next(&dir);
+    assert_eq!(v["state"], "stranger_missing");
+    assert!(v["why"].as_str().unwrap().contains("still fails after 8 tries"), "{v}");
+}
+
+#[test]
+fn a_folder_with_spaces_and_text_output() {
+    let dir = scratch("a b");
+    fs::write(dir.join("plan.txt"), PLAN).unwrap();
+    for (name, text) in ["scene.json", "elements/lantern.json", "elements/snail.json"].iter().zip(example()) {
+        fs::write(dir.join(name), text).unwrap();
+    }
+    let v = kilnlight_studio::next::next(&dir.join("scene.json"), None, "kilnlight-studio");
+    let text = kilnlight_studio::next::text(&v);
+    assert!(text.starts_with("NOT DONE (step 3 of 8): "), "{text}");
+    assert!(text.contains("next-a b/scene.json' --item lantern --out '"), "{text}");
+}

@@ -63,6 +63,9 @@ pub struct CriticReport {
     pub schema: u32,
     pub iteration: u8,
     pub scores: Scores,
+    /// Hash of the picture that was scored, as `kilnlight-studio next` prints it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
     #[serde(default)]
     pub notes: BTreeMap<String, String>,
     #[serde(default)]

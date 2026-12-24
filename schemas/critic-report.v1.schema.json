@@ -23,6 +23,13 @@
         "$ref": "#/$defs/PatchOp"
       }
     },
+    "picture": {
+      "description": "Hash of the picture that was scored, as `kilnlight-studio next` prints it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "schema": {
       "type": "integer",
       "format": "uint32",
