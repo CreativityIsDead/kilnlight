@@ -10,8 +10,8 @@ In: `elements/<id>.json` (with `research` and `traits`), the materials in `scene
 
 Read `studio/skills/element-artist/SKILL.md` first, then loop:
 
-1. Copy the body plan's `source` from `studio/bodies/<plan>.json` into the element file. Plan `none`: start a new one.
-2. Reshape and pose it (skill).
+1. Plan is not `none`: write `source` with `body`. Do not copy the plan's parts. Plan `none`: draw parts by hand.
+2. Pose it from the `pose:` facts. Add clothes and held objects as `parts` with `on` (skill).
 3. Run `kilnlight-studio scene sheet --scene scene.json --item <id> --out sheet-<id>.png`.
 4. Fix every printed problem. Its message says what to change.
 5. Open the sheet. Write one line: what would a stranger call this, from the picture and from the white shape? Wrong name, a missing trait or a still body: redraw.

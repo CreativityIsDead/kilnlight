@@ -117,10 +117,11 @@ struct Posed {
     h: Option<u16>,
 }
 
-/// A part, the joint it follows and whether that joint was named by the user.
+/// A part and the joint it follows. A `level` part moves with its joint but keeps its own angle and length.
 struct Placed {
     part: Part,
     joint: Option<usize>,
+    level: bool,
 }
 
 fn body(name: &str) -> Result<Body, Fault> {
@@ -295,7 +296,7 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         hit
     };
     for p in &parts {
-        if p.joint.is_some_and(|j| hit[j]) {
+        if !p.level && p.joint.is_some_and(|j| hit[j]) {
             turned.insert(p.part.id.clone());
         }
     }
@@ -321,7 +322,7 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
         .source
         .parts
         .iter()
-        .map(|p| Placed { part: p.clone(), joint: joint_of(&p.id).or(root) })
+        .map(|p| Placed { part: p.clone(), joint: joint_of(&p.id).or(root), level: false })
         .collect();
 
     for name in &spec.remove {
@@ -346,9 +347,14 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
         let mut entry = entry.clone();
         let on = entry.remove("on");
         let behind = entry.remove("behind");
+        let level = match entry.remove("level") {
+            None => None,
+            Some(Value::Bool(v)) => Some(v),
+            Some(_) => return Err("`level` on a part is true or false".into()),
+        };
         let part: Part = serde_json::from_value(Value::Object(entry.clone())).map_err(|e| {
             format!(
-                "part {}: {e}: a part takes id, ramp, shape, tone, texture, clip, mirror, repeat, spin, cover, on, behind",
+                "part {}: {e}: a part takes id, ramp, shape, tone, texture, clip, mirror, repeat, spin, cover, on, behind, level",
                 entry.get("id").map_or_else(|| "without id".into(), Value::to_string)
             )
         })?;
@@ -361,7 +367,8 @@ fn collect(spec: &Posed, body: &Body, unknown_joint: &dyn Fn(&str) -> String) ->
         };
         let old = out.iter().position(|p| p.part.id == part.id);
         let joint = joint.or_else(|| old.and_then(|i| out[i].joint)).or(root);
-        let new = Placed { part, joint };
+        let level = level.unwrap_or_else(|| old.is_some_and(|i| out[i].level));
+        let new = Placed { part, joint, level };
         let at = match behind {
             None | Some(Value::Bool(false)) => None,
             Some(Value::Bool(true)) => Some(0),
@@ -618,7 +625,12 @@ fn posed_parts(parts: &[Placed], xf: &[Xf], drop: i64, fine: i64) -> Result<Vec<
     let still = Xf { from: (0, 0), to: (0, 0), axis: (0, 1), stretch: 100, scale: 10_000, rot: (ONE, 0) };
     let mut out = Vec::with_capacity(parts.len());
     for p in parts {
-        let t = p.joint.map_or(still, |j| xf[j]);
+        let mut t = p.joint.map_or(still, |j| xf[j]);
+        if p.level {
+            // Held at the middle of the bone: something carried hangs or stands as drawn, however the arm turns.
+            let grip = (t.from.0 + t.axis.0 / 2, t.from.1 + t.axis.1 / 2);
+            t = Xf { from: grip, to: t.point(grip), stretch: 100, rot: (ONE, 0), ..t };
+        }
         let part = &p.part;
         let mut copies = vec![part.clone()];
         // A turned mirror is no longer a mirror: write both halves out.

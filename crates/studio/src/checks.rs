@@ -270,7 +270,8 @@ fn unchanged_plan(out: &mut Vec<Value>, d: &Drawing, r: &Research) {
             got,
             MAX_SAME_AS_PLAN,
             format!(
-                "{same_n} of {all} parts ({got}%) are still the {} body plan, limit {MAX_SAME_AS_PLAN}%: change the points of parts {} to fit this subject's research",
+                "{same_n} of {all} parts ({got}%) are still the {} body plan, limit {MAX_SAME_AS_PLAN}%: write `source` with `\"body\": \"{}\"` and pose it, or change the points of parts {} to fit this subject's research",
+                r.plan,
                 r.plan,
                 same.join(", ")
             ),

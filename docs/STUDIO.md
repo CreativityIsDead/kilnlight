@@ -69,7 +69,26 @@ The engine checks the form only. It cannot tell whether a fact or an address is 
 
 ### Body plans
 
-`studio/bodies/<name>.json` holds one element file for each of `biped`, `seated-biped`, `quadruped`, `bird`, `fish`, `many-legged`, `wheeled-vehicle`, `building`, `tree` and `room`, with stable part ids. An artist copies its `source` and reshapes it. They are anatomy and construction classes, not subjects. They are built into `kilnlight-studio`, so `unchanged_plan` compares against the version the binary was built with.
+`studio/bodies/<name>.json` holds one element file for each of `biped`, `seated-biped`, `quadruped`, `bird`, `fish`, `many-legged`, `wheeled-vehicle`, `building`, `tree` and `room`, with stable part ids. An element names one as `source.body` and poses it (below). They are anatomy and construction classes, not subjects. They are built into `kilnlight-studio`, so `unchanged_plan` compares against the version the binary was built with.
+
+### Posing a body plan
+
+A drawing `source` may name a body instead of listing parts:
+
+`{kind: "drawing", body, ramps?, pose?, remove?, parts?, outline?, flip?}`
+
+| field | meaning |
+|---|---|
+| `ramps` | plan ramp name to scene material |
+| `pose` | joint name to `{turn, scale, stretch, move, to, bend}`. `turn` is degrees clockwise; `to` `[u, v]` places the wrist, sole or paw of a limb's top joint, and elbow and knee bend to suit |
+| `parts` | parts added, or replaced by id. `on` names the joint a part follows, `behind` sets paint order, `level: true` keeps a carried thing upright |
+| `remove` | part ids, or joint names (that joint's own parts only) |
+
+Added parts are written in the plan's rest coordinates. The lowest point of the posed figure is put on the ground, and `to` points are read in that final frame. The result is an ordinary drawing: the blueprint and the renderer never see a joint. Sizes in `research.proportions` are compared with the unposed height, turned or reached parts are not measured, and `aspect` is not checked. A `to` out of range is a `reach` problem that names a point that works. `kilnlight-studio scene bodies` lists every body's joints, part ids and ramps.
+
+### See-through parts
+
+`cover` (5..=95) on a part paints that percent of its pixels in an ordered dither that thins at the edge: smoke, dust, mist, glass. Such a part has no outline, contact shade or cast shadow, and does not hide or outline what is behind it.
 
 Limits: title 1..=80 characters, brief 1..=500, beat 1..=200, 1 to 24 items, subject 1..=40, ids are unique slugs. `brief` is copied from the user's words exactly. `plan` writes it to the blueprint prompt, and `scene check` compares the items with it, so a reworded brief can hide a missing subject. `omit` lists subject words that appear in the brief but are left out on purpose (for example `["sign"]` for "no sign of life"). Use it only for false hits or agreed exclusions.
 
@@ -112,6 +131,7 @@ kilnlight-studio scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
 kilnlight-studio scene sheet --scene <s.json> --item <id> --out <png>
 kilnlight-studio scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
 kilnlight-studio scene schema
+kilnlight-studio scene bodies
 kilnlight-studio build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
 kilnlight-studio quantize --in <png> --blueprint <bp.json> --layer <id> --out <png>
 kilnlight-studio run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all

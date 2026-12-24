@@ -1,5 +1,5 @@
 use kilnlight_cli::USAGE as KILN_USAGE;
-use kilnlight_studio::research::{PLANS, Research, load_elements};
+use kilnlight_studio::research::{Research, load_elements};
 use kilnlight_studio::scene::{Trait, base_from_look, check_item, check_scene, parse_scene, plan_scene};
 use serde_json::Value;
 use std::fs;
@@ -162,33 +162,10 @@ fn the_worked_example_passes_as_written() {
     assert_eq!(report["passed"], true, "{report}");
 }
 
-/// The researcher's example file is valid research, and the skill's posed arm stays attached to the biped.
+/// The researcher's example file is valid research. The element-artist examples are checked in `rig.rs`.
 #[test]
-fn the_agent_examples_fit_the_formats() {
+fn the_researcher_example_fits_the_format() {
     let research: Value = serde_json::from_str(&json_blocks("studio/agents/researcher.md")[0]).unwrap();
     serde_json::from_value::<Research>(research["research"].clone()).unwrap();
     serde_json::from_value::<Vec<Trait>>(research["traits"].clone()).unwrap();
-
-    let arm: Vec<Value> = serde_json::from_str(&json_blocks("studio/skills/element-artist/SKILL.md")[0]).unwrap();
-    let plan = PLANS.iter().find(|(n, _)| *n == "biped").unwrap().1;
-    let mut element: Value = serde_json::from_str(plan).unwrap();
-    for part in element["source"]["parts"].as_array_mut().unwrap() {
-        if let Some(new) = arm.iter().find(|a| a["id"] == part["id"]) {
-            *part = new.clone();
-        }
-    }
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("skill-arm");
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("elements")).unwrap();
-    fs::write(dir.join("elements/a.json"), element.to_string()).unwrap();
-    let scene = r##"{"schema": 1, "title": "t", "brief": "a person", "beat": "b",
-        "look": {"canvas": [320, 180], "light": "#ffffff", "shade": "#101030", "materials": {
-            "main": {"colors": ["#3f7f8f"]}, "accent": {"colors": ["#d89040"]},
-            "dark": {"colors": ["#403050"]}, "skin": {"colors": ["#d8a070"]}}},
-        "items": [{"id": "a", "subject": "person", "role": "character", "plane": "mid_props", "at": [160, 170], "h": 100, "real_cm": 170, "on": "air"}]}"##;
-    let mut spec = parse_scene(scene.as_bytes()).unwrap();
-    load_elements(&mut spec, &dir).unwrap();
-    let (_, row) = check_item(&spec).unwrap();
-    let floating = row["problems"].as_array().unwrap().iter().any(|p| p["check"] == "floating");
-    assert!(!floating, "{row}");
 }
