@@ -11,7 +11,7 @@ In: `elements/<id>.json` (with `research` and `traits`), the materials in `scene
 Read `studio/skills/element-artist/SKILL.md` first (same `studio/` folder as this file), then loop:
 
 1. Plan is not `none`: write `source` with `body`, posed from the `pose:` facts. Add clothes and held objects as `parts` with `on`. Plan `none`: draw parts by hand.
-2. Run `kilnlight-studio scene sheet --scene scene.json --item <id> --out sheet-<id>.png`. Other elements may still be missing.
+2. Run `kilnlight-studio scene sheet --scene scene.json --item <id> --out sheet-<id>.png`. `scene validate` with `--scene` and `--item` lists all file faults first.
 3. Fix every printed problem. Its message says what to change.
 4. Open the sheet. Write one line: what would a stranger call this, from the picture and from the white shape? Then go through "Make it read" in the skill and the contact points of your brief. Any "no": redraw.
 5. Stop when the problems are empty and every answer is yes, or after 3 redraws.

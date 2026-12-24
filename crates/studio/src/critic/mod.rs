@@ -95,7 +95,12 @@ pub fn gate(
     let mut out = decide(&state, &cur);
     let effect_fails = lighting_effect_failures(&bp, &doc);
     if !effect_fails.is_empty() && out.verdict == gate::Verdict::Pass {
-        out.verdict = gate::Verdict::Repair;
+        // Never ask for a repair that no iteration is left for.
+        out.verdict = if out.iterations_left == 0 {
+            gate::Verdict::StopMaxIter
+        } else {
+            gate::Verdict::Repair
+        };
         out.reasons = effect_fails;
         out.restore = None;
     } else if !effect_fails.is_empty() {
@@ -280,7 +285,7 @@ fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
         let n = changed_pixels(&flatten_unlit(doc), &flatten_lit(doc));
         if n < MIN_SHAFT_PIXELS {
             fails.push(format!(
-                "shafts requested but lit preview differs from unlit by {n} pixels"
+                "shafts requested but lit preview differs from unlit by {n} pixels: move or widen the shaft, raise its intensity, or remove it"
             ));
         }
     }
@@ -319,7 +324,7 @@ fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
         }
         if near < MIN_BLOOM_PIXELS {
             fails.push(format!(
-                "emissive bloom requested but bloom changed {near} neighbourhood pixels"
+                "emissive bloom requested but bloom changed {near} neighbourhood pixels: lower bloom.threshold, raise bloom.intensity to 128 or more, or disable bloom"
             ));
         }
     }

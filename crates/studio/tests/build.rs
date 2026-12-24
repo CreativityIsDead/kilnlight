@@ -551,3 +551,20 @@ fn every_shipped_blueprint_still_validates_and_builds() {
     }
     assert!(count >= 6);
 }
+
+#[test]
+fn a_layer_out_of_reach_of_the_lamps_is_lit_as_without_them() {
+    use kilnlight_core::lights::{BloomConfig, PointLight};
+    let bytes = fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../studio/blueprints/tavern.blueprint.json")).unwrap();
+    let bp = parse_and_validate(&bytes).unwrap();
+    let mut doc = kilnlight_studio::build::build_document(&bp, None).unwrap();
+    let lamp = PointLight { x: 40, y: 40, height: 30, radius: 200, color: doc.palette.colors()[0], intensity: 255 };
+    doc.lights.points = vec![lamp];
+    doc.lights.bloom = BloomConfig { enabled: false, ..doc.lights.bloom.clone() };
+    let mut dark = doc.clone();
+    dark.lights.points.clear();
+    let (lit, unlit) = (render_lit(&doc), render_lit(&dark));
+    let reached = (0..doc.layers.len()).find(|&i| lit[i] != unlit[i]).expect("the lamp lights something");
+    doc.layers[reached].no_point_light = true;
+    assert_eq!(render_lit(&doc)[reached], unlit[reached]);
+}

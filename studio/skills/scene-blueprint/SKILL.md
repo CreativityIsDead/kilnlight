@@ -141,7 +141,10 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 - `key` `direction` is `[right, up, towards viewer]`. A point light's `x`, `y` are canvas pixels.
 - `"haze": {"enabled": true, "color": "#8090a8", "near": 60, "far": 240, "max_strength": 140}` fades far layers.
 - `"shadows": {"enabled": true}`: near things shade what is behind them.
+- Scenery seen through a window: `"flags": {"no_point_light": true}` keeps lamps off it.
 
 ## `scene check`
+
+First run `kilnlight-studio scene validate --scene scene.json`: every file fault at once.
 
 Each entry of `problems` says what to change. `brief.status` not `ok`: claim the listed words. `tone.status` not `ok`: lighten materials, `light` or `ambient`. `blank`: add colours to the ramp, quiet texture, or something in front. `no_focal`: raise the main subject's `h`.

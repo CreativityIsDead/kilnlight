@@ -87,7 +87,11 @@ pub struct FrameLayer<'a> {
     base: Vec<u8>,
     lit: Vec<u8>,
     factors: Vec<u32>,
+    lift: Vec<bool>,
 }
+
+/// Bloom weight from which a pixel of a `shade_floor` scene goes one ramp step up.
+const GLOW_LIFT: u8 = 64;
 
 impl FrameLayer<'_> {
     fn idx(&self, x: u32, y: u32) -> Option<usize> {
@@ -113,6 +117,18 @@ impl FrameLayer<'_> {
     /// True when the layer has a non-transparent source pixel here.
     pub fn opaque(&self, x: u32, y: u32) -> bool {
         self.idx(x, y).is_some_and(|i| self.base[i * 4 + 3] != 0)
+    }
+
+    /// [`FrameLayer::mix`] for a glow in a `shade_floor` scene, where ramp snapping only follows the light factor:
+    /// the factor never drops, and a strong enough glow marks the pixel to go one ramp step up.
+    pub(crate) fn glow(&mut self, x: u32, y: u32, color: Rgba8, t: u8) {
+        let Some(i) = self.idx(x, y) else { return };
+        let before = self.factors[i];
+        self.mix(x, y, color, t);
+        self.factors[i] = self.factors[i].max(before);
+        if t >= GLOW_LIFT && self.lit[i * 4 + 3] != 0 {
+            self.lift[i] = true;
+        }
     }
 
     /// Blends `color` into the lit pixel: `out = round((lit·(255−t) + color·t) / 255)` per channel; `t` 0 = no change,
@@ -183,6 +199,8 @@ pub fn band(v: u8, bands: u8) -> u8 {
 pub(crate) struct Shaded {
     pub bytes: Vec<u8>,
     pub factors: Vec<u32>,
+    /// Pixels a glow moved one ramp step up.
+    pub lift: Vec<bool>,
 }
 
 fn cut<T: Copy>(src: &[T], per_px: usize, strip: usize, x0: usize, w: usize, h: usize) -> Vec<T> {
@@ -225,6 +243,7 @@ pub(crate) fn run(doc: &Document, passes: &[Box<dyn FramePass>], shaded: &mut [S
                 base: cut(meta.pixels.as_bytes(), 4, strip, x0, w, h),
                 lit: cut(&s.bytes, 4, strip, x0, w, h),
                 factors: cut(&s.factors, 1, strip, x0, w, h),
+                lift: cut(&s.lift, 1, strip, x0, w, h),
             })
             .collect();
         let mut scene = Scene {
@@ -240,6 +259,7 @@ pub(crate) fn run(doc: &Document, passes: &[Box<dyn FramePass>], shaded: &mut [S
         for (layer, s) in scene.layers.iter().zip(shaded.iter_mut()) {
             paste(&mut s.bytes, &layer.lit, 4, strip, x0, w, h);
             paste(&mut s.factors, &layer.factors, 1, strip, x0, w, h);
+            paste(&mut s.lift, &layer.lift, 1, strip, x0, w, h);
         }
     }
 }

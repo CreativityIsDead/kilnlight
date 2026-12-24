@@ -14,7 +14,7 @@ use crate::research::{Research, research_errors};
 use crate::rig::Rigged;
 use crate::staging;
 use crate::validate::validate;
-use kilnlight_core::compose::{flatten, label_grid, scale};
+use kilnlight_core::compose::{MAX_SCALE, flatten, label_grid, scale};
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::Document;
 use kilnlight_core::pixels::PixelBuffer;
@@ -71,10 +71,12 @@ pub struct SceneItem {
     #[serde(default)]
     pub depth: Option<u8>,
     /// Ground contact pixel `[x, y]`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<[f64; 2]>")]
     pub at: Option<[u32; 2]>,
     /// Pixel height.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     pub h: Option<u16>,
     /// Main material ramp name.
     #[serde(default)]
@@ -500,7 +502,9 @@ pub fn check_scene(
                 problems.push(problem("missing_traits", &names, "traits", lost.len() as i64, 0, format!("these traits do not show: {names}: uncover or enlarge their parts, or keep them on the canvas")));
             }
             problems.extend(staged.iter().filter(|(id, _)| *id == item.id).map(|(_, p)| p.clone()));
-            problems.extend(checks::geometry(item, (doc.width, doc.height)));
+            let (faults, advice) = checks::geometry(item, (doc.width, doc.height));
+            problems.extend(faults);
+            row["advice"] = advice.into();
             if opaque > 0 {
                 problems.extend(checks::presence(item.role, visible_h, doc.height, weak));
                 if let Some(idx) = doc.layers.iter().position(|l| l.name == item.id) {
@@ -569,6 +573,16 @@ pub fn check_scene(
                 .rposition(|l| l.visible && is_opaque(&l.pixels, x, y))
                 .is_some_and(|i| sky[i])
         });
+        let mut advice: Vec<Value> = Vec::new();
+        for row in report["items"].as_array().into_iter().flatten() {
+            for a in row["advice"].as_array().into_iter().flatten() {
+                let mut a = a.clone();
+                a["item"] = row["id"].clone();
+                advice.push(a);
+            }
+        }
+        advice.extend(checks::repeats(&spec.items));
+        report["advice"] = advice.into();
         report["passed"] = (passed && composition["status"] == "ok").into();
         report["composition"] = composition;
         // Layers that are not items (from a base blueprint) still report their order.
@@ -602,6 +616,9 @@ pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioEr
         .collect();
     row["status"] = problems.first().map_or(json!("ok"), |p| p["check"].clone());
     row["problems"] = problems.into();
+    if let Some(advice) = row["advice"].as_array_mut() {
+        advice.extend(checks::repeats(&spec.items));
+    }
     Ok((sheet, row))
 }
 
@@ -755,7 +772,7 @@ pub fn base_from_look(spec: &SceneSpec) -> Option<Blueprint> {
 pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, StudioError> {
     // Wide enough for a full-canvas drawing, so nothing is cut off on ordinary canvases.
     let side = bp.canvas.width.max(bp.canvas.height).clamp(200, 480);
-    let fail = |e: String| StudioError::new("E_SCENE_SHEET", "", e, "give at least one item a `drawing` source");
+    let fail = |e: String| StudioError::new("E_SCENE_SHEET", "", e, "shrink `look.canvas` or the drawing, and report this message: the sheet itself could not be laid out");
     let doc = build_document(bp, None)?;
     let mut tiles = Vec::new();
     for item in &spec.items {
@@ -767,7 +784,7 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
         let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
         // Never shrunk: shrinking would hide pixel faults. Only canvases over 480 pixels can crop.
         let (cw, ch) = (w.min(side), h.min(side));
-        let k = (side / cw.max(ch)).max(1);
+        let k = (side / cw.max(ch)).clamp(1, MAX_SCALE);
         for solid in [false, true] {
             let mut crop = PixelBuffer::new(cw, ch).map_err(|e| fail(e.to_string()))?;
             for y in 0..ch {
@@ -790,6 +807,9 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
             }
             tiles.push((if solid { "SHAPE".to_string() } else { item.id.clone() }, tile));
         }
+    }
+    if tiles.is_empty() {
+        return Err(StudioError::new("E_SCENE_SHEET", "", "no item has a drawing with a painted pixel", "give at least one item a `drawing` source with parts inside the canvas"));
     }
     label_grid(&tiles, 4).map_err(|e| fail(e.to_string()))
 }

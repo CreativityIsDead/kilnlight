@@ -318,6 +318,10 @@
         "name": {
           "type": "string"
         },
+        "no_point_light": {
+          "description": "Point lights and glows pass this layer by: scenery that is physically elsewhere. Default false.",
+          "type": "boolean"
+        },
         "normals": {
           "description": "Path of the layer's normal-map strip, relative to the project directory.",
           "type": [

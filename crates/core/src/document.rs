@@ -102,6 +102,9 @@ pub struct Layer {
     /// Opaque pixels are glow sources for bloom. Default false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_emissive: bool,
+    /// Point lights and glows pass this layer by: scenery that is physically elsewhere. Default false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_point_light: bool,
     /// Not serialised; filled by the loader from `source`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -161,6 +164,7 @@ impl Layer {
             receives_shadow: true,
             is_aperture_mask: false,
             is_emissive: false,
+            no_point_light: false,
             pixels,
             normal_pixels: None,
             extra: Map::new(),

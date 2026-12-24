@@ -352,6 +352,13 @@
           ],
           "default": null
         },
+        "no_point_light": {
+          "description": "Point lights and glows pass this layer by: scenery that is physically elsewhere, seen through a window.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "receives_shadow": {
           "type": [
             "boolean",
@@ -752,13 +759,11 @@
         "mirror": {
           "description": "Also paint the copy mirrored about this `u`.",
           "type": [
-            "integer",
+            "number",
             "null"
           ],
-          "format": "int16",
-          "default": null,
-          "maximum": 32767,
-          "minimum": -32768
+          "format": "double",
+          "default": null
         },
         "ramp": {
           "type": "string"
@@ -771,10 +776,8 @@
           ],
           "default": null,
           "items": {
-            "type": "integer",
-            "format": "int16",
-            "maximum": 32767,
-            "minimum": -32768
+            "type": "number",
+            "format": "double"
           },
           "maxItems": 3,
           "minItems": 3
@@ -790,10 +793,8 @@
           ],
           "default": null,
           "items": {
-            "type": "integer",
-            "format": "int16",
-            "maximum": 32767,
-            "minimum": -32768
+            "type": "number",
+            "format": "double"
           },
           "maxItems": 3,
           "minItems": 3
@@ -973,10 +974,8 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int16",
-                  "maximum": 32767,
-                  "minimum": -32768
+                  "type": "number",
+                  "format": "double"
                 },
                 "maxItems": 2,
                 "minItems": 2
@@ -997,10 +996,8 @@
               "items": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int16",
-                  "maximum": 32767,
-                  "minimum": -32768
+                  "type": "number",
+                  "format": "double"
                 },
                 "maxItems": 2,
                 "minItems": 2
@@ -1019,10 +1016,8 @@
             "ellipse": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "format": "int16",
-                "maximum": 32767,
-                "minimum": -32768
+                "type": "number",
+                "format": "double"
               },
               "maxItems": 4,
               "minItems": 4
@@ -1045,10 +1040,8 @@
                   "items": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int16",
-                      "maximum": 32767,
-                      "minimum": -32768
+                      "type": "number",
+                      "format": "double"
                     },
                     "maxItems": 2,
                     "minItems": 2
@@ -1057,10 +1050,8 @@
                 "width": {
                   "type": "array",
                   "items": {
-                    "type": "integer",
-                    "format": "uint16",
-                    "maximum": 65535,
-                    "minimum": 0
+                    "type": "number",
+                    "format": "double"
                   },
                   "maxItems": 2,
                   "minItems": 2
@@ -1090,10 +1081,8 @@
                   "items": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int16",
-                      "maximum": 32767,
-                      "minimum": -32768
+                      "type": "number",
+                      "format": "double"
                     },
                     "maxItems": 2,
                     "minItems": 2
@@ -1102,10 +1091,8 @@
                 "width": {
                   "type": "array",
                   "items": {
-                    "type": "integer",
-                    "format": "uint16",
-                    "maximum": 65535,
-                    "minimum": 0
+                    "type": "number",
+                    "format": "double"
                   },
                   "maxItems": 2,
                   "minItems": 2
@@ -2307,17 +2294,13 @@
             },
             "grid": {
               "description": "Design units from top to ground, 8..=512.",
-              "type": "integer",
-              "format": "uint16",
-              "maximum": 65535,
-              "minimum": 0
+              "type": "number",
+              "format": "double"
             },
             "h": {
               "description": "Pixel height that the design grid is scaled to.",
-              "type": "integer",
-              "format": "uint16",
-              "maximum": 65535,
-              "minimum": 0
+              "type": "number",
+              "format": "double"
             },
             "kind": {
               "type": "string",
@@ -2341,12 +2324,12 @@
             },
             "x": {
               "description": "Ground contact pixel, bottom centre.",
-              "type": "integer",
-              "format": "int32"
+              "type": "number",
+              "format": "double"
             },
             "y": {
-              "type": "integer",
-              "format": "int32"
+              "type": "number",
+              "format": "double"
             }
           },
           "additionalProperties": false,

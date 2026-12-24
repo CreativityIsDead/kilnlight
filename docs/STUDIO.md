@@ -32,7 +32,7 @@ Depth convention: `depth` 0 is nearest the viewer and 255 is farthest. A bluepri
 
 `arch_windows` / `window_frame` take optional `style`: `round`, `rect`, `gothic`, `rose`. Missing `style` follows `round_top`.
 
-Default flags follow the kind (aperture on windows/dome glass, emissive on lanterns and hearth, shadow casters on clock/gear/tree/alley walls/frame). Layer `flags` override per field.
+Default flags follow the kind (aperture on windows/dome glass, emissive on lanterns and hearth, shadow casters on clock/gear/tree/alley walls/frame). Layer `flags` override per field. `flags.no_point_light` (default false) keeps point lights, their pool lift, rim light and bloom off a layer: scenery that is physically elsewhere, seen through a window.
 
 ## Scene spec
 
@@ -44,6 +44,10 @@ Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.js
 
 `traits` lists what makes a subject recognisable, each with the drawing parts that show it. In a scene with a `look`, a drawn character or creature needs 3 and any other drawing 1. `scene check` reports a trait as missing when one of its parts shows fewer than 3 pixels.
 
+Drawing coordinates, widths, `at`, `h` and pose values may be written with fractions. They are rounded half away from zero when the file is read, so everything after that is integer; numbers over 1,000,000 or outside the field's range are refused.
+
+`scene validate --scene <s.json> [--item <id>]` reports every fault of the scene and element files at once, without drawing: file, JSON path, what is allowed and a fix (an unknown field names the place it belongs). Exit code 3 when there are faults. Without a `look` it checks the files' shape and the scene rules only.
+
 `scene sheet` draws each `drawing` item alone beside its solid shape, to judge elements before composing.
 
 ### What a `look` changes
@@ -52,6 +56,7 @@ Scenes and blueprints without a `look` are unaffected by all of these.
 
 - **Contact shadows** are one `ground_shadow` layer under the standing items. Length and direction follow the key light.
 - **Lights.** The scene sets two opt-in `lighting` fields, both default false. `soft_pools` (set when there are point lights) breaks the falloff band edges and lifts the inner pool one ramp step. `shade_floor` keeps shadow-casting layers from dropping far down their ramp on the dark side, and scales their tone contrast with the key strength against ambient, so key intensity stays visible.
+- **Glows.** Ramp snapping follows the light factor, so a bloom that only tints would vanish. With `shade_floor`, bloom never darkens, and where its weight is 64 or more a pixel goes one ramp step up (one step in total with a light pool).
 - **Narrow ramps.** A material of 2 to 4 given colours whose luma span is under 64, used by no backdrop, gets up to two darker tones.
 - **Backdrop drawings** are built `quiet`, so wall textures do not compete with the subjects.
 
@@ -124,7 +129,7 @@ In a scene with a `look`, each item also has `problems`: `{check, name, measure,
 |---|---|---|
 | `floating` | a detached group of 4 or more pixels holds a part not in `research.loose` | non-backdrop |
 | `off_canvas` | over 10% of the drawing's pixels are outside the canvas | non-backdrop |
-| `proportions` | `aspect`, `h` or `w` differs from research by more than max(6, 30% of wanted) | non-backdrop |
+| `proportions` | `aspect`, `h` or `w` is more than 1.6 times off research, and by more than max(6, 30% of wanted); one problem per element, worst measure first. An element that uses `body` gets every miss over max(6, 30%) as `advice` instead | non-backdrop |
 | `unchanged_plan` | over 60% of parts keep the id and shape of the named body plan | all drawings |
 | `small` | visible height under 1/4 of the canvas (character) or 1/8 (creature) | character, creature |
 | `merged` | over 60% of silhouette edge points differ under 16 luma from what is behind | non-backdrop |
@@ -132,6 +137,8 @@ In a scene with a `look`, each item also has `problems`: `{check, name, measure,
 | `opaque_weather` | the solid pixels of a drawing on the `lighting_fx` plane cover over 6% of the lower half of the canvas, or over 15% of an item behind it | backdrop |
 
 The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `passed` also needs `composition.status` `ok`.
+
+`advice` (per item and for the whole report) never fails anything: the proportion misses of posed bodies, and `repeats` when 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row.
 
 `scene sheet --item <id>` plans one item from the `look`, without `--blueprint` and without reading the other element files. It writes that element's sheet and prints its `status` and `problems`, leaving out `small`, `merged` and the composition checks, which need the whole scene. Exit code 3 when there are problems.
 
@@ -143,6 +150,7 @@ kilnlight-studio scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> 
 kilnlight-studio scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
 kilnlight-studio scene sheet --scene <s.json> --item <id> --out <png>
 kilnlight-studio scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
+kilnlight-studio scene validate --scene <s.json> [--item <id>]
 kilnlight-studio scene schema
 kilnlight-studio scene bodies
 kilnlight-studio build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
@@ -163,7 +171,7 @@ run preview → agent scores PNG → critic gate → repair/patch → preview
                  └─ pass / stop (max 3, repeat, no progress) → restore best
 ```
 
-Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels. Schema: [`schemas/critic-report.v1.schema.json`](../schemas/critic-report.v1.schema.json).
+Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels; a failed effect check at the iteration cap is `stop_max_iter`. Schema: [`schemas/critic-report.v1.schema.json`](../schemas/critic-report.v1.schema.json).
 
 ## Error codes
 

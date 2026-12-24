@@ -80,6 +80,14 @@ fn near((u, v): (i64, i64), want: (i64, i64)) {
 }
 
 #[test]
+fn a_posed_body_gets_proportion_misses_as_advice_only() {
+    let spec = load("advice", &biped(json!({"arm-near": {"turn": 5}}), json!([]))).unwrap();
+    let (_, row) = check_item(&spec).unwrap();
+    let is = |list: &str| row[list].as_array().unwrap().iter().any(|p| p["check"] == "proportions");
+    assert!(is("advice") && !is("problems"), "{row}");
+}
+
+#[test]
 fn a_pose_is_deterministic() {
     let source = biped(json!({"torso": {"turn": 12}, "arm-near": {"to": [10, 30]}}), json!([]));
     let (a, b) = (load("same-a", &source).unwrap(), load("same-b", &source).unwrap());

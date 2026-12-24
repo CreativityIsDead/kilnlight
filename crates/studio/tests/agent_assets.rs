@@ -1,5 +1,9 @@
 use kilnlight_cli::USAGE as KILN_USAGE;
+use kilnlight_io::project::load_project;
+use kilnlight_lint::lint::lint_document;
+use kilnlight_studio::critic::{self, report::{AXES, CRITIC_SCHEMA, Scores}};
 use kilnlight_studio::research::{Research, load_elements};
+use kilnlight_studio::run::{RunOptions, Stage};
 use kilnlight_studio::scene::{Trait, base_from_look, check_item, check_scene, parse_scene, plan_scene};
 use serde_json::Value;
 use std::fs;
@@ -168,4 +172,38 @@ fn the_researcher_example_fits_the_format() {
     let research: Value = serde_json::from_str(&json_blocks("studio/agents/researcher.md")[0]).unwrap();
     serde_json::from_value::<Research>(research["research"].clone()).unwrap();
     serde_json::from_value::<Vec<Trait>>(research["traits"].clone()).unwrap();
+}
+
+/// What an agent does with a finished `look` scene: preview, lint, gate. A good report must get `pass`.
+fn gates_clean(name: &str, spec: &kilnlight_studio::scene::SceneSpec) {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("gate-{name}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let bp = plan_scene(spec, &base_from_look(spec).unwrap(), None).unwrap();
+    let file = dir.join("bp.json");
+    fs::write(&file, serde_json::to_vec(&bp).unwrap()).unwrap();
+    let out = dir.join("out");
+    let run = kilnlight_studio::run::run(&RunOptions { blueprint: &file, out: &out, assets: None, stage: Stage::Preview }).unwrap();
+    assert_eq!(run["lint"]["errors"], 0, "{name}: {run}");
+    let doc = load_project(&out.join("project")).unwrap();
+    assert!(lint_document(&doc).unwrap().summary.ok, "{name}");
+    let report = serde_json::json!({"schema": CRITIC_SCHEMA, "iteration": 1, "patches": [],
+        "scores": Scores::all(4), "notes": AXES.iter().map(|a| (*a, "seen")).collect::<std::collections::BTreeMap<_, _>>()});
+    fs::write(dir.join("report.json"), report.to_string()).unwrap();
+    let gate = critic::gate(&out.join("project"), &file, &dir.join("report.json"), &dir.join("state.json"), &dir.join("snapshots")).unwrap();
+    assert_eq!(gate["verdict"], "pass", "{name}: {gate}");
+}
+
+#[test]
+fn the_worked_example_and_the_octopus_bar_pass_the_critic_gate() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gate-example-files");
+    fs::create_dir_all(dir.join("elements")).unwrap();
+    let blocks = json_blocks("studio/skills/scene-blueprint/SKILL.md");
+    for (name, block) in ["scene.json", "elements/lantern.json", "elements/snail.json"].into_iter().zip(&blocks[1..]) {
+        fs::write(dir.join(name), block).unwrap();
+    }
+    let mut spec = parse_scene(blocks[1].as_bytes()).unwrap();
+    load_elements(&mut spec, &dir).unwrap();
+    gates_clean("snail", &spec);
+    gates_clean("octopus", &parse_scene(&fs::read(root().join("studio/scenes/octopus-bar.scene.json")).unwrap()).unwrap());
 }

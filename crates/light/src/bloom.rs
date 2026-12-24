@@ -4,7 +4,11 @@ use crate::{
     normals::div_round,
     passes::{FramePass, Scene, band},
 };
-use kilnlight_core::{color::Rgba8, lights::BloomConfig, palette::Palette};
+use kilnlight_core::{
+    color::Rgba8,
+    lights::{BloomConfig, SnapMode},
+    palette::Palette,
+};
 
 /// Brightness 0..=255 of a colour's RGB: `(54r + 183g + 19b + 128) >> 8`.
 pub fn luma(c: Rgba8) -> u8 {
@@ -198,8 +202,9 @@ impl FramePass for Bloom {
                 )
             })
             .collect();
+        let ramped = scene.doc.lights.shade_floor && scene.doc.lights.snap == SnapMode::Ramp;
         for layer in scene.layers_mut() {
-            if layer.meta.is_aperture_mask || layer.meta.depth < near {
+            if layer.meta.is_aperture_mask || layer.meta.no_point_light || layer.meta.depth < near {
                 continue;
             }
             for y in 0..h {
@@ -223,7 +228,11 @@ impl FramePass for Bloom {
                         b: screen(lit.b, glow(sb[i])),
                         a: 255,
                     };
-                    layer.mix(x as u32, y as u32, screened, t);
+                    if ramped {
+                        layer.glow(x as u32, y as u32, screened, t);
+                    } else {
+                        layer.mix(x as u32, y as u32, screened, t);
+                    }
                 }
             }
         }

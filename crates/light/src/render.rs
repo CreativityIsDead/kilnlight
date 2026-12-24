@@ -6,7 +6,7 @@ use crate::{
 };
 use kilnlight_core::{
     compose::NormalY,
-    document::Document,
+    document::{Document, Layer},
     lights::{Lights, SnapMode},
     pixels::PixelBuffer,
 };
@@ -51,6 +51,9 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
             "shadow stage must return one entry per layer"
         );
     }
+    // Layers out of reach of the lamps are shaded as if there were none.
+    let unlamped = Lights { points: Vec::new(), ..doc.lights.clone() };
+    let lights_of = |layer: &Layer| if layer.no_point_light { &unlamped } else { &doc.lights };
     let mut shaded: Vec<Shaded> = doc
         .layers
         .iter()
@@ -66,9 +69,10 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
             };
             let mask = masks.as_ref().and_then(|m| m[i].as_deref());
             let (lit, factors) =
-                shade_factors_masked(&layer.pixels, normals, &doc.lights, doc.width, mask);
+                shade_factors_masked(&layer.pixels, normals, lights_of(layer), doc.width, mask);
             Shaded {
                 bytes: lit.into_bytes(),
+                lift: vec![false; factors.len()],
                 factors,
             }
         })
@@ -88,6 +92,13 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
             let mut lit =
                 PixelBuffer::from_raw(layer.pixels.width(), layer.pixels.height(), s.bytes)
                     .expect("same size as the layer strip");
+            // One step at most, from a pool or a glow.
+            let mut lift = s.lift;
+            if !layer.no_point_light {
+                for (l, &core) in lift.iter_mut().zip(&cores) {
+                    *l |= core;
+                }
+            }
             match doc.lights.snap {
                 SnapMode::Rgb => snap_to_palette(&mut lit, &doc.palette),
                 SnapMode::Oklab => snap_to_oklab(&mut lit, &doc.palette),
@@ -105,7 +116,7 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                         } else {
                             100
                         },
-                        lift: if layer.is_emissive { &[] } else { &cores },
+                        lift: if layer.is_emissive { &[] } else { &lift },
                     },
                 ),
             }

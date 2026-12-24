@@ -68,7 +68,7 @@ impl FramePass for Rim {
         }
         let (w, h) = (scene.width, scene.height);
         for layer in scene.layers_mut() {
-            if !layer.meta.visible || layer.meta.is_aperture_mask {
+            if !layer.meta.visible || layer.meta.is_aperture_mask || layer.meta.no_point_light {
                 continue;
             }
             for y in 0..h {

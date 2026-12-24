@@ -109,21 +109,37 @@ fn off_canvas_counts_the_part_outside() {
 }
 
 #[test]
-fn proportions_lists_every_wrong_measure() {
+fn a_hand_drawing_fails_proportions_only_when_clearly_wrong_and_says_it_once() {
     let mut v = scene(&[item("man", "creature", [100, 170], 40, block("pale"))]);
+    assert_eq!(failed(&v), Vec::<String>::new());
+    // 50% wide against 70%: 1.4 times off, let through.
+    v["items"][1]["research"]["aspect"] = 70.into();
     assert_eq!(failed(&v), Vec::<String>::new());
     v["items"][1]["research"]["aspect"] = 120.into();
     v["items"][1]["research"]["proportions"][0]["h"] = 40.into();
     let report = check(&v);
     assert_eq!(report["items"][1]["status"], "proportions");
-    let got: Vec<(&str, i64)> = report["items"][1]["problems"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| (p["measure"].as_str().unwrap(), p["want"].as_i64().unwrap()))
-        .collect();
-    assert_eq!(got, [("aspect", 120), ("h", 40)]);
+    let problems = report["items"][1]["problems"].as_array().unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    // The worst measure first, the others after it.
+    assert_eq!((problems[0]["measure"].as_str(), problems[0]["want"].as_i64()), (Some("h"), Some(40)));
     assert!(message(&v, "proportions").contains("widen"));
+}
+
+#[test]
+fn four_large_copies_in_an_even_row_are_advice() {
+    let room = |count: i64, width: i32, step: i32| {
+        let mut v = scene(&[item("man", "character", [100, 170], 80, block("pale"))]);
+        v["items"][0]["source"]["parts"].as_array_mut().unwrap().push(json!({"id": "panel", "ramp": "dark", "tone": 1,
+            "repeat": [count, step, 0], "shape": {"poly": [[-150, 20], [-150 + width, 20], [-150 + width, 70], [-150, 70]]}}));
+        let report = check(&v);
+        let advice = report["advice"].as_array().unwrap().iter().filter(|a| a["check"] == "repeats").count();
+        (advice, report["passed"].as_bool().unwrap())
+    };
+    assert_eq!(room(4, 44, 60), (1, true));
+    assert_eq!(room(3, 44, 60).0, 0);
+    // Small copies are texture, not a stamped row: 30 wide and 50 tall still counts, 30 by 30 would not.
+    assert_eq!(room(6, 30, 40).0, 1);
 }
 
 #[test]

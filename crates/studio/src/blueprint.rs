@@ -122,6 +122,9 @@ pub struct Flags {
     pub is_aperture_mask: Option<bool>,
     #[serde(default)]
     pub is_emissive: Option<bool>,
+    /// Point lights and glows pass this layer by: scenery that is physically elsewhere, seen through a window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_point_light: Option<bool>,
 }
 
 /// Window outline. Missing `style` falls back to `round_top`.
@@ -389,11 +392,19 @@ pub enum Source {
 #[serde(deny_unknown_fields)]
 pub struct Drawing {
     /// Ground contact pixel, bottom centre.
+    #[serde(deserialize_with = "crate::num::round")]
+    #[schemars(with = "f64")]
     pub x: i32,
+    #[serde(deserialize_with = "crate::num::round")]
+    #[schemars(with = "f64")]
     pub y: i32,
     /// Pixel height that the design grid is scaled to.
+    #[serde(deserialize_with = "crate::num::round")]
+    #[schemars(with = "f64")]
     pub h: u16,
     /// Design units from top to ground, 8..=512.
+    #[serde(deserialize_with = "crate::num::round")]
+    #[schemars(with = "f64")]
     pub grid: u16,
     /// Painted in order, first part at the back.
     pub parts: Vec<Part>,
@@ -435,13 +446,16 @@ pub struct Part {
     #[serde(default)]
     pub clip: Option<String>,
     /// Also paint the copy mirrored about this `u`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     pub mirror: Option<i16>,
     /// `[count, du, dv]`: paint `count` copies, each moved by `du, dv`.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<[f64; 3]>")]
     pub repeat: Option<[i16; 3]>,
     /// `[count, cu, cv]`: paint `count` copies turned evenly around the point `cu, cv`: petals, spokes, teeth.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<[f64; 3]>")]
     pub spin: Option<[i16; 3]>,
     /// 5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,
     /// light beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.
@@ -454,15 +468,25 @@ pub struct Part {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Shape {
     /// Straight-edged polygon: built things.
-    Poly(Vec<[i16; 2]>),
+    Poly(#[serde(deserialize_with = "crate::num::round")] #[schemars(with = "Vec<[f64; 2]>")] Vec<[i16; 2]>),
     /// Closed smooth curve pulled towards the points: living things, cloth, rock.
-    Blob(Vec<[i16; 2]>),
+    Blob(#[serde(deserialize_with = "crate::num::round")] #[schemars(with = "Vec<[f64; 2]>")] Vec<[i16; 2]>),
     /// `[cu, cv, ru, rv]`.
-    Ellipse([i16; 4]),
+    Ellipse(#[serde(deserialize_with = "crate::num::round")] #[schemars(with = "[f64; 4]")] [i16; 4]),
     /// Straight segments, `width` from the first point to the last.
-    Line { pts: Vec<[i16; 2]>, width: [u16; 2] },
+    Line {
+        #[serde(deserialize_with = "crate::num::round")] #[schemars(with = "Vec<[f64; 2]>")] 
+        pts: Vec<[i16; 2]>,
+        #[serde(deserialize_with = "crate::num::round")] #[schemars(with = "[f64; 2]")] 
+        width: [u16; 2],
+    },
     /// Smooth stroke, `width` from the first point to the last: limbs, tails, ropes, tentacles.
-    Curve { pts: Vec<[i16; 2]>, width: [u16; 2] },
+    Curve {
+        #[serde(deserialize_with = "crate::num::round")] #[schemars(with = "Vec<[f64; 2]>")] 
+        pts: Vec<[i16; 2]>,
+        #[serde(deserialize_with = "crate::num::round")] #[schemars(with = "[f64; 2]")] 
+        width: [u16; 2],
+    },
 }
 
 impl Shape {

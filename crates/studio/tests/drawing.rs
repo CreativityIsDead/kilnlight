@@ -241,3 +241,19 @@ fn cover_reads_as_drifting_clumps() {
     let alike = (20..80).flat_map(|y| (20..80).map(move |x| (x, y))).filter(|&(x, y)| on(x, y) == on(x + 1, y)).count();
     assert!(alike * 100 / 3600 > 65, "{}", alike * 100 / 3600);
 }
+
+/// Small drawings once asked for a scale above the engine's 16 (`index 21 is outside 0..=16`).
+#[test]
+fn a_tiny_element_still_gets_a_sheet() {
+    for h in [8, 14, 16, 18] {
+        let v = json!({"schema": 1, "title": "t", "brief": "pebble", "beat": "still", "expressed": {},
+            "look": {"canvas": [320, 180], "light": "#ffc878", "shade": "#161a3c", "materials": {"rock": {"colors": ["#808890"]}}},
+            "items": [{"id": "pebble", "subject": "pebble", "role": "prop", "plane": "mid_props", "at": [100, 100], "h": h,
+                "real_cm": 5, "on": "air",
+                "research": {"view": "front", "plan": "none", "aspect": 100, "proportions": [{"name": "body", "parts": ["body"], "h": 100, "w": 100}], "facts": [{"fact": "a pebble is round", "source": "own knowledge"}]}, "traits": [{"name": "round", "parts": ["body"]}],
+                "source": {"kind": "drawing", "x": 100, "y": 100, "h": h, "grid": 8,
+                    "parts": [{"id": "body", "ramp": "rock", "shape": {"ellipse": [0, 4, 4, 4]}}]}}]});
+        let (spec, bp) = plan(&v);
+        assert!(element_sheet(&spec, &bp).unwrap().width() > 0, "h {h}");
+    }
+}

@@ -1,7 +1,7 @@
 //! Geometry and picture checks for scenes with a `look` (plan 0019). Each problem states the measured value,
 //! the wanted value and the fix, so a small model can act without judging the picture. Integer-only.
 
-use crate::blueprint::{Drawing, Part, Source};
+use crate::blueprint::{Drawing, Part, Shape, Source};
 use crate::generators::drawing::{Cell, whole};
 use crate::research::{PLANS, Proportion, Research};
 use crate::rig::Rigged;
@@ -9,6 +9,7 @@ use crate::scene::{Role, SceneItem};
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::pixels::PixelBuffer;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// One entry of an item's `problems`.
 pub(crate) fn problem(check: &str, name: &str, measure: &str, got: i64, want: i64, message: String) -> Value {
@@ -28,13 +29,14 @@ const MAX_ONE_VALUE: i64 = 75;
 const MAX_WEATHER: usize = 6;
 const MAX_WEATHER_ON_SUBJECT: usize = 15;
 
-/// `floating`, `off_canvas`, `proportions` and `unchanged_plan` of one drawing. Only the last one applies to
-/// backdrops.
-pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> Vec<Value> {
+/// `floating`, `off_canvas`, `proportions` and `unchanged_plan` of one drawing, then its advice, which fails
+/// nothing. Only `unchanged_plan` applies to backdrops.
+pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> (Vec<Value>, Vec<Value>) {
     let (Some(Source::Drawing(d)), Some(r)) = (&item.source, &item.research) else {
-        return Vec::new();
+        return Default::default();
     };
     let rig = item.rigged.as_ref();
+    let mut advice = Vec::new();
     let mut out = rig.map_or_else(Vec::new, |g| g.problems.clone());
     if item.role != Role::Backdrop {
         let (cells, w, h, x0, y0) = whole(d);
@@ -42,13 +44,40 @@ pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> Vec<Value> {
         let solid: Vec<Option<Cell>> = cells.iter().map(|c| c.filter(|c| !c.soft)).collect();
         floating(&mut out, d, r, &solid, w as usize, h as usize);
         off_canvas(&mut out, &cells, w, (x0, y0), canvas);
-        proportions(&mut out, d, r, rig);
+        match rig {
+            // A posed or restyled body need not match guessed numbers.
+            Some(_) => advice.extend(proportions(d, r, rig).into_iter().map(|m| m.problem)),
+            None => out.extend(clearly_wrong(proportions(d, r, rig))),
+        }
     }
     match rig {
         Some(g) => unchanged_body(&mut out, g, r),
         None => unchanged_plan(&mut out, d, r),
     }
-    out
+    (out, advice)
+}
+
+/// A hand-drawn size further than this from research, in percent of the smaller, is a fault: 1.6 times.
+const CLEARLY_WRONG: i64 = 160;
+
+struct Miss {
+    /// The larger of the two sizes in percent of the smaller.
+    ratio: i64,
+    problem: Value,
+}
+
+/// One problem for the drawing, if any measure is clearly wrong: the worst one, then the others.
+fn clearly_wrong(mut misses: Vec<Miss>) -> Option<Value> {
+    misses.retain(|m| m.ratio > CLEARLY_WRONG);
+    misses.sort_by_key(|m| std::cmp::Reverse(m.ratio));
+    let mut misses = misses.into_iter();
+    let mut first = misses.next()?.problem;
+    let rest: Vec<String> = misses.filter_map(|m| m.problem["message"].as_str().map(str::to_string)).collect();
+    if !rest.is_empty() {
+        let text = format!("{}. Also: {}", first["message"].as_str().unwrap_or_default(), rest.join("; "));
+        first["message"] = text.into();
+    }
+    Some(first)
 }
 
 /// Connected groups (8-way) of painted pixels, as lists of `(x, y)`, largest first.
@@ -200,30 +229,35 @@ fn size(d: &Drawing, ids: Option<&[String]>) -> (i64, i64) {
 
 /// With a body, the pose changes the height, so sizes are compared with the unposed height, turned and reached
 /// parts are not measured, and the width of the whole is not either.
-fn proportions(out: &mut Vec<Value>, d: &Drawing, r: &Research, rig: Option<&Rigged>) {
+fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
+    let mut out = Vec::new();
     let (width, mut height) = size(d, None);
     if let Some(g) = rig.filter(|g| g.height > 0) {
         height = (height * g.rest_height + g.height / 2) / g.height;
     }
     if height == 0 {
-        return;
+        return out;
     }
     let pct = |v: i64| (v * 100 + height / 2) / height;
     let slack = |want: u32| (i64::from(want) * 30 / 100).max(6);
     let off = |got: i64, want: u32| (got - i64::from(want)).abs() > slack(want);
     let allowed = |want: u32| format!("{}..{}%", (i64::from(want) - slack(want)).max(0), i64::from(want) + slack(want));
+    let ratio = |got: i64, want: u32| {
+        let (a, b) = (got.max(i64::from(want)), got.min(i64::from(want)));
+        a * 100 / b.max(1)
+    };
     let got = pct(width);
     if rig.is_none() && off(got, r.aspect) {
         let want = i64::from(r.aspect);
         let fix = if got < want { "widen it or make it shorter" } else { "narrow it or make it taller" };
-        out.push(problem(
+        out.push(Miss { ratio: ratio(got, r.aspect), problem: problem(
             "proportions",
             "drawing",
             "aspect",
             got,
             want,
             format!("the whole drawing is {got}% as wide as it is tall, research says {want}% (allowed {}): {fix}", allowed(r.aspect)),
-        ));
+        ) });
     }
     let turned = |p: &&Proportion| rig.is_none_or(|g| !p.parts.iter().any(|id| g.turned.contains(id)));
     for p in r.proportions.iter().filter(turned) {
@@ -234,7 +268,7 @@ fn proportions(out: &mut Vec<Value>, d: &Drawing, r: &Research, rig: Option<&Rig
         ] {
             if off(got, want) {
                 let fix = if got < i64::from(want) { grow } else { shrink };
-                out.push(problem(
+                out.push(Miss { ratio: ratio(got, want), problem: problem(
                     "proportions",
                     &p.name,
                     measure,
@@ -246,10 +280,11 @@ fn proportions(out: &mut Vec<Value>, d: &Drawing, r: &Research, rig: Option<&Rig
                         allowed(want),
                         p.parts.join(", ")
                     ),
-                ));
+                ) });
             }
         }
     }
+    out
 }
 
 fn unchanged_plan(out: &mut Vec<Value>, d: &Drawing, r: &Research) {
@@ -500,4 +535,96 @@ pub(crate) fn composition(image: &PixelBuffer, living: &[u32], sky: impl Fn(u32,
     }
     let status = problems.first().map_or(json!("ok"), |p| p["check"].clone());
     json!({"status": status, "flat_percent": flat, "problems": problems})
+}
+
+/// Copies of one shape from which an even row reads as stamped, and the size from which each copy is noticed.
+const REPEATS: usize = 4;
+const REPEAT_SIZE: i64 = 40;
+
+/// Advice `repeats`: 4 or more identical shapes, each over 40 pixels wide or tall, stand in an even row.
+pub(crate) fn repeats(items: &[SceneItem]) -> Vec<Value> {
+    // What the copy looks like and its row -> where each copy stands and whose it is.
+    let mut rows: BTreeMap<(String, i64), Vec<(i64, &str)>> = BTreeMap::new();
+    for item in items {
+        let Some(Source::Drawing(d)) = &item.source else { continue };
+        if d.grid == 0 {
+            continue;
+        }
+        let px = |v: i64| (v * i64::from(d.h) + i64::from(d.grid) / 2).div_euclid(i64::from(d.grid));
+        for part in &d.parts {
+            let (shape, u, v, w, h) = normalised(&part.shape);
+            if px(w).max(px(h)) <= REPEAT_SIZE {
+                continue;
+            }
+            let [count, du, dv] = part.repeat.unwrap_or([1, 0, 0]).map(i64::from);
+            for n in 0..count.clamp(1, 64) {
+                let flip = if d.flip { -1 } else { 1 };
+                let x = i64::from(d.x) + flip * px(u + du * n);
+                let y = i64::from(d.y) - px(i64::from(d.grid) - (v + dv * n));
+                rows.entry((format!("{shape} {} {} {:?}", d.h, d.grid, part.ramp), y)).or_default().push((x, item.id.as_str()));
+            }
+        }
+    }
+    let mut out: Vec<Value> = Vec::new();
+    for mut copies in rows.into_values() {
+        copies.sort_unstable();
+        copies.dedup_by_key(|c| c.0);
+        let n = longest_even_row(&copies);
+        if n.len() < REPEATS {
+            continue;
+        }
+        let mut ids: Vec<&str> = n.iter().map(|&i| copies[i].1).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let ids = ids.join(", ");
+        if out.iter().any(|p| p["item"] == ids.as_str()) {
+            continue;
+        }
+        out.push(json!({"check": "repeats", "item": ids, "count": n.len(), "message": format!(
+            "{} identical shapes stand in an even row ({ids}): vary their size, spacing, shape or colour", n.len())}));
+    }
+    out
+}
+
+/// The shape moved to start at the origin (as text), where it started, and its width and height.
+fn normalised(shape: &Shape) -> (String, i64, i64, i64, i64) {
+    if let Shape::Ellipse([u, v, ru, rv]) = *shape {
+        return (format!("e {ru} {rv}"), u.into(), v.into(), 2 * i64::from(ru), 2 * i64::from(rv));
+    }
+    let pts: Vec<(i64, i64)> = shape.points().iter().map(|p| (p[0].into(), p[1].into())).collect();
+    let low = |f: fn(&(i64, i64)) -> i64| pts.iter().map(f).min().unwrap_or(0);
+    let high = |f: fn(&(i64, i64)) -> i64| pts.iter().map(f).max().unwrap_or(0);
+    let (u, v) = (low(|p| p.0), low(|p| p.1));
+    let moved: Vec<(i64, i64)> = pts.iter().map(|p| (p.0 - u, p.1 - v)).collect();
+    let (kind, width) = match shape {
+        Shape::Poly(_) => ("p", [0, 0]),
+        Shape::Blob(_) => ("b", [0, 0]),
+        Shape::Line { width, .. } => ("l", *width),
+        Shape::Curve { width, .. } => ("c", *width),
+        Shape::Ellipse(_) => unreachable!("handled above"),
+    };
+    let thick = i64::from(width[0].max(width[1]));
+    (format!("{kind} {moved:?} {width:?}"), u, v, high(|p| p.0) - u + thick, high(|p| p.1) - v + thick)
+}
+
+/// Indices of the longest run of equally spaced positions (a pixel of rounding allowed). `at` is sorted.
+fn longest_even_row(at: &[(i64, &str)]) -> Vec<usize> {
+    let mut best = Vec::new();
+    for a in 0..at.len() {
+        for b in a + 1..at.len() {
+            let step = at[b].0 - at[a].0;
+            let mut row = vec![a, b];
+            let mut next = at[b].0 + step;
+            for (i, p) in at.iter().enumerate().skip(b + 1) {
+                if (p.0 - next).abs() <= 1 {
+                    row.push(i);
+                    next = p.0 + step;
+                }
+            }
+            if row.len() > best.len() {
+                best = row;
+            }
+        }
+    }
+    best
 }

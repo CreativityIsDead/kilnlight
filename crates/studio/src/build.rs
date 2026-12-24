@@ -56,6 +56,7 @@ pub fn build_document_warnings(
         built.receives_shadow = receives;
         built.is_aperture_mask = aperture;
         built.is_emissive = emissive;
+        built.no_point_light = layer.flags.no_point_light.unwrap_or(false);
         if let Some(normals) = out.normals {
             built.normals = Some(format!("normals/{}.png", layer.id));
             built.normal_pixels = Some(normals);

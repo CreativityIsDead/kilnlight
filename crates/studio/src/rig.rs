@@ -7,6 +7,7 @@ use crate::checks::problem;
 use crate::generators::drawing::{ONE, extent, sin_cos};
 use crate::generators::prims::{SUB, ellipse_pts};
 use crate::research::PLANS;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,27 +77,32 @@ struct Limb {
     foot: Option<String>,
 }
 
-#[derive(Deserialize, Default, Clone)]
+#[derive(JsonSchema, Deserialize, Default, Clone)]
 #[serde(deny_unknown_fields)]
-struct Move {
-    #[serde(default)]
+pub(crate) struct Move {
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     turn: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     scale: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     stretch: Option<i64>,
-    #[serde(default, rename = "move")]
+    #[serde(default, rename = "move", deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<[f64; 2]>")]
     shift: Option<[i64; 2]>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<[f64; 2]>")]
     to: Option<[i64; 2]>,
     /// `other` bends the elbow or knee the other way.
     #[serde(default)]
     bend: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(JsonSchema, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Posed {
+pub(crate) struct Posed {
     #[serde(rename = "kind")]
     _kind: String,
     body: String,
@@ -107,13 +113,20 @@ struct Posed {
     #[serde(default)]
     remove: Vec<String>,
     #[serde(default)]
+    #[schemars(with = "Vec<Value>")]
     parts: Vec<Map<String, Value>>,
     #[serde(default)]
     outline: Option<bool>,
     #[serde(default)]
     flip: bool,
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     x: Option<i32>,
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     y: Option<i32>,
+    #[serde(default, deserialize_with = "crate::num::round")]
+    #[schemars(with = "Option<f64>")]
     h: Option<u16>,
 }
 

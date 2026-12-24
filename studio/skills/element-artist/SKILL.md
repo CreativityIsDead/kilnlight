@@ -129,6 +129,6 @@ Answer each with yes before you stop:
 - Rows varied? Things in a row differ in height, width, colour or gap. `repeat` is for ribs, slats and stitches only.
 - Small scattered things (insects, snow, leaves, birds)? 3 sizes: few large and near, most 1 or 2 pixels. Most sit in 2 or 3 clusters near their cause, few far away, none on a face or hand.
 - Walls quiet? A textured wall or floor has tones close together. No texture directly behind the subject.
-- Every id in `proportions` and `traits` exists and shows.
+- Every id in `proportions` and `traits` exists and shows. Fractions are fine. Misses on a `body` are `advice`, not failures.
 
 `unchanged_plan` problem: pose the plan, or change 3 parts. `building`, `wheeled-vehicle`, `room`, `tree`: replace parts by id. A wheel or window is several parts: change the whole set.

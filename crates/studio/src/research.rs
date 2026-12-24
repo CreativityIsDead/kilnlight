@@ -70,9 +70,10 @@ pub struct Fact {
     pub source: String,
 }
 
-#[derive(Deserialize)]
+/// The shape of `elements/<id>.json`.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Element {
+pub(crate) struct Element {
     #[serde(default)]
     research: Option<Research>,
     #[serde(default)]
@@ -81,6 +82,7 @@ struct Element {
     source: Option<Value>,
     /// Joints, when the file is a copy of a body plan. `source.body` uses the built-in ones.
     #[serde(default, rename = "rig")]
+    #[schemars(with = "Option<Value>")]
     _rig: Option<serde::de::IgnoredAny>,
 }
 
@@ -112,6 +114,19 @@ fn load(item: &mut SceneItem, dir: &Path, materials: Option<&[&str]>) -> Result<
     if !path.exists() {
         return Ok(());
     }
+    let mut bytes = Vec::new();
+    std::fs::File::open(&path)
+        .and_then(|f| f.take(ELEMENT_MAX_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| {
+            let message = format!("item {:?}: cannot read {name}: {e}", item.id);
+            StudioError::new("E_SCENE_ELEMENT", &name, message, "check the file")
+        })?;
+    merge(item, &bytes, materials)
+}
+
+/// Puts the contents of an element file into its item.
+pub(crate) fn merge(item: &mut SceneItem, bytes: &[u8], materials: Option<&[&str]>) -> Result<(), StudioError> {
+    let name = format!("elements/{}.json", item.id);
     let fail = |message: String, hint: &'static str| {
         StudioError::new("E_SCENE_ELEMENT", &name, format!("item {:?}: {message}", item.id), hint)
     };
@@ -121,10 +136,6 @@ fn load(item: &mut SceneItem, dir: &Path, materials: Option<&[&str]>) -> Result<
             "remove `traits` and `research` from the item in scene.json; the element file holds them",
         ));
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(&path)
-        .and_then(|f| f.take(ELEMENT_MAX_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|e| fail(format!("cannot read {name}: {e}"), "check the file"))?;
     if bytes.len() as u64 > ELEMENT_MAX_BYTES {
         return Err(fail(
             format!("{name} is over {ELEMENT_MAX_BYTES} bytes"),
@@ -134,7 +145,7 @@ fn load(item: &mut SceneItem, dir: &Path, materials: Option<&[&str]>) -> Result<
     let parse = |e: serde_json::Error| {
         fail(format!("{name}: {e}"), "fix the JSON: an object with `research`, `traits` and `source`")
     };
-    let element: Element = serde_json::from_slice(&bytes).map_err(parse)?;
+    let element: Element = serde_json::from_slice(bytes).map_err(parse)?;
     // A file without a drawing yet leaves the item missing; the catalog must not stand in for it.
     let mut source = Source::Empty;
     if let Some(mut value) = element.source {
