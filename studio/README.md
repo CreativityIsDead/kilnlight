@@ -2,6 +2,13 @@
 
 Deterministic scene blueprints, generators, quantizer, runner and critic gate. The markdown agent lives here; pixels stay in Rust.
 
+## Generic scenes
+
+A scene starts with `scene.json`: `look` supplies its canvas, palette and lighting, while each item can carry a
+`drawing` source or load `elements/<id>.json`. Drawings in look scenes include `research`, which lets `scene check`
+report geometry and picture checks. Its per-item `weak_edge_percent` metric is detailed in
+[docs/STUDIO.md](../docs/STUDIO.md).
+
 ## Install
 
 ```sh

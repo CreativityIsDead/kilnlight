@@ -20,7 +20,7 @@ Generator kinds: `empty`, `sky`, `skyline`, `water`, `ground`, `pier`, `brick_wa
 
 `ground_shadow` takes `ramp` and 1..=24 `spots` (`[cx, cy, rx, ry]`, values -4096..=4096): soft contact shadows, a solid core with a thin dithered rim. At build time each pixel becomes a darkened colour of whatever lies beneath it (added to the palette with `shadow-on-N` ramps), so it is opaque and never changes the floor's material. Over nothing, it paints nothing.
 
-`drawing` draws any subject from data: `x`, `y` (ground contact pixel), `h` (8..=1024), `grid` (design height, 8..=512), `outline` (default true), `flip` and 1..=160 `parts`. `quiet` (default false) keeps `planks`, `boards` and `bricks` textures to one-tone seams, without row tints. A part has `id`, `ramp`, `shape` (`poly`, `blob`, `ellipse`, `line`, `curve`) and optional `tone` (0..=4, flat), `texture`, `clip` (an earlier part), `mirror` (axis), `repeat` (`[count, du, dv]`) and `spin` (`[count, cu, cv]`). Without `tone`, five tones follow the outline from the side of the key light, and what the part covers gets a contact shade. It paints its own form, so it gets flat normals. Authoring guide: [`element-artist`](../studio/skills/element-artist/SKILL.md).
+`drawing` draws any subject from data: `x`, `y` (ground contact pixel), `h` (8..=1024), `grid` (design height, 8..=512), `outline` (default true), `flip` and 1..=160 `parts`. `quiet` (default false) keeps `planks`, `boards` and `bricks` textures to one-tone seams, without row tints. A part has `id`, `ramp`, `shape` (`poly`, `blob`, `ellipse`, `line`, `curve`, at most 48 points) and optional `tone` (0..=4, flat), `texture`, `clip` (an earlier part), `mirror` (axis), `repeat` (`[count, du, dv]`) and `spin` (`[count, cu, cv]`). Without `tone`, five tones follow the outline from the side of the key light, and what the part covers gets a contact shade. It paints its own form, so it gets flat normals. Authoring guide: [`element-artist`](../studio/skills/element-artist/SKILL.md).
 
 Backdrop kinds: `sky` takes `ramp`, `bands`, and optional `accent` (sun glow and cloud edges), `horizon` (16..=canvas height), `sun` `[cx, cy, r]` (r 3..=40), `clouds` (0..=8) and `stars` (0..=80). With none of the optional fields it draws plain bands. `skyline` takes `style` (`city` default, or `hills`). `water` takes `ramp`, `rect` (height at least 8), `glint` (column of the sun's reflection) and `accent`. `ground` takes `ramp` and `rect`. `pier` takes `ramp`, `x0 < x1`, `y` (far edge of the deck), `deck` (at least 6 rows), `base` (at least `y + deck + 5`). Put sprite feet on rows `y + 2` to `y + deck`.
 
@@ -40,7 +40,7 @@ Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.js
 
 `{schema: 1, title, brief, beat, items: [{id, subject, role, plane, depth?, at?, h?, ramp?, accent?, trim?, flip?, source?, traits?, research?, flags?}], omit?: [words], look?, expressed?: {word: how}}`
 
-`look` is the scene's colour recipe: `canvas`, `seed`, `light`, `shade`, `unity` (0..=60, default 20), `materials` (name to `{colors, glow?, note?}`) and optional `lighting`. One material colour becomes a five-tone ramp that leans to `light` at the top and `shade` at the bottom. 2 to 8 colours are used as given. With a `look`, the palette, canvas, seed and lighting come from it, `--base` may be left out, and `snap` is always `ramp`, so a lit pixel never changes material. `scene check` then also fails on brief words that no item, `omit` or `expressed` entry claims.
+`look` is the scene's colour recipe: `canvas`, `seed`, `light`, `shade`, `unity` (0..=60, default 20), `materials` (1..=16 names, total palette ≤64 colours; each material has 1..=8 `colors`, optional `glow` and `note`), optional `lighting`, and `ground_shadows` (default true). One material colour becomes a five-tone ramp that leans to `light` at the top and `shade` at the bottom. Two to eight colours are used as given. With a `look`, the palette, canvas, seed and lighting come from it, `--base` may be left out, and `snap` is always `ramp`, so a lit pixel never changes material. `scene check` then also fails on brief words that no item, `omit` or `expressed` entry claims.
 
 ### Light recipes
 
@@ -71,7 +71,7 @@ Scenes and blueprints without a `look` are unaffected by all of these.
 
 An item without a `source` reads `elements/<item-id>.json`, beside `scene.json`, when that file exists (at most 64 KiB):
 
-`{research, traits, source}`
+`{research?, traits?, source?, rig?}` (`rig` is accepted but ignored; posed `source.body` uses the built-in body plan).
 
 Such an item may not also give `traits` or `research` in `scene.json`. A drawing `source` may leave out `x`, `y` and `h`: the item's `at` and `h` place it, so an element can be moved or resized without touching the drawing. The item's `flip` applies too. A file without `source` leaves the item missing. Merge faults are `E_SCENE_ELEMENT`.
 
@@ -154,6 +154,13 @@ An entry of `touches` is `item`, `item.part`, `own-part on item` or `own-part on
 | `opaque_weather` | the solid pixels of a drawing on the `lighting_fx` plane cover over 6% of the lower half of the canvas, or over 15% of an item behind it | backdrop |
 
 A far plane is `far_silhouette` or `sky_backdrop`: its things may have any size and one tone.
+
+With a `look`, each non-backdrop item row in `scene check` includes integer `weak_edge_percent` (0..=100).
+It is the truncated percentage of visible silhouette-edge samples where the lit luma of the deepest contiguous
+visible pixel up to 2 px inward from the edge pixel differs by under 16 from the lit luma 2 px outward. If no
+inward pixel is visible, the edge pixel itself is used. It is omitted for backdrops and scenes without a `look`;
+no qualifying samples gives 0. `merged` uses this same measure and fails only above 60%, including for props.
+This is a contrast measurement, not a stand-alone judgement of overall picture quality.
 
 `scale` compares each thing with the main subject only (the tallest character, else the tallest creature, else the middle prop), which is never told to change. The horizon is the top of the highest `ground` or `water`, else the `horizon` of the sky; a `boards` floor means a room without one. A thing may have the main subject's pixels per centimetre, or what perspective gives its ground row, or anything between, with 35% slack. Too big is a problem, but no figure is asked to go below the size `small` wants. Too small beside or in front of the main subject is a problem; the fix is a larger `h`, or, when that does not fit the canvas, a row nearer the horizon or the far plane. Too small on a farther row, or 60 or more deeper than the main subject, may be meant and is `advice`. A thing wider than tall may give its length as `real_cm`.
 
