@@ -1,0 +1,83 @@
+{
+ "research": {
+  "view": "three_quarter",
+  "plan": "seated-biped",
+  "aspect": 72,
+  "proportions": [
+   {"name": "head", "parts": ["head", "hair", "hair-back", "ear"], "h": 21, "w": 26},
+   {"name": "lap", "parts": ["leg-near-upper", "hips"], "h": 18, "w": 44},
+   {"name": "shins", "parts": ["leg-near-lower", "foot-near"], "h": 39, "w": 20},
+   {"name": "torso", "parts": ["torso"], "h": 46, "w": 30}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "sitting height, seat to top of head, is about 52 to 55 percent of standing height", "source": "own knowledge"},
+   {"fact": "thigh is level and about 30 percent of standing height, knee bent near 90 degrees", "source": "own knowledge"},
+   {"fact": "knee height above the floor is about 28 percent of standing height", "source": "own knowledge"},
+   {"fact": "small figure: head is 20 to 25 percent of standing height, so more of the seated height", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "head with face", "parts": ["head", "eye", "mouth"]},
+  {"name": "folded knee", "parts": ["leg-near-upper", "leg-near-lower"]},
+  {"name": "seat", "parts": ["seat", "seat-back"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "hair-back", "ramp": "dark", "shape": {"blob": [[-7, 6], [0, 3], [6, 5], [3, 13], [-4, 16], [-8, 13]]}, "tone": 1},
+  {"id": "seat-leg-far", "ramp": "accent", "shape": {"line": {"pts": [[-9, 46], [-6, 62]], "width": [3, 3]}}, "tone": 1},
+  {"id": "leg-far-upper", "ramp": "dark", "shape": {"curve": {"pts": [[-2, 40], [7, 39], [17, 40]], "width": [8, 7]}}, "tone": 1},
+  {"id": "leg-far-lower", "ramp": "dark", "shape": {"curve": {"pts": [[17, 40], [19, 50], [19, 59]], "width": [6, 4]}}, "tone": 1},
+  {"id": "foot-far", "ramp": "accent", "shape": {"blob": [[15, 57], [20, 57], [26, 60], [25, 62], [15, 62]]}, "tone": 1},
+  {"id": "arm-far-upper", "ramp": "main", "shape": {"curve": {"pts": [[3, 22], [8, 29], [10, 32]], "width": [6, 5]}}, "tone": 1},
+  {"id": "arm-far-lower", "ramp": "main", "shape": {"curve": {"pts": [[10, 32], [14, 34], [16, 35]], "width": [4, 3]}}, "tone": 1},
+  {"id": "hand-far", "ramp": "skin", "shape": {"ellipse": [17, 35, 2, 2]}},
+  {"id": "seat-back", "ramp": "accent", "shape": {"line": {"pts": [[-15, 22], [-13, 45]], "width": [3, 3]}}},
+  {"id": "seat-back-slat", "ramp": "accent", "shape": {"line": {"pts": [[-17, 24], [-13, 23]], "width": [4, 4]}}},
+  {"id": "seat-leg-back", "ramp": "accent", "shape": {"line": {"pts": [[-13, 46], [-16, 63]], "width": [4, 3]}}},
+  {"id": "seat-leg-front", "ramp": "accent", "shape": {"line": {"pts": [[0, 46], [2, 63]], "width": [4, 3]}}},
+  {"id": "seat-rung", "ramp": "accent", "shape": {"line": {"pts": [[-14, 56], [1, 56]], "width": [2, 2]}}, "tone": 1},
+  {"id": "seat", "ramp": "accent", "shape": {"poly": [[-16, 44], [5, 44], [5, 48], [-16, 48]]}},
+  {"id": "neck", "ramp": "skin", "shape": {"poly": [[-2, 16], [3, 16], [3, 20], [-2, 20]]}, "tone": 1},
+  {"id": "torso", "ramp": "main", "shape": {"blob": [[-9, 19], [-3, 17], [5, 18], [8, 23], [6, 31], [6, 38], [7, 45], [-11, 45], [-9, 34], [-10, 25]]}},
+  {"id": "hips", "ramp": "dark", "shape": {"blob": [[-12, 37], [0, 36], [6, 40], [3, 45], [-11, 45]]}},
+  {"id": "belt", "ramp": "accent", "shape": {"poly": [[-12, 36], [8, 36], [8, 38], [-12, 38]]}, "clip": "torso", "tone": 1},
+  {"id": "collar", "ramp": "accent", "shape": {"poly": [[-2, 18], [5, 18], [2, 22]]}, "clip": "torso", "tone": 3},
+  {"id": "leg-near-upper", "ramp": "dark", "shape": {"curve": {"pts": [[-5, 42], [4, 43], [12, 43]], "width": [9, 7]}}},
+  {"id": "leg-near-lower", "ramp": "dark", "shape": {"curve": {"pts": [[12, 43], [12, 52], [10, 59]], "width": [6, 4]}}},
+  {"id": "foot-near", "ramp": "accent", "shape": {"blob": [[6, 58], [12, 58], [19, 61], [18, 64], [6, 64]]}},
+  {"id": "head", "ramp": "skin", "shape": {"ellipse": [1, 10, 6, 6]}},
+  {"id": "face", "ramp": "skin", "shape": {"blob": [[-3, 8], [3, 7], [8, 9], [8, 14], [4, 17], [-1, 16], [-4, 12]]}, "clip": "head", "tone": 2},
+  {"id": "ear", "ramp": "skin", "shape": {"ellipse": [-4, 12, 1, 2]}},
+  {"id": "hair", "ramp": "dark", "shape": {"blob": [[-6, 12], [-8, 6], [-2, 3], [5, 3], [10, 7], [7, 7], [3, 5], [-1, 7], [-3, 8], [-4, 13]]}},
+  {"id": "brow", "ramp": "dark", "shape": {"poly": [[-1, 8], [2, 8], [2, 9], [-1, 9]]}, "tone": 1},
+  {"id": "brow-far", "ramp": "dark", "shape": {"poly": [[4, 8], [6, 8], [6, 9], [4, 9]]}, "tone": 1},
+  {"id": "eye", "ramp": "skin", "shape": {"poly": [[-1, 10], [1, 10], [1, 12], [-1, 12]]}, "tone": 4},
+  {"id": "eye-far", "ramp": "skin", "shape": {"poly": [[4, 10], [5, 10], [5, 12], [4, 12]]}, "tone": 4},
+  {"id": "pupil", "ramp": "dark", "shape": {"poly": [[1, 10], [2, 10], [2, 12], [1, 12]]}, "tone": 0},
+  {"id": "pupil-far", "ramp": "dark", "shape": {"poly": [[5, 10], [6, 10], [6, 12], [5, 12]]}, "tone": 0},
+  {"id": "nose", "ramp": "skin", "shape": {"poly": [[3, 12], [5, 12], [5, 13], [3, 13]]}, "tone": 1},
+  {"id": "mouth", "ramp": "skin", "shape": {"poly": [[1, 14], [4, 14], [4, 15], [1, 15]]}, "tone": 0},
+  {"id": "arm-near-upper", "ramp": "main", "shape": {"curve": {"pts": [[-3, 22], [-6, 29], [-5, 34]], "width": [6, 5]}}},
+  {"id": "arm-near-lower", "ramp": "main", "shape": {"curve": {"pts": [[-5, 34], [1, 37], [7, 36]], "width": [5, 3]}}},
+  {"id": "hand-near", "ramp": "skin", "shape": {"blob": [[6, 34], [10, 34], [12, 37], [9, 39], [6, 38]]}}
+ ]},
+ "rig": {"joints": [
+  {"name": "hips", "at": [-5, 42], "end": [-5, 37], "parts": ["hips"]},
+  {"name": "torso", "parent": "hips", "at": [-3, 41], "end": [0, 19], "parts": ["torso", "belt", "collar"]},
+  {"name": "neck", "parent": "torso", "at": [0, 21], "end": [0, 16], "parts": ["neck"]},
+  {"name": "head", "parent": "neck", "at": [0, 17], "end": [1, 4], "parts": ["hair-back", "head", "face", "ear", "hair", "brow", "brow-far", "eye", "eye-far", "pupil", "pupil-far", "nose", "mouth"]},
+  {"name": "arm-near", "parent": "torso", "at": [-3, 22], "end": [-5, 34], "parts": ["arm-near-upper"], "limb": {"lower": "forearm-near", "bend": -1}},
+  {"name": "forearm-near", "parent": "arm-near", "at": [-5, 34], "end": [8, 36], "parts": ["arm-near-lower"]},
+  {"name": "hand-near", "parent": "forearm-near", "at": [7, 36], "end": [12, 37], "parts": ["hand-near"]},
+  {"name": "arm-far", "parent": "torso", "at": [3, 22], "end": [10, 32], "parts": ["arm-far-upper"], "limb": {"lower": "forearm-far", "bend": -1}},
+  {"name": "forearm-far", "parent": "arm-far", "at": [10, 32], "end": [17, 35], "parts": ["arm-far-lower"]},
+  {"name": "hand-far", "parent": "forearm-far", "at": [16, 35], "end": [19, 35], "parts": ["hand-far"]},
+  {"name": "leg-near", "parent": "hips", "at": [-5, 42], "end": [12, 43], "parts": ["leg-near-upper"], "limb": {"lower": "shin-near", "bend": 1, "foot": "foot-near"}},
+  {"name": "shin-near", "parent": "leg-near", "at": [12, 43], "end": [10, 59], "parts": ["leg-near-lower"]},
+  {"name": "foot-near", "parent": "shin-near", "at": [10, 59], "end": [12, 64], "parts": ["foot-near"], "level": true},
+  {"name": "leg-far", "parent": "hips", "at": [-2, 40], "end": [17, 40], "parts": ["leg-far-upper"], "limb": {"lower": "shin-far", "bend": 1, "foot": "foot-far"}},
+  {"name": "shin-far", "parent": "leg-far", "at": [17, 40], "end": [19, 59], "parts": ["leg-far-lower"]},
+  {"name": "foot-far", "parent": "shin-far", "at": [19, 59], "end": [20, 62], "parts": ["foot-far"], "level": true},
+  {"name": "chair", "at": [-5, 63], "end": [-5, 44], "parts": ["seat-leg-far", "seat-back", "seat-back-slat", "seat-leg-back", "seat-leg-front", "seat-rung", "seat"]}
+ ]}
+}

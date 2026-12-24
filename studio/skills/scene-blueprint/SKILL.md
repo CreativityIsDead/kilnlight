@@ -1,111 +1,139 @@
 ---
 name: scene-blueprint
-description: Compose and delta-edit a Kilnlight scene blueprint without rewriting the whole file.
+description: Write scene.json and element files, then plan and check the scene.
 ---
 
-# Scene blueprint
+# Scene files
 
-## Inputs / outputs
+Work folder: `scene.json` (placement, colours, light) and `elements/<id>.json` (one per drawn thing).
 
-- In: the user's brief, optional existing `scene.json` or `scene-blueprint.json`.
-- Out: `scene.json` (the scene spec) and a valid `scene-blueprint.json`.
-- Commands: `kilnlight-studio blueprint new|patch|validate`, `kilnlight-studio scene plan|check|schema`.
-
-## Base file
-
-- Coast (sea, shore, hills, sun): `--template dusk-coast`. It is a 320 by 180 backdrop with sky, far coast and sea. Plan onto it.
-- Anything else: `--template blank`. It is 64 by 64 with one sky layer. Patch the canvas size to 320 by 180 (or what the brief needs), then the palette, ramps, lighting and backdrop.
-- Never plan onto greenhouse, clocktower, tavern, shrine or alley. Their layers stay in the scene.
-
-Patch files are a JSON array of `{op, path, value}`. Only `replace` and `add` are allowed. `replace` needs the key to exist. `add` inserts an object key, or appends with `/layers/-`. Use `add` for keys the base lacks, such as `sun` on the blank sky. A failed patch leaves the file unchanged.
-
-## Minimal example (tested)
-
-`base-ops.json`:
-
-```json
-[
-  {"op": "replace", "path": "/layers/0/source/sun", "value": [60, 90, 12]},
-  {"op": "replace", "path": "/layers/0/source/horizon", "value": 120}
-]
-```
-
-`scene.json`:
+## Smallest valid `scene.json`
 
 ```json
 {
   "schema": 1,
-  "title": "Captain on the quay",
-  "brief": "A captain stands on the quay at dusk with the sun low over the sea.",
-  "beat": "The captain has just come ashore and looks out over the water.",
+  "title": "Open ground",
+  "brief": "Open ground at night",
+  "beat": "Nothing moves.",
+  "expressed": {"open": "nothing stands on it", "night": "dark sky with stars"},
+  "look": {"canvas": [320, 180], "light": "#ffc878", "shade": "#161a3c",
+    "materials": {"night": {"colors": ["#1a2050", "#252f68", "#324080", "#405298", "#4f66ae", "#6580c0", "#7c98d0", "#98b0e0"]}, "soil": {"colors": ["#3c4a34"]}}},
   "items": [
-    {
-      "id": "captain",
-      "subject": "captain",
-      "role": "character",
-      "plane": "mid_props",
-      "depth": 30,
-      "at": [160, 150],
-      "h": 64,
-      "ramp": "coat",
-      "accent": "skin",
-      "trim": "gold"
-    }
+    {"id": "sky", "subject": "night sky", "role": "backdrop", "plane": "sky_backdrop",
+     "source": {"kind": "sky", "ramp": "night", "bands": 8, "horizon": 146, "stars": 40, "clouds": 4, "sun": [60, 34, 14]}},
+    {"id": "ground", "subject": "ground", "role": "backdrop", "plane": "far_silhouette",
+     "source": {"kind": "ground", "ramp": "soil", "rect": [0, 146, 320, 34]}}
   ]
 }
 ```
 
-Commands, in order:
+## Worked example: "A snail resting by a paper lantern at night"
+
+`scene.json`: drawn things have `at` (ground point) and `h` (height in pixels), no `source`.
+
+```json
+{
+  "schema": 1,
+  "title": "Snail at the lantern",
+  "brief": "A snail resting by a paper lantern at night",
+  "beat": "The snail has stopped where it is warm.",
+  "expressed": {"resting": "eye stalks low, foot flat on the ground", "night": "dark sky with stars"},
+  "look": {
+    "canvas": [320, 180], "seed": 3, "light": "#ffc878", "shade": "#161a3c", "unity": 25,
+    "materials": {
+      "night": {"colors": ["#1a2050", "#252f68", "#324080", "#405298", "#4f66ae", "#6580c0", "#7c98d0"]},
+      "moss": {"colors": ["#6a8a48"]},
+      "shell": {"colors": ["#a8643c"], "note": "garden snail: brown with darker bands"},
+      "flesh": {"colors": ["#b09a80"]},
+      "paper": {"colors": ["#ffa83c"], "glow": true}
+    },
+    "lighting": {"ambient": 170, "bands": 3,
+      "key": {"direction": [-1, 2, 1], "color": "#a0b4ff", "intensity": 110},
+      "points": [{"x": 224, "y": 116, "height": 30, "radius": 80, "color": "#ffb050", "intensity": 170}],
+      "bloom": {"enabled": true, "radius": 4, "intensity": 110, "bands": 3, "threshold": 150}}
+  },
+  "items": [
+    {"id": "sky", "subject": "night sky", "role": "backdrop", "plane": "sky_backdrop",
+     "source": {"kind": "sky", "ramp": "night", "bands": 7, "horizon": 130, "stars": 40, "clouds": 4, "sun": [60, 34, 14]}},
+    {"id": "ground", "subject": "mossy ground", "role": "backdrop", "plane": "far_silhouette",
+     "source": {"kind": "ground", "ramp": "moss", "rect": [0, 128, 320, 52]}},
+    {"id": "lantern", "subject": "paper lantern", "role": "prop", "plane": "mid_props", "depth": 70,
+     "at": [224, 152], "h": 72, "real_cm": 14, "on": "ground", "flags": {"is_emissive": true, "casts_shadow": false}},
+    {"id": "snail", "subject": "snail", "role": "creature", "plane": "mid_props", "depth": 40,
+     "at": [112, 166], "h": 80, "real_cm": 13, "on": "ground"}
+  ]
+}
+```
+
+`elements/lantern.json`
+
+```json
+{
+  "research": {"view": "front", "plan": "none", "aspect": 80,
+    "proportions": [{"name": "body", "parts": ["body"], "h": 78, "w": 78}],
+    "facts": [{"fact": "a paper lantern is a round body with level ribs between two caps", "source": "own knowledge"}]},
+  "traits": [{"name": "round paper body", "parts": ["body"]}, {"name": "ribs", "parts": ["rib"]}, {"name": "caps", "parts": ["cap", "base"]}],
+  "source": {"kind": "drawing", "grid": 36, "parts": [
+    {"id": "body", "ramp": "paper", "shape": {"ellipse": [0, 18, 14, 14]}},
+    {"id": "rib", "ramp": "paper", "shape": {"line": {"pts": [[-14, 11], [14, 11]], "width": [1, 1]}}, "tone": 1, "clip": "body", "repeat": [3, 0, 7]},
+    {"id": "cap", "ramp": "shell", "shape": {"poly": [[-6, 2], [6, 2], [6, 6], [-6, 6]]}},
+    {"id": "base", "ramp": "shell", "shape": {"poly": [[-7, 31], [7, 31], [8, 36], [-8, 36]]}}
+  ]}
+}
+```
+
+`elements/snail.json`
+
+```json
+{
+  "research": {"view": "side", "plan": "none", "aspect": 171,
+    "proportions": [
+      {"name": "shell", "parts": ["shell"], "h": 88, "w": 94},
+      {"name": "foot", "parts": ["foot"], "h": 56, "w": 171}],
+    "facts": [
+      {"fact": "the shell is a flat spiral carried on the back half of the foot", "source": "own knowledge"},
+      {"fact": "resting: the foot lies flat and the two eye stalks lean low", "source": "own knowledge"}]},
+  "traits": [{"name": "spiral shell", "parts": ["shell", "spiral"]}, {"name": "long foot", "parts": ["foot"]}, {"name": "eye stalks", "parts": ["stalk", "eye"]}],
+  "source": {"kind": "drawing", "grid": 34, "parts": [
+    {"id": "foot", "ramp": "flesh", "shape": {"blob": [[-30, 35], [-22, 27], [6, 26], [16, 16], [27, 17], [28, 27], [22, 35]]}},
+    {"id": "stalk", "ramp": "flesh", "shape": {"line": {"pts": [[22, 19], [27, 8]], "width": [3, 2]}}, "repeat": [2, -6, 0]},
+    {"id": "eye", "ramp": "shell", "shape": {"ellipse": [27, 7, 2, 2]}, "tone": 0, "repeat": [2, -6, 0]},
+    {"id": "shell", "ramp": "shell", "shape": {"ellipse": [-5, 15, 16, 15]}},
+    {"id": "spiral", "ramp": "shell", "shape": {"curve": {"pts": [[-19, 20], [-12, 28], [4, 26], [8, 13], [-3, 4], [-13, 11], [-9, 21], [0, 18], [-3, 12]], "width": [2, 2]}}, "tone": 1, "clip": "shell"}
+  ]}
+}
+```
 
 ```text
-kilnlight-studio blueprint new --template dusk-coast --seed 7 --prompt "A captain stands on the quay at dusk with the sun low over the sea." --out base.json
-kilnlight-studio blueprint patch --in base.json --patch base-ops.json --out base.json
-kilnlight-studio scene plan --scene scene.json --base base.json --out scene-blueprint.json
-kilnlight-studio blueprint validate --in scene-blueprint.json
+kilnlight-studio scene sheet --scene scene.json --item snail --out sheet-snail.png
+kilnlight-studio scene plan --scene scene.json --out scene-blueprint.json
 kilnlight-studio scene check --scene scene.json --blueprint scene-blueprint.json
 ```
 
-Each prints `"ok":true`. `scene check` prints `"passed":true` and exits 0. The item fields:
+## `scene.json` rules
 
-- `at` `[160, 150]` is the ground contact pixel. The sprite's lowest row is row 150.
-- `h` `64` is the pixel height. Figures take 12 to 160.
-- `trim` `gold` is the vest, cuffs and buckle ramp. Set it on every figure. Without it the trim falls back to `accent`, which is skin.
+- Every item except a `backdrop` needs `real_cm` (true height in centimetres, as posed) and `on` (the id of the item it rests on, or `"air"` if it flies or hangs). `"touches": ["id"]` lists what it must be in contact with, such as a hand and a handle. `scene check` measures all three and names the `h`, `at` or move that fixes it.
+- A soft ground shadow is added under each thing that is `on` a backdrop. Do not draw shadows. `"ground_shadows": false` in `look` turns it off.
+- `ground` takes `style`: `grass` (default), `plain`, `paved` or `boards`. Use `paved` or `boards` for roofs, streets and rooms.
+- `brief`: the user's words exactly. Each meaningful word is in some item's `subject` (at most 40 characters) or is a key of `expressed`.
+- `role`: `character`, `creature`, `prop`, `backdrop`. `plane`: `sky_backdrop`, `far_silhouette`, `mid_architecture`, `mid_props`, `lighting_fx`, `foreground_frame`.
+- `depth`: 0 is nearest, 255 farthest. `flip: true` turns a drawing to face the other way. 1 to 24 items.
+- A grid point of an element is at canvas `x = at_x + u * h / grid`, `y = at_y - h + v * h / grid` (`-u` when flipped).
+- `materials`: one colour per material (five tones are derived), or 2 to 8 darkest first for skies. At most 16 materials and 64 colours. `glow: true` for light sources.
+- `light` and `shade` contrast: warm with cool. Keep the main subject clearly lighter or darker than what is behind it.
+- Backdrops without an element file: `sky` (`horizon`, `sun` `[cx, cy, r]`, `clouds` up to 8, `stars` up to 80), `skyline` (`city` or `hills`), `water`, `ground`. Draw anything else as an element: full canvas is `at` `[160, 179]`, `h` 180, `grid` 180, `outline` false.
+- An item with an element file has no `traits` or `research` in `scene.json`.
+- A drawn backdrop also needs `research` (1 proportion, 1 fact) and 1 trait.
+- Weather: an element with role `backdrop`, `outline` false, at least two tones, and a small `depth`.
 
-## Scene spec
+## Light (`look.lighting`)
 
-- `brief` is copied from the user's words exactly, not reworded. `scene plan` writes it to the blueprint prompt, and `scene check` compares the items with it. A reworded brief can hide a missing subject.
-- `title` 1 to 80 characters, `beat` 1 to 200, `brief` 1 to 500, 1 to 24 items, ids are unique slugs.
-- Subject names are matched exactly, lower-cased, against the catalog. There is no fuzzy match.
-- Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `wolf`, `cat`, `parrot`, `bird`, `barrel`, `crate`, `tent`, `pine`, `tree`, `boat`, `ship`, `lighthouse`, `campfire`, `fire`, `sign`.
-- Catalog items need `at`, `h`, `ramp` and `accent`. Missing ones fail with `E_SCENE_ITEM`, which names the field.
-- `ship` is a three-masted galleon, about 1.45 times as wide as `h`. Use `boat` for a small sailboat.
-- Catalog figure looks: `captain` (tricorn, cutlass, coat), `cook` (cook cap, ladle, apron), `wanderer` (hood, lantern, cloak, walks), `customer` (umbrella), `seated figure` (sits), `sailor` (plain).
-- Not in the catalog: a pier, a tower, a stall, a table. Give these an explicit `source`, for example `{"kind": "pier", "ramp": "wood", "x0": 0, "x1": 319, "y": 146, "deck": 18, "base": 179}`. A present `source` is final. If it is unusable (`empty`, or a raster file missing under `--assets`), the item is missing. The catalog is not used as a fallback.
-- If a subject has no catalog entry and no usable source, the plan fails with `E_SCENE_NO_SOURCE`. Tell the owner in the final summary. Do not swap in a different shape silently.
-- `omit` lists subject words that appear in the brief but are left out on purpose, for example `["sign"]` for "no sign of life". Use it only for false hits or agreed exclusions, and report each use.
+- `key` `direction` is `[right, up, towards viewer]`. A point light's `x`, `y` are canvas pixels.
+- `"haze": {"enabled": true, "color": "#8090a8", "near": 60, "far": 240, "max_strength": 140}` fades far layers.
+- `"shadows": {"enabled": true}` makes near things shade what is behind them.
 
-## Backdrop recipe (coast)
+## `scene check`
 
-- `sky`: ramp of 5 to 7 entries, night colour first, horizon colour last. Set `horizon` (16 to canvas height), `sun` `[cx, cy, r]` (r 3 to 40) and 3 to 5 `clouds` (0 to 8). `stars` 0 to 80. `accent` is the sun and cloud edge ramp.
-- `skyline` with `"style": "hills"` for the far coast. Keep the default `city` for towns.
-- `water` or `ground` starts 2 to 8 rows above the hill base. `water` takes `rect` (height 8 or more), `glint` (the sun's column) and `accent`.
-- Never use `floor_tiles` as water. Never use `skyline` city behind a natural scene.
+A large flat ground or wall fails `blank`: add colours to the ramp, texture, a horizon nearer the empty edge, or something in front. Open sky is not counted. A dark `ambient` merges a ramp into one colour.
 
-## Ramps, lighting and composition
-
-- Ramps have 4 entries, darkest first. A gold ramp of red, red, amber, pale yellow works for the lighthouse, trim, sun and fire.
-- Lighting start point: ambient 110, key direction `[-1, 1, 1]` at intensity 150, `bands` 2. Get mood from the palette, not by lowering ambient.
-- Hero 64 to 80 px high at 320 by 180, on a third. Put the sun or its glint in the open gap beside it.
-- Largest prop on the other third, partly behind the pier. One small lit accent far away.
-- Feet on rows `y + 2` to `y + deck` of the pier.
-- Also available: `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`; windows take `style` (`round|rect|gothic|rose`).
-
-## Handoff
-
-1. `scene plan` writes the blueprint. Make deltas with `blueprint patch`, then `blueprint validate`.
-2. Run `scene check` last, before `kilnlight-studio run`.
-3. Fix every `missing_subjects` entry. Read `unclaimed_words` and add an item for each word that is a subject. Those words are advice, so a passing check does not prove the scene is complete.
-4. `tone.status` `too_dark` or `low_contrast`: change palette or key, not ambient. Item `unreadable`: change its ramp or accent, or move it.
-5. Do not run the preview while `passed` is false.
-
-Limits: scene spec 32 KiB. Blueprint 32 KiB, 24 layers, 64 colours, 8 ramps, 4 variants, prompt at most 500 characters.
+Each entry of `problems` says what to change. Also: `brief.status` not `ok`: claim the listed words. `tone.status` not `ok`: lighten materials or `light`. `composition` `blank`: add texture or things in that area. `no_focal`: raise the main subject's `h`.

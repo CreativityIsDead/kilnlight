@@ -6,10 +6,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const BLUEPRINT_SCHEMA: u32 = 1;
-pub const MAX_BYTES: usize = 32 * 1024;
+pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_LAYERS: usize = 24;
 pub const MAX_COLORS: usize = 64;
-pub const MAX_RAMPS: usize = 8;
+pub const MAX_RAMPS: usize = 16;
 pub const MAX_VARIANTS: usize = 4;
 pub const HARD_MAX_ITERATIONS: u8 = 3;
 pub const MAX_SEED: u64 = (1 << 53) - 1;
@@ -200,6 +200,8 @@ pub enum Source {
     Ground {
         ramp: String,
         rect: [u32; 4],
+        #[serde(default, skip_serializing_if = "GroundStyle::is_grass")]
+        style: GroundStyle,
     },
     /// Timber pier: a plank deck on posts. `y` is the far edge of the deck, `deck` its depth in rows,
     /// `base` the last row of the posts. Put feet at rows `y + 2 ..= y + deck`.
@@ -370,12 +372,126 @@ pub enum Source {
         ramp: String,
         rect: [u32; 4],
     },
+    /// Any subject, described as shaded parts. Use it for everything the other kinds do not cover.
+    Drawing(Drawing),
+}
+
+/// A subject drawn from parts on its own design grid. `u` runs right from the centre line, `v` runs down,
+/// and `v = grid` is the ground. The grid is scaled so that `grid` units cover `h` pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Drawing {
+    /// Ground contact pixel, bottom centre.
+    pub x: i32,
+    pub y: i32,
+    /// Pixel height that the design grid is scaled to.
+    pub h: u16,
+    /// Design units from top to ground, 8..=512.
+    pub grid: u16,
+    /// Painted in order, first part at the back.
+    pub parts: Vec<Part>,
+    /// One-pixel silhouette line in the darkest tone of the material it touches.
+    #[serde(default = "yes")]
+    pub outline: bool,
+    #[serde(default)]
+    pub flip: bool,
+}
+
+impl Drawing {
+    /// Every part is see-through (`cover`): dust, smoke, mist and the like.
+    pub fn all_cover(&self) -> bool {
+        !self.parts.is_empty() && self.parts.iter().all(|p| p.cover.is_some())
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// One shape in one material.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub id: String,
+    pub ramp: String,
+    pub shape: Shape,
+    /// Flat tone 0 (darkest) to 4 (lightest). Absent: shaded from the key light.
+    #[serde(default)]
+    pub tone: Option<u8>,
+    #[serde(default)]
+    pub texture: Option<Texture>,
+    /// Paint only where this earlier part shows: stripes, spots, panels.
+    #[serde(default)]
+    pub clip: Option<String>,
+    /// Also paint the copy mirrored about this `u`.
+    #[serde(default)]
+    pub mirror: Option<i16>,
+    /// `[count, du, dv]`: paint `count` copies, each moved by `du, dv`.
+    #[serde(default)]
+    pub repeat: Option<[i16; 3]>,
+    /// `[count, cu, cv]`: paint `count` copies turned evenly around the point `cu, cv`: petals, spokes, teeth.
+    #[serde(default)]
+    pub spin: Option<[i16; 3]>,
+    /// 5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,
+    /// light beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<u8>,
+}
+
+/// Coordinates are design units `[u, v]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shape {
+    /// Straight-edged polygon: built things.
+    Poly(Vec<[i16; 2]>),
+    /// Closed smooth curve pulled towards the points: living things, cloth, rock.
+    Blob(Vec<[i16; 2]>),
+    /// `[cu, cv, ru, rv]`.
+    Ellipse([i16; 4]),
+    /// Straight segments, `width` from the first point to the last.
+    Line { pts: Vec<[i16; 2]>, width: [u16; 2] },
+    /// Smooth stroke, `width` from the first point to the last: limbs, tails, ropes, tentacles.
+    Curve { pts: Vec<[i16; 2]>, width: [u16; 2] },
+}
+
+impl Shape {
+    pub fn points(&self) -> &[[i16; 2]] {
+        match self {
+            Shape::Poly(p) | Shape::Blob(p) => p,
+            Shape::Line { pts, .. } | Shape::Curve { pts, .. } => pts,
+            Shape::Ellipse(_) => &[],
+        }
+    }
+}
+
+/// Surface pattern and its cell size in canvas pixels, 2..=64.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Texture {
+    /// Vertical boards.
+    Planks(u8),
+    /// Horizontal boards.
+    Boards(u8),
+    Bricks(u8),
+    Scales(u8),
+    Fur(u8),
+    Leaf(u8),
+    Speckle(u8),
+}
+
+impl Texture {
+    pub fn size(self) -> u8 {
+        match self {
+            Texture::Planks(s) | Texture::Boards(s) | Texture::Bricks(s) | Texture::Scales(s)
+            | Texture::Fur(s) | Texture::Leaf(s) | Texture::Speckle(s) => s,
+        }
+    }
 }
 
 impl Source {
     pub fn ramp(&self) -> Option<&str> {
         match self {
-            Source::Empty | Source::Raster { .. } => None,
+            Source::Empty | Source::Raster { .. } | Source::Drawing(_) => None,
             Source::Sky { ramp, .. }
             | Source::Skyline { ramp, .. }
             | Source::Water { ramp, .. }
@@ -430,6 +546,7 @@ impl Source {
             Source::Creature { ramp, accent, .. } | Source::Prop { ramp, accent, .. } => {
                 vec![("ramp", ramp.as_str()), ("accent", accent.as_str())]
             }
+            Source::Drawing(d) => d.parts.iter().map(|p| ("parts", p.ramp.as_str())).collect(),
             _ => self.ramp().map(|r| vec![("ramp", r)]).unwrap_or_default(),
         }
     }
@@ -461,6 +578,7 @@ impl Source {
             | Source::Tree { .. }
             | Source::AlleyWalls { .. } => (true, true, false, false),
             Source::ForegroundFrame { .. } => (true, false, false, false),
+            Source::Drawing(d) => (!d.all_cover(), true, false, false),
             Source::Figure { .. } | Source::Creature { .. } => (true, true, false, false),
             Source::Prop {
                 form: PropForm::Campfire,
@@ -469,6 +587,26 @@ impl Source {
             Source::Prop { .. } => (true, true, false, false),
             Source::Rain { .. } => (false, false, false, false),
         }
+    }
+}
+
+/// What the ground is made of. `grass` has tufts; the others do not.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GroundStyle {
+    #[default]
+    Grass,
+    /// Bare: earth, sand, snow, a plain floor.
+    Plain,
+    /// Stone slabs: streets, roofs, courtyards.
+    Paved,
+    /// Level floor boards: rooms, decks.
+    Boards,
+}
+
+impl GroundStyle {
+    fn is_grass(&self) -> bool {
+        *self == GroundStyle::Grass
     }
 }
 

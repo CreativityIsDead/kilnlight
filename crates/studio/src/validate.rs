@@ -39,6 +39,10 @@ pub fn parse_and_validate(bytes: &[u8]) -> Result<Blueprint, Vec<StudioError>> {
     }
 }
 
+/// Limits of one `drawing` source.
+pub const MAX_PARTS: usize = 160;
+pub const MAX_POINTS: usize = 48;
+
 /// Semantic rules only (used after `patch`).
 pub fn validate(bp: &Blueprint) -> Vec<StudioError> {
     let mut e = Vec::new();
@@ -259,7 +263,7 @@ pub fn validate(bp: &Blueprint) -> Vec<StudioError> {
             "E_BP_APERTURE",
             "/lighting/shafts",
             "shafts need at least one layer with is_aperture_mask",
-            "add an arch_windows or dome_ribs layer, or clear lighting.shafts",
+            "set flags.is_aperture_mask on the layer that is the opening, or clear lighting.shafts",
         ));
     }
 
@@ -299,7 +303,7 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
             "E_BP_BBOX",
             format!("/layers/{i}/source/{field}"),
             msg,
-            "keep the shape inside the canvas",
+            "use the values the message allows; positions and sizes are canvas pixels",
         ));
     };
     match &layer.source {
@@ -551,12 +555,71 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
                 );
             }
         }
+        Source::Drawing(d) => {
+            if !(8..=1024).contains(&d.h) || !(8..=512).contains(&d.grid) {
+                bad(e, "h", format!("h must be 8..=1024 and grid 8..=512, got {} and {}", d.h, d.grid));
+            }
+            if !(-512..=1536).contains(&d.x) || !(-512..=1536).contains(&d.y) {
+                bad(e, "x", "the anchor must be within 512 pixels of the canvas".into());
+            }
+            if !(1..=MAX_PARTS).contains(&d.parts.len()) {
+                bad(e, "parts", format!("a drawing needs 1..={MAX_PARTS} parts, got {}", d.parts.len()));
+            }
+            for (j, p) in d.parts.iter().enumerate() {
+                let n = p.shape.points().len();
+                let min = match p.shape {
+                    Shape::Ellipse(_) => 0,
+                    Shape::Poly(_) | Shape::Blob(_) => 3,
+                    Shape::Line { .. } | Shape::Curve { .. } => 2,
+                };
+                let mut fail = |field: &str, msg: String| bad(e, &format!("parts/{j}/{field}"), format!("part {:?}: {msg}", p.id));
+                if !is_slug(&p.id) || d.parts[..j].iter().any(|q| q.id == p.id) {
+                    fail("id", "ids must be unique slugs".into());
+                }
+                if n < min || n > MAX_POINTS {
+                    fail("shape", format!("needs {min}..={MAX_POINTS} points, got {n}"));
+                }
+                if p.shape.points().iter().flatten().any(|v| v.unsigned_abs() > 1024) {
+                    fail("shape", "coordinates must be -1024..=1024".into());
+                }
+                if let Shape::Ellipse(v) = p.shape {
+                    if v[2] < 1 || v[3] < 1 || v.iter().any(|c| c.unsigned_abs() > 1024) {
+                        fail("shape", "ellipse is [cu, cv, ru, rv] with radii 1..=1024".into());
+                    }
+                }
+                if let Shape::Line { width, .. } | Shape::Curve { width, .. } = p.shape {
+                    if width.iter().any(|w| *w > 512) {
+                        fail("shape", "stroke widths must be 0..=512".into());
+                    }
+                }
+                if p.cover.is_some_and(|c| !(5..=95).contains(&c)) {
+                    fail("cover", "cover must be 5..=95 percent".into());
+                }
+                if p.tone.is_some_and(|t| t > 4) {
+                    fail("tone", "tone must be 0..=4".into());
+                }
+                if p.texture.is_some_and(|t| !(2..=64).contains(&t.size())) {
+                    fail("texture", "texture size must be 2..=64 pixels".into());
+                }
+                if p.repeat.is_some_and(|[n, du, dv]| !(1..=64).contains(&n) || du.unsigned_abs() > 512 || dv.unsigned_abs() > 512) {
+                    fail("repeat", "repeat is [count 1..=64, du, dv]".into());
+                }
+                if p.spin.is_some_and(|[n, cu, cv]| !(2..=64).contains(&n) || cu.unsigned_abs() > 1024 || cv.unsigned_abs() > 1024) {
+                    fail("spin", "spin is [count 2..=64, cu, cv]".into());
+                }
+                if p.mirror.is_some_and(|m| m.unsigned_abs() > 512) {
+                    fail("mirror", "mirror axis must be -512..=512".into());
+                }
+                if p.clip.as_ref().is_some_and(|c| !d.parts[..j].iter().any(|q| &q.id == c)) {
+                    fail("clip", "clip must name an earlier part".into());
+                }
+            }
+        }
         Source::Empty => {}
         Source::Foliage { rect, .. }
         | Source::Stairs { rect, .. }
         | Source::Bookshelf { rect, .. }
         | Source::Hearth { rect, .. }
-        | Source::Water { rect, .. }
         | Source::AlleyWalls { rect, .. }
         | Source::Torii { rect, .. } => {
             if outside_rect(*rect, w, h) {

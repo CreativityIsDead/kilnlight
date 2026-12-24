@@ -20,6 +20,8 @@ description: Map a mood complaint onto lighting, variant and cinematic-flag patc
 | hero lost in haze | lower far-layer depth or `lighting.haze.max_strength` |
 | mood variant | edit `/variants/<name>` rather than the base lights |
 
+Shafts need one layer that is the opening: set `flags.is_aperture_mask` on it. They start at `origin`, travel along `direction` (`y` down), and light only layers inside `depth_range`.
+
 ## Handoff
 
 Preview with `kilnlight-studio run --stage preview`. Do not edit `project.kiln.json`.

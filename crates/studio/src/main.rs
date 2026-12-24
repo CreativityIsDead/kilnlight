@@ -10,8 +10,11 @@ use kilnlight_studio::critic::{gate, restore};
 use kilnlight_studio::error::StudioError;
 use kilnlight_studio::patch::{PatchOp, Whitelist, apply_patch};
 use kilnlight_studio::quantize::{Options, quantize, report_json};
+use kilnlight_studio::research::load_elements;
 use kilnlight_studio::run::{RunOptions, Stage, run as run_studio};
-use kilnlight_studio::scene::{check_scene, parse_scene, plan_scene};
+use kilnlight_studio::scene::{
+    SceneSpec, base_from_look, check_item, check_scene, element_sheet, parse_scene, plan_scene,
+};
 use kilnlight_studio::validate::parse_and_validate;
 use serde_json::{Value, json};
 use std::env;
@@ -31,9 +34,12 @@ commands:
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
   quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
   run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
-  scene plan --scene <s.json> --base <bp.json> --out <bp.json> [--assets <dir>]
+  scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> [--assets <dir>]   (--base may be left out when the scene has a look)
+  scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
+  scene sheet --scene <s.json> --item <id> --out <png>   (one element with its problems; needs a look, no blueprint)
   scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
   scene schema
+  scene bodies   (every body plan with its joints, part ids and ramps)
   critic gate --project <dir> --blueprint <bp.json> --report <critic-report.json> --state <state.json> [--snapshots <dir>]
   critic repair --project <dir>
   critic diff --a <snapshot-dir> --b <snapshot-dir>
@@ -387,12 +393,21 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
 
 fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
     let Some(cmd) = args.first().map(String::as_str) else {
-        return Err(Fail::Usage("scene needs plan, check or schema".into()));
+        return Err(Fail::Usage("scene needs plan, sheet, check, bodies or schema".into()));
     };
     match cmd {
         "plan" => {
-            let spec = parse_scene(&read(need(args, "--scene")?)?).map_err(Fail::Studio)?;
-            let base = parse_and_validate(&read(need(args, "--base")?)?).map_err(Fail::Studio)?;
+            let spec = scene(args, None)?;
+            let base = match (flag(args, "--base"), &spec.look) {
+                (Some(path), _) => parse_and_validate(&read(path)?).map_err(Fail::Studio)?,
+                (None, Some(look)) => {
+                    look.palette("scene-look").map_err(Fail::Studio)?;
+                    base_from_look(&spec).expect("the look was just checked")
+                }
+                (None, None) => {
+                    return Err(Fail::Usage("scene plan needs --base when the scene has no look".into()));
+                }
+            };
             let out = need(args, "--out")?;
             let assets = flag(args, "--assets").map(Path::new);
             let next = plan_scene(&spec, &base, assets).map_err(Fail::Studio)?;
@@ -406,12 +421,37 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
             }))
         }
         "check" => {
-            let spec = parse_scene(&read(need(args, "--scene")?)?).map_err(Fail::Studio)?;
+            let spec = scene(args, None)?;
             let bp =
                 parse_and_validate(&read(need(args, "--blueprint")?)?).map_err(Fail::Studio)?;
             let assets = flag(args, "--assets").map(Path::new);
             check_scene(&spec, &bp, assets).map_err(Fail::Studio)
         }
+        "sheet" => {
+            if let Some(id) = flag(args, "--item") {
+                let spec = scene(args, Some(id))?;
+                let out = need(args, "--out")?;
+                let (sheet, row) = check_item(&spec).map_err(Fail::Studio)?;
+                write_png(out, &sheet)?;
+                return Ok(json!({
+                    "ok": true,
+                    "passed": row["status"] == "ok",
+                    "command": "scene sheet",
+                    "output": out,
+                    "id": id,
+                    "status": row["status"],
+                    "problems": row["problems"]
+                }));
+            }
+            let spec = scene(args, None)?;
+            let bp =
+                parse_and_validate(&read(need(args, "--blueprint")?)?).map_err(Fail::Studio)?;
+            let out = need(args, "--out")?;
+            let sheet = element_sheet(&spec, &bp).map_err(|e| Fail::Studio(vec![e]))?;
+            write_png(out, &sheet)?;
+            Ok(json!({"ok": true, "command": "scene sheet", "output": out}))
+        }
+        "bodies" => Ok(kilnlight_studio::rig::catalog()),
         "schema" => Ok(json!({
             "ok": true,
             "command": "scene schema",
@@ -419,6 +459,28 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
         })),
         other => Err(Fail::Usage(format!("unknown scene command {other:?}"))),
     }
+}
+
+/// The scene spec with its element files merged in. With `item`, only that item and its file are read.
+fn scene(args: &[String], item: Option<&str>) -> Result<SceneSpec, Fail> {
+    let path = need(args, "--scene")?;
+    let mut spec = parse_scene(&read(path)?).map_err(Fail::Studio)?;
+    if let Some(id) = item {
+        spec.items.retain(|i| i.id == id);
+        if spec.items.is_empty() {
+            return Err(Fail::Usage(format!("no item {id:?} in the scene")));
+        }
+    }
+    let dir = Path::new(path).parent().unwrap_or(Path::new("."));
+    load_elements(&mut spec, dir).map_err(Fail::Studio)?;
+    Ok(spec)
+}
+
+fn write_png(out: &str, image: &kilnlight_core::pixels::PixelBuffer) -> Result<(), Fail> {
+    let png = encode_png(image).map_err(|e| {
+        Fail::Studio(vec![StudioError::new("E_BUILD_IO", "", e.to_string(), "use fewer items")])
+    })?;
+    fs::write(out, png).map_err(|e| Fail::Studio(vec![io_err(e)]))
 }
 
 fn parse_size(s: &str) -> Result<(u32, u32), Fail> {
@@ -502,6 +564,21 @@ fn report_usage(json: bool, message: String) -> u8 {
 fn text(v: &Value) -> String {
     if let Some(usage) = v["usage"].as_str() {
         return usage.into();
+    }
+    // A scene check with problems reads better as a list; `--json` gives the whole report.
+    if let (Some(summary), Some(problems)) = (v["summary"].as_str(), v["problems"].as_array()) {
+        if v["command"] == "scene check" && !problems.is_empty() {
+            let rows = problems.iter().enumerate().map(|(i, p)| {
+                format!(
+                    "\n{}. [{}] {}: {}",
+                    i + 1,
+                    p["check"].as_str().unwrap_or_default(),
+                    p["item"].as_str().unwrap_or_default(),
+                    p["message"].as_str().unwrap_or_default()
+                )
+            });
+            return format!("passed: false\n{summary}{}", rows.collect::<String>());
+        }
     }
     v.to_string()
 }

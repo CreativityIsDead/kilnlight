@@ -1,0 +1,81 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "many-legged",
+  "aspect": 154,
+  "proportions": [
+   {"name": "body", "parts": ["body"], "h": 48, "w": 78},
+   {"name": "left-claw", "parts": ["claw-left"], "h": 40, "w": 37},
+   {"name": "eyes", "parts": ["eye", "eye-right"], "h": 16, "w": 49},
+   {"name": "legs", "parts": ["leg-left-3-upper", "leg-left-3-lower", "leg-left-2-upper", "leg-left-2-lower", "leg-left-1-upper", "leg-left-1-lower", "leg-right-3-upper", "leg-right-3-lower", "leg-right-2-upper", "leg-right-2-lower", "leg-right-1-upper", "leg-right-1-lower"], "h": 65, "w": 154}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a wide flat shell, about 1.5 to 2 times as wide as it is deep", "source": "own knowledge"},
+   {"fact": "eight thin walking legs splay to the sides and two claws reach forward", "source": "own knowledge"},
+   {"fact": "eyes stand on short stalks above the shell", "source": "own knowledge"},
+   {"fact": "an insect instead has three body sections, six legs and two antennae", "source": "https://pesticidecert.cfans.umn.edu/sites/pesticidecert.cfans.umn.edu/files/2022-03/3.Insect_Morphology.pdf"}
+  ]
+ },
+ "traits": [
+  {"name": "claws", "parts": ["claw-left", "claw-right"]},
+  {"name": "jointed legs", "parts": ["leg-left-1-lower", "leg-right-1-lower"]},
+  {"name": "stalk eyes", "parts": ["eye", "eye-right"]},
+  {"name": "wide shell", "parts": ["body"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "leg-left-3-upper", "ramp": "main", "shape": {"curve": {"pts": [[-16, 34], [-29, 24], [-39, 27]], "width": [7, 5]}}, "tone": 1},
+  {"id": "leg-left-3-lower", "ramp": "main", "shape": {"curve": {"pts": [[-39, 27], [-46, 37], [-48, 48]], "width": [5, 1]}}, "tone": 1},
+  {"id": "leg-left-2-upper", "ramp": "main", "shape": {"curve": {"pts": [[-19, 40], [-33, 34], [-43, 40]], "width": [7, 5]}}},
+  {"id": "leg-left-2-lower", "ramp": "main", "shape": {"curve": {"pts": [[-43, 40], [-47, 50], [-47, 58]], "width": [5, 1]}}},
+  {"id": "leg-left-1-upper", "ramp": "main", "shape": {"curve": {"pts": [[-16, 46], [-27, 45], [-33, 51]], "width": [7, 5]}}},
+  {"id": "leg-left-1-lower", "ramp": "main", "shape": {"curve": {"pts": [[-33, 51], [-35, 57], [-32, 63]], "width": [5, 1]}}},
+  {"id": "leg-right-3-upper", "ramp": "main", "shape": {"curve": {"pts": [[16, 34], [29, 24], [39, 27]], "width": [7, 5]}}, "tone": 1},
+  {"id": "leg-right-3-lower", "ramp": "main", "shape": {"curve": {"pts": [[39, 27], [46, 37], [48, 48]], "width": [5, 1]}}, "tone": 1},
+  {"id": "leg-right-2-upper", "ramp": "main", "shape": {"curve": {"pts": [[19, 40], [33, 34], [43, 40]], "width": [7, 5]}}},
+  {"id": "leg-right-2-lower", "ramp": "main", "shape": {"curve": {"pts": [[43, 40], [47, 50], [47, 58]], "width": [5, 1]}}},
+  {"id": "leg-right-1-upper", "ramp": "main", "shape": {"curve": {"pts": [[16, 46], [27, 45], [33, 51]], "width": [7, 5]}}},
+  {"id": "leg-right-1-lower", "ramp": "main", "shape": {"curve": {"pts": [[33, 51], [35, 57], [32, 63]], "width": [5, 1]}}},
+  {"id": "arm-left-upper", "ramp": "main", "shape": {"curve": {"pts": [[-17, 39], [-29, 39], [-35, 31]], "width": [8, 7]}}},
+  {"id": "arm-left-lower", "ramp": "main", "shape": {"curve": {"pts": [[-35, 31], [-35, 24], [-31, 20]], "width": [7, 8]}}},
+  {"id": "claw-left", "ramp": "main", "shape": {"blob": [[-41, 22], [-45, 8], [-36, -1], [-33, 1], [-35, 14], [-31, 14], [-24, 5], [-20, 12], [-21, 21], [-30, 26]]}},
+  {"id": "claw-left-tip", "ramp": "accent", "shape": {"blob": [[-46, 8], [-36, -2], [-32, 2], [-36, 8]]}, "clip": "claw-left"},
+  {"id": "arm-right-upper", "ramp": "main", "shape": {"curve": {"pts": [[17, 39], [29, 40], [35, 35]], "width": [8, 7]}}},
+  {"id": "arm-right-lower", "ramp": "main", "shape": {"curve": {"pts": [[35, 35], [36, 29], [33, 26]], "width": [7, 8]}}},
+  {"id": "claw-right", "ramp": "main", "shape": {"blob": [[28, 30], [22, 24], [23, 13], [30, 7], [32, 9], [29, 19], [33, 20], [39, 11], [45, 17], [43, 27], [35, 32]]}},
+  {"id": "claw-right-tip", "ramp": "accent", "shape": {"blob": [[23, 13], [30, 6], [34, 10], [29, 16], [23, 18]]}, "clip": "claw-right"},
+  {"id": "stalk-left", "ramp": "main", "shape": {"curve": {"pts": [[-8, 32], [-9, 23], [-10, 19]], "width": [4, 3]}}},
+  {"id": "stalk-right", "ramp": "main", "shape": {"curve": {"pts": [[8, 32], [9, 23], [10, 19]], "width": [4, 3]}}},
+  {"id": "body", "ramp": "main", "shape": {"blob": [[-27, 39], [-18, 28], [0, 25], [18, 28], [27, 39], [19, 52], [0, 57], [-19, 52]]}},
+  {"id": "belly", "ramp": "accent", "shape": {"blob": [[-20, 46], [0, 50], [20, 46], [17, 57], [0, 62], [-17, 57]]}, "clip": "body"},
+  {"id": "spots", "ramp": "dark", "shape": {"ellipse": [-15, 35, 2, 2]}, "tone": 1, "clip": "body", "repeat": [3, 15, -1]},
+  {"id": "eye", "ramp": "accent", "shape": {"ellipse": [-10, 17, 5, 5]}, "tone": 4},
+  {"id": "eye-right", "ramp": "accent", "shape": {"ellipse": [10, 17, 5, 5]}, "tone": 4},
+  {"id": "pupil", "ramp": "dark", "shape": {"ellipse": [-9, 18, 2, 2]}, "tone": 0},
+  {"id": "pupil-right", "ramp": "dark", "shape": {"ellipse": [9, 18, 2, 2]}, "tone": 0},
+  {"id": "mouth", "ramp": "dark", "shape": {"curve": {"pts": [[-5, 43], [0, 46], [5, 43]], "width": [2, 2]}}, "tone": 0}
+ ]},
+ "rig": {"joints": [
+  {"name": "body", "at": [0, 43], "end": [0, 26], "parts": ["body", "belly", "spots", "mouth"]},
+  {"name": "leg-left-1", "parent": "body", "at": [-16, 46], "end": [-33, 51], "parts": ["leg-left-1-upper"], "limb": {"lower": "shin-left-1", "bend": -1}},
+  {"name": "shin-left-1", "parent": "leg-left-1", "at": [-33, 51], "end": [-32, 63], "parts": ["leg-left-1-lower"]},
+  {"name": "leg-left-2", "parent": "body", "at": [-19, 40], "end": [-43, 40], "parts": ["leg-left-2-upper"], "limb": {"lower": "shin-left-2", "bend": -1}},
+  {"name": "shin-left-2", "parent": "leg-left-2", "at": [-43, 40], "end": [-47, 58], "parts": ["leg-left-2-lower"]},
+  {"name": "leg-left-3", "parent": "body", "at": [-16, 34], "end": [-39, 27], "parts": ["leg-left-3-upper"], "limb": {"lower": "shin-left-3", "bend": -1}},
+  {"name": "shin-left-3", "parent": "leg-left-3", "at": [-39, 27], "end": [-48, 48], "parts": ["leg-left-3-lower"]},
+  {"name": "leg-right-1", "parent": "body", "at": [16, 46], "end": [33, 51], "parts": ["leg-right-1-upper"], "limb": {"lower": "shin-right-1", "bend": 1}},
+  {"name": "shin-right-1", "parent": "leg-right-1", "at": [33, 51], "end": [32, 63], "parts": ["leg-right-1-lower"]},
+  {"name": "leg-right-2", "parent": "body", "at": [19, 40], "end": [43, 40], "parts": ["leg-right-2-upper"], "limb": {"lower": "shin-right-2", "bend": 1}},
+  {"name": "shin-right-2", "parent": "leg-right-2", "at": [43, 40], "end": [47, 58], "parts": ["leg-right-2-lower"]},
+  {"name": "leg-right-3", "parent": "body", "at": [16, 34], "end": [39, 27], "parts": ["leg-right-3-upper"], "limb": {"lower": "shin-right-3", "bend": 1}},
+  {"name": "shin-right-3", "parent": "leg-right-3", "at": [39, 27], "end": [48, 48], "parts": ["leg-right-3-lower"]},
+  {"name": "arm-left", "parent": "body", "at": [-17, 39], "end": [-35, 31], "parts": ["arm-left-upper"], "limb": {"lower": "forearm-left", "bend": 1}},
+  {"name": "forearm-left", "parent": "arm-left", "at": [-35, 31], "end": [-31, 20], "parts": ["arm-left-lower"]},
+  {"name": "claw-left", "parent": "forearm-left", "at": [-31, 20], "end": [-33, 3], "parts": ["claw-left", "claw-left-tip"]},
+  {"name": "arm-right", "parent": "body", "at": [17, 39], "end": [35, 35], "parts": ["arm-right-upper"], "limb": {"lower": "forearm-right", "bend": -1}},
+  {"name": "forearm-right", "parent": "arm-right", "at": [35, 35], "end": [33, 26], "parts": ["arm-right-lower"]},
+  {"name": "claw-right", "parent": "forearm-right", "at": [33, 26], "end": [34, 10], "parts": ["claw-right", "claw-right-tip"]},
+  {"name": "eyestalk-left", "parent": "body", "at": [-8, 31], "end": [-10, 19], "parts": ["stalk-left", "eye", "pupil"]},
+  {"name": "eyestalk-right", "parent": "body", "at": [8, 31], "end": [10, 19], "parts": ["stalk-right", "eye-right", "pupil-right"]}
+ ]}
+}

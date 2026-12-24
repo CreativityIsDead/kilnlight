@@ -1,10 +1,10 @@
 # Scene studio
 
-`kilnlight-studio` turns a scene blueprint into a layered `.kiln` project. The Creative Director agent (`studio/agents/creative-director.md`) writes the blueprint; every pixel step is deterministic Rust.
+`kilnlight-studio` turns a scene blueprint into a layered `.kiln` project. The agents in `studio/agents/` write the scene files (director: `scene.json`; researcher and element artists: `elements/<id>.json`); every pixel step is deterministic Rust.
 
 ## Blueprint
 
-Schema: [`schemas/scene-blueprint.v1.schema.json`](../schemas/scene-blueprint.v1.schema.json). Limits: 32 KiB, ≤24 layers, ≤64 colours, ≤8 ramps, ≤4 variants, prompt ≤500 characters.
+Schema: [`schemas/scene-blueprint.v1.schema.json`](../schemas/scene-blueprint.v1.schema.json). Limits: 256 KiB, ≤24 layers, ≤64 colours, ≤16 ramps, ≤4 variants, prompt ≤500 characters.
 
 | field | meaning |
 |---|---|
@@ -16,7 +16,9 @@ Schema: [`schemas/scene-blueprint.v1.schema.json`](../schemas/scene-blueprint.v1
 | `variants` | named `LightingPreset`s |
 | `quality` | `max_repair_iterations` (capped at 3), `min_critic_score` |
 
-Generator kinds: `empty`, `sky`, `skyline`, `water`, `ground`, `pier`, `brick_wall`, `arch_windows`, `window_frame`, `dome_ribs`, `floor_tiles`, `lantern`, `clock_face`, `gear`, `railing`, `foreground_frame`, `raster`, `figure`, `creature`, `prop`, `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`.
+Generator kinds: `empty`, `sky`, `skyline`, `water`, `ground`, `pier`, `brick_wall`, `arch_windows`, `window_frame`, `dome_ribs`, `floor_tiles`, `lantern`, `clock_face`, `gear`, `railing`, `foreground_frame`, `raster`, `figure`, `creature`, `prop`, `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`, `drawing`.
+
+`drawing` draws any subject from data: `x`, `y` (ground contact pixel), `h` (8..=1024), `grid` (design height, 8..=512), `outline` (default true), `flip` and 1..=160 `parts`. A part has `id`, `ramp`, `shape` (`poly`, `blob`, `ellipse`, `line`, `curve`) and optional `tone` (0..=4, flat), `texture`, `clip` (an earlier part), `mirror` (axis), `repeat` (`[count, du, dv]`) and `spin` (`[count, cu, cv]`). Without `tone`, five tones follow the outline from the side of the key light, and what the part covers gets a contact shade. It paints its own form, so it gets flat normals. Authoring guide: [`element-artist`](../studio/skills/element-artist/SKILL.md).
 
 Backdrop kinds: `sky` takes `ramp`, `bands`, and optional `accent` (sun glow and cloud edges), `horizon` (16..=canvas height), `sun` `[cx, cy, r]` (r 3..=40), `clouds` (0..=8) and `stars` (0..=80). With none of the optional fields it draws plain bands. `skyline` takes `style` (`city` default, or `hills`). `water` takes `ramp`, `rect` (height at least 8), `glint` (column of the sun's reflection) and `accent`. `ground` takes `ramp` and `rect`. `pier` takes `ramp`, `x0 < x1`, `y` (far edge of the deck), `deck` (at least 6 rows), `base` (at least `y + deck + 5`). Put sprite feet on rows `y + 2` to `y + deck`.
 
@@ -32,32 +34,82 @@ Default flags follow the kind (aperture on windows/dome glass, emissive on lante
 
 ## Scene spec
 
-Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.json). 32 KiB, 1 to 24 items, ids are slugs and unique.
+Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.json). 256 KiB, 1 to 24 items, ids are slugs and unique.
 
-`{schema: 1, title, brief, beat, items: [{id, subject, role, plane, depth?, at?, h?, ramp?, accent?, trim?, flip?, source?}], omit?: [words]}`
+`{schema: 1, title, brief, beat, items: [{id, subject, role, plane, depth?, at?, h?, ramp?, accent?, trim?, flip?, source?, traits?, research?, flags?}], omit?: [words], look?, expressed?: {word: how}}`
+
+`look` is the scene's colour recipe: `canvas`, `seed`, `light`, `shade`, `unity` (0..=60, default 20), `materials` (name to `{colors, glow?, note?}`) and optional `lighting`. One material colour becomes a five-tone ramp that leans to `light` at the top and `shade` at the bottom. 2 to 8 colours are used as given. With a `look`, the palette, canvas, seed and lighting come from it, `--base` may be left out, and `snap` is always `ramp`, so a lit pixel never changes material. `scene check` then also fails on brief words that no item, `omit` or `expressed` entry claims.
+
+`traits` lists what makes a subject recognisable, each with the drawing parts that show it. In a scene with a `look`, a drawn character or creature needs 3 and any other drawing 1. `scene check` reports a trait as missing when one of its parts shows fewer than 3 pixels.
+
+`scene sheet` draws each `drawing` item alone beside its solid shape, to judge elements before composing.
+
+### Element files
+
+An item without a `source` reads `elements/<item-id>.json`, beside `scene.json`, when that file exists (at most 64 KiB):
+
+`{research, traits, source}`
+
+Such an item may not also give `traits` or `research` in `scene.json`. A drawing `source` may leave out `x`, `y` and `h`: the item's `at` and `h` place it, so an element can be moved or resized without touching the drawing. The item's `flip` applies too. A file without `source` leaves the item missing. Merge faults are `E_SCENE_ELEMENT`.
+
+### Research
+
+In a scene with a `look`, every `drawing` item needs `research`, from its element file or, for an inline source, on the item. Otherwise planning fails with `E_SCENE_RESEARCH`, one error per item listing every fault.
+
+| field | meaning |
+|---|---|
+| `view` | `side`, `front`, `three_quarter` or `top` |
+| `plan` | a body plan name, or `none` |
+| `aspect` | width of the whole drawing as a percent of its height (1..=2000) |
+| `proportions` | `{name, parts, h, w}`: size of the named parts together, percent of the drawing's height; 2 to 8 for a character or creature, 1 to 8 otherwise |
+| `loose` | part ids allowed to be detached |
+| `facts` | `{fact, source}`, 2 to 12 for a character or creature, 1 to 12 otherwise; `source` is `own knowledge` or an `https://` address |
+
+The engine checks the form only. It cannot tell whether a fact or an address is real.
+
+### Body plans
+
+`studio/bodies/<name>.json` holds one element file for each of `biped`, `seated-biped`, `quadruped`, `bird`, `fish`, `many-legged`, `wheeled-vehicle`, `building`, `tree` and `room`, with stable part ids. An artist copies its `source` and reshapes it. They are anatomy and construction classes, not subjects. They are built into `kilnlight-studio`, so `unchanged_plan` compares against the version the binary was built with.
 
 Limits: title 1..=80 characters, brief 1..=500, beat 1..=200, 1 to 24 items, subject 1..=40, ids are unique slugs. `brief` is copied from the user's words exactly. `plan` writes it to the blueprint prompt, and `scene check` compares the items with it, so a reworded brief can hide a missing subject. `omit` lists subject words that appear in the brief but are left out on purpose (for example `["sign"]` for "no sign of life"). Use it only for false hits or agreed exclusions.
 
 Resolution per item: if `source` is present it is final. It is used when usable. An `empty` source, or a raster whose file is missing under `--assets`, makes the item missing, with no catalog fallback, so a mistyped file name cannot be hidden. If `source` is absent, the lower-case subject is looked up in the catalog (exact name, no fuzzy match). Catalog subjects need `at`, `h`, `ramp` and `accent`. A missing field is `E_SCENE_ITEM` and names the field. A subject found nowhere is reported in one `E_SCENE_NO_SOURCE` error that lists every missing subject, and nothing is written.
 
-Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `wolf`, `cat`, `parrot`, `bird`, `barrel`, `crate`, `tent`, `pine`, `tree`, `boat`, `ship`, `lighthouse`, `campfire`, `fire`, `sign`. The catalog sets the figure's pose, headwear, held item and outfit. `captain` has a tricorn, cutlass and coat. Anything else needs an explicit source. A pier has `kind: pier`, not `railing`. A lighthouse is the `lighthouse` prop. `brick_wall` is a wall, not a tower.
+Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `wolf`, `cat`, `parrot`, `bird`, `barrel`, `crate`, `tent`, `pine`, `tree`, `boat`, `ship`, `lighthouse`, `campfire`, `fire`, `sign`. The catalog sets the figure's pose, headwear, held item and outfit. `captain` has a tricorn, cutlass and coat. Any other subject takes a `drawing` source; new scenes should draw every subject. A pier has `kind: pier`, not `railing`. A lighthouse is the `lighthouse` prop. `brick_wall` is a wall, not a tower.
 
 Base templates: `blueprint new --template dusk-coast` is a 320 by 180 coast backdrop (sky, far coast, sea). `blank` is 64 by 64 with one sky layer. Plan onto these two only. The other templates keep their layers in the scene.
 
 `scene check` renders the lit first frame, the same image the preview shows, and reports:
 
-- `items[].status`: `ok`, `missing_layer`, `empty`, `too_small` (under 24 opaque pixels or a bounding box under 8 rows; backdrops exempt), `hidden` (under 40% of its pixels visible), or `unreadable` (the item's luma p90 minus p10 is under 16; backdrops exempt).
+- `items[].status`: `ok`, `missing_layer`, `empty`, `too_small` (under 24 opaque pixels or a bounding box under 8 rows; backdrops exempt), `hidden` (under 40% of its pixels visible, 10% for a backdrop), `missing_traits`, or `unreadable` (the item's luma p90 minus p10 is under 16; backdrops exempt).
 - `tone.status`: `ok`, `too_dark` (scene luma p95 under 44) or `low_contrast` (p90 minus p10 under 20). Luma is `(54 r + 183 g + 19 b) / 256`. The p95 limit is a floor against black scenes, not a taste judgement.
 - `brief.status`: `missing_subjects` lists each catalog name, or `pier`, found in the brief with no item covering it. Matching is whole-word, with plurals in `s` or `es`, and four synonym groups: ship/boat, pine/tree, parrot/bird, campfire/fire.
-- `brief.unclaimed_words`: advice only. The checker cannot tell whether an unknown noun is a subject, so "octopus" never fails the check. The author must read this list.
+- `brief.unclaimed_words`: advice only, unless the scene has a `look`. The checker cannot tell whether an unknown noun is a subject, so "octopus" never fails the check. The author must read this list.
 
 `passed` is true only when every item is `ok`, `tone.status` is `ok` and `missing_subjects` is empty. Exit code 3 otherwise.
+
+In a scene with a `look`, each item also has `problems`: `{check, name, measure, got, want, message}`, where `message` says what to change. The first one sets the status of an otherwise `ok` item.
+
+| check | rule | applies to |
+|---|---|---|
+| `floating` | a detached group of 4 or more pixels holds a part not in `research.loose` | non-backdrop |
+| `off_canvas` | over 10% of the drawing's pixels are outside the canvas | non-backdrop |
+| `proportions` | `aspect`, `h` or `w` differs from research by more than max(6, 30% of wanted) | non-backdrop |
+| `unchanged_plan` | over 60% of parts keep the id and shape of the named body plan | all drawings |
+| `small` | visible height under 1/4 of the canvas (character) or 1/8 (creature) | character, creature |
+| `merged` | over 60% of silhouette edge points differ under 16 luma from what is behind | character, creature |
+
+The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `passed` also needs `composition.status` `ok`.
+
+`scene sheet --item <id>` plans one item from the `look`, without `--blueprint` and without reading the other element files. It writes that element's sheet and prints its `status` and `problems`, leaving out `small`, `merged` and the composition checks, which need the whole scene. Exit code 3 when there are problems.
 
 ## Commands
 
 ```text
 kilnlight-studio blueprint validate|schema|new|patch
-kilnlight-studio scene plan --scene <s.json> --base <bp.json> --out <bp.json> [--assets <dir>]
+kilnlight-studio scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> [--assets <dir>]
+kilnlight-studio scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
+kilnlight-studio scene sheet --scene <s.json> --item <id> --out <png>
 kilnlight-studio scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
 kilnlight-studio scene schema
 kilnlight-studio build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
@@ -82,7 +134,7 @@ Lint numbers come from the engine. The model only supplies scores, notes and ≤
 
 ## Error codes
 
-`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_SCENE_*` (spec, item, missing source, size, parse).
+`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
 
 ## Agent install
 

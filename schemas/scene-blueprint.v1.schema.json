@@ -371,6 +371,32 @@
         "vine"
       ]
     },
+    "GroundStyle": {
+      "description": "What the ground is made of. `grass` has tufts; the others do not.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "grass"
+          ]
+        },
+        {
+          "description": "Bare: earth, sand, snow, a plain floor.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "Stone slabs: streets, roofs, courtyards.",
+          "type": "string",
+          "const": "paved"
+        },
+        {
+          "description": "Level floor boards: rooms, decks.",
+          "type": "string",
+          "const": "boards"
+        }
+      ]
+    },
     "Headwear": {
       "description": "Figure headwear. The default is `none`.",
       "type": "string",
@@ -690,6 +716,110 @@
         "$ref": "#/$defs/Rgba8"
       }
     },
+    "Part": {
+      "description": "One shape in one material.",
+      "type": "object",
+      "properties": {
+        "clip": {
+          "description": "Paint only where this earlier part shows: stripes, spots, panels.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "cover": {
+          "description": "5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,\nlight beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "mirror": {
+          "description": "Also paint the copy mirrored about this `u`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int16",
+          "default": null,
+          "maximum": 32767,
+          "minimum": -32768
+        },
+        "ramp": {
+          "type": "string"
+        },
+        "repeat": {
+          "description": "`[count, du, dv]`: paint `count` copies, each moved by `du, dv`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "shape": {
+          "$ref": "#/$defs/Shape"
+        },
+        "spin": {
+          "description": "`[count, cu, cv]`: paint `count` copies turned evenly around the point `cu, cv`: petals, spokes, teeth.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Texture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tone": {
+          "description": "Flat tone 0 (darkest) to 4 (lightest). Absent: shaded from the key light.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "default": null,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "ramp",
+        "shape"
+      ]
+    },
     "Plane": {
       "type": "string",
       "enum": [
@@ -822,6 +952,170 @@
         }
       },
       "additionalProperties": false
+    },
+    "Shape": {
+      "description": "Coordinates are design units `[u, v]`.",
+      "oneOf": [
+        {
+          "description": "Straight-edged polygon: built things.",
+          "type": "object",
+          "properties": {
+            "poly": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int16",
+                  "maximum": 32767,
+                  "minimum": -32768
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "poly"
+          ]
+        },
+        {
+          "description": "Closed smooth curve pulled towards the points: living things, cloth, rock.",
+          "type": "object",
+          "properties": {
+            "blob": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int16",
+                  "maximum": 32767,
+                  "minimum": -32768
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "blob"
+          ]
+        },
+        {
+          "description": "`[cu, cv, ru, rv]`.",
+          "type": "object",
+          "properties": {
+            "ellipse": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int16",
+                "maximum": 32767,
+                "minimum": -32768
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ellipse"
+          ]
+        },
+        {
+          "description": "Straight segments, `width` from the first point to the last.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "object",
+              "properties": {
+                "pts": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "int16",
+                      "maximum": 32767,
+                      "minimum": -32768
+                    },
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
+                },
+                "width": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint16",
+                    "maximum": 65535,
+                    "minimum": 0
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pts",
+                "width"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "Smooth stroke, `width` from the first point to the last: limbs, tails, ropes, tentacles.",
+          "type": "object",
+          "properties": {
+            "curve": {
+              "type": "object",
+              "properties": {
+                "pts": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "int16",
+                      "maximum": 32767,
+                      "minimum": -32768
+                    },
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
+                },
+                "width": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint16",
+                    "maximum": 65535,
+                    "minimum": 0
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pts",
+                "width"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "curve"
+          ]
+        }
+      ]
     },
     "SkylineStyle": {
       "description": "Skyline shape. The default is `city`.",
@@ -1042,6 +1336,9 @@
               },
               "maxItems": 4,
               "minItems": 4
+            },
+            "style": {
+              "$ref": "#/$defs/GroundStyle"
             }
           },
           "additionalProperties": false,
@@ -1959,6 +2256,176 @@
             "kind",
             "ramp",
             "rect"
+          ]
+        },
+        {
+          "description": "Any subject, described as shaded parts. Use it for everything the other kinds do not cover.",
+          "type": "object",
+          "properties": {
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "grid": {
+              "description": "Design units from top to ground, 8..=512.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "h": {
+              "description": "Pixel height that the design grid is scaled to.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "drawing"
+            },
+            "outline": {
+              "description": "One-pixel silhouette line in the darkest tone of the material it touches.",
+              "type": "boolean",
+              "default": true
+            },
+            "parts": {
+              "description": "Painted in order, first part at the back.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Part"
+              }
+            },
+            "x": {
+              "description": "Ground contact pixel, bottom centre.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "h",
+            "grid",
+            "parts"
+          ]
+        }
+      ]
+    },
+    "Texture": {
+      "description": "Surface pattern and its cell size in canvas pixels, 2..=64.",
+      "oneOf": [
+        {
+          "description": "Vertical boards.",
+          "type": "object",
+          "properties": {
+            "planks": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "planks"
+          ]
+        },
+        {
+          "description": "Horizontal boards.",
+          "type": "object",
+          "properties": {
+            "boards": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "boards"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bricks": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bricks"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scales": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "scales"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fur": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "fur"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "leaf": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "leaf"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "speckle": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "speckle"
           ]
         }
       ]

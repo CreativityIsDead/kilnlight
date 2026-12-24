@@ -1,5 +1,6 @@
 pub mod arch;
 pub mod creature;
+pub mod drawing;
 pub mod figure;
 pub mod prims;
 pub mod props;
@@ -125,8 +126,8 @@ pub fn generate(
                 warnings: Vec::new(),
             }
         }
-        Source::Ground { ramp: name, rect } => GenOut {
-            pixels: water::ground(w, h, &ramp(name)?, *rect, &mut rng),
+        Source::Ground { ramp: name, rect, style } => GenOut {
+            pixels: water::ground(w, h, &ramp(name)?, *rect, *style, &mut rng),
             normals: None,
             warnings: Vec::new(),
         },
@@ -293,6 +294,19 @@ pub fn generate(
             normals: None,
             warnings: Vec::new(),
         },
+        Source::Drawing(d) => {
+            let mut ramps = std::collections::BTreeMap::new();
+            for p in &d.parts {
+                if !ramps.contains_key(p.ramp.as_str()) {
+                    ramps.insert(p.ramp.as_str(), ramp(&p.ramp)?);
+                }
+            }
+            GenOut {
+                pixels: drawing::draw(w, h, d, light_side(bp), &ramps),
+                normals: None,
+                warnings: Vec::new(),
+            }
+        }
         Source::Raster {
             file,
             bbox,
@@ -341,6 +355,16 @@ pub fn generate(
     Ok(out)
 }
 
+/// Screen direction (x right, y down) towards the key light, so painted shading agrees with the engine's light.
+/// Upper left when there is no key or it points straight at the scene.
+pub fn light_side(bp: &Blueprint) -> (i64, i64) {
+    let d = bp.lighting.key.as_ref().map_or([-1, 1, 1], |k| k.direction);
+    match (i64::from(d[0].signum()), -i64::from(d[1].signum())) {
+        (0, 0) => (-1, -1),
+        side => side,
+    }
+}
+
 /// Kinds that paint their own light and shade, or fill the canvas edge to edge. They get viewer-facing normals.
 /// Without them the engine derives normals from the silhouette, which bevels the canvas edges and adds a
 /// second, stair-stepped shading on every slanted outline.
@@ -356,6 +380,7 @@ fn paints_own_form(source: &Source) -> bool {
             | Source::Figure { .. }
             | Source::Creature { .. }
             | Source::Prop { .. }
+            | Source::Drawing(_)
     )
 }
 

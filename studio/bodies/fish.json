@@ -1,0 +1,59 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "fish",
+  "aspect": 156,
+  "proportions": [
+   {"name": "head", "parts": ["head", "jaw"], "h": 60, "w": 45},
+   {"name": "body", "parts": ["body"], "h": 66, "w": 127},
+   {"name": "tail", "parts": ["fin-tail"], "h": 74, "w": 37},
+   {"name": "top-fin", "parts": ["fin-dorsal"], "h": 32, "w": 48}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "spindle-shaped body, length about twice its depth", "source": "own knowledge"},
+   {"fact": "tail fin stands upright, fanned or forked, on a narrow stalk", "source": "own knowledge"},
+   {"fact": "one fin on the back, small fins under the belly and behind the gill", "source": "own knowledge"},
+   {"fact": "darker back and paler belly", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "forked tail", "parts": ["fin-tail"]},
+  {"name": "back fin", "parts": ["fin-dorsal"]},
+  {"name": "eye and mouth", "parts": ["eye", "mouth"]},
+  {"name": "gill line", "parts": ["gill"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "fin-pectoral-far", "ramp": "dark", "shape": {"blob": [[11, 43], [19, 45], [10, 60], [3, 57]]}, "tone": 1},
+  {"id": "fin-tail", "ramp": "accent", "shape": {"blob": [[-27, 29], [-40, 13], [-52, 8], [-46, 22], [-41, 32], [-47, 43], [-53, 58], [-39, 51], [-27, 37]]}},
+  {"id": "tail-rays", "ramp": "dark", "shape": {"line": {"pts": [[-32, 31], [-47, 14]], "width": [1, 1]}}, "clip": "fin-tail", "tone": 2},
+  {"id": "tail-rays-low", "ramp": "dark", "shape": {"line": {"pts": [[-32, 35], [-48, 52]], "width": [1, 1]}}, "clip": "fin-tail", "tone": 2},
+  {"id": "fin-dorsal", "ramp": "accent", "shape": {"blob": [[-15, 19], [-9, 3], [4, 0], [14, 6], [20, 18], [0, 22]]}},
+  {"id": "dorsal-rays", "ramp": "dark", "shape": {"line": {"pts": [[-6, 17], [-3, 5]], "width": [1, 1]}}, "clip": "fin-dorsal", "tone": 2, "repeat": [3, 7, 0]},
+  {"id": "fin-pelvic", "ramp": "accent", "shape": {"blob": [[2, 48], [10, 50], [1, 64], [-9, 61]]}},
+  {"id": "fin-anal", "ramp": "accent", "shape": {"blob": [[-23, 42], [-13, 47], [-19, 60], [-28, 55]]}},
+  {"id": "body", "ramp": "main", "shape": {"blob": [[46, 31], [33, 17], [12, 12], [-10, 16], [-25, 27], [-33, 28], [-33, 38], [-24, 39], [-8, 50], [12, 55], [32, 49], [44, 39]]}},
+  {"id": "belly", "ramp": "accent", "shape": {"blob": [[48, 37], [30, 42], [8, 45], [-18, 39], [-8, 56], [22, 62], [44, 48]]}, "clip": "body"},
+  {"id": "back", "ramp": "dark", "shape": {"blob": [[38, 21], [14, 19], [-10, 21], [-30, 30], [-32, 22], [0, 6], [30, 10]]}, "clip": "body"},
+  {"id": "head", "ramp": "main", "shape": {"blob": [[47, 31], [35, 18], [23, 16], [19, 30], [21, 44], [30, 51], [43, 42]]}, "clip": "body"},
+  {"id": "jaw", "ramp": "accent", "shape": {"blob": [[49, 36], [34, 40], [21, 38], [22, 54], [36, 54], [46, 43]]}, "clip": "head"},
+  {"id": "gill", "ramp": "dark", "shape": {"curve": {"pts": [[24, 18], [18, 30], [19, 41], [25, 50]], "width": [2, 2]}}, "clip": "body", "tone": 1},
+  {"id": "mouth", "ramp": "dark", "shape": {"curve": {"pts": [[46, 36], [40, 39], [36, 38]], "width": [2, 1]}}, "tone": 0},
+  {"id": "eye", "ramp": "accent", "shape": {"ellipse": [33, 27, 5, 5]}, "tone": 4},
+  {"id": "pupil", "ramp": "dark", "shape": {"ellipse": [34, 27, 2, 2]}, "tone": 0},
+  {"id": "eye-glint", "ramp": "accent", "shape": {"poly": [[34, 25], [36, 25], [36, 27], [34, 27]]}, "tone": 4},
+  {"id": "fin-pectoral", "ramp": "accent", "shape": {"blob": [[17, 35], [10, 35], [-2, 42], [-1, 50], [10, 46], [17, 41]]}},
+  {"id": "pectoral-rays", "ramp": "dark", "shape": {"line": {"pts": [[14, 38], [2, 44]], "width": [1, 1]}}, "clip": "fin-pectoral", "tone": 2}
+ ]},
+ "rig": {"joints": [
+  {"name": "body", "at": [0, 33], "end": [40, 33], "parts": ["body", "belly", "back"]},
+  {"name": "head", "parent": "body", "at": [22, 33], "end": [47, 33], "parts": ["head", "gill", "eye", "pupil", "eye-glint"]},
+  {"name": "jaw", "parent": "head", "at": [25, 40], "end": [48, 37], "parts": ["jaw", "mouth"]},
+  {"name": "tail", "parent": "body", "at": [-30, 33], "end": [-52, 33], "parts": ["fin-tail", "tail-rays", "tail-rays-low"]},
+  {"name": "fin-top", "parent": "body", "at": [0, 19], "end": [0, 2], "parts": ["fin-dorsal", "dorsal-rays"]},
+  {"name": "fin-side", "parent": "body", "at": [16, 37], "end": [0, 48], "parts": ["fin-pectoral", "pectoral-rays"]},
+  {"name": "fin-side-far", "parent": "body", "at": [13, 43], "end": [6, 58], "parts": ["fin-pectoral-far"]},
+  {"name": "fin-belly", "parent": "body", "at": [5, 49], "end": [-5, 62], "parts": ["fin-pelvic"]},
+  {"name": "fin-rear", "parent": "body", "at": [-19, 44], "end": [-23, 58], "parts": ["fin-anal"]}
+ ]}
+}

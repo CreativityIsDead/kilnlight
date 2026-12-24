@@ -2,13 +2,20 @@
 //! which subjects landed on the canvas. Deterministic: no clock, network, randomness or hash maps.
 
 use crate::blueprint::{
-    Blueprint, BpLayer, CreatureForm, Flags, Headwear, Held, Outfit, Plane, Pose, PropForm, Source,
+    BLUEPRINT_SCHEMA, Blueprint, BpLayer, Canvas as BpCanvas, CreatureForm, Flags, Meta, Mode, Quality, Headwear, Held, Outfit, Plane, Pose, PropForm, Source,
     is_slug,
 };
 use crate::build::build_document;
+use crate::checks::{self, problem};
 use crate::error::StudioError;
+use crate::generators::{drawing, light_side};
+use crate::look::Look;
+use crate::research::{Research, research_errors};
+use crate::rig::Rigged;
+use crate::staging;
 use crate::validate::validate;
-use kilnlight_core::compose::flatten;
+use kilnlight_core::compose::{flatten, label_grid, scale};
+use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::Document;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::paths::safe_relative;
@@ -16,11 +23,11 @@ use kilnlight_light::render::render_lit;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub const SCENE_SCHEMA: u32 = 1;
-pub const SCENE_MAX_BYTES: usize = 32 * 1024;
+pub const SCENE_MAX_BYTES: usize = 256 * 1024;
 pub const SCENE_MAX_ITEMS: usize = 24;
 
 /// The shot list the agent writes before any blueprint exists.
@@ -35,6 +42,21 @@ pub struct SceneSpec {
     /// Subject words that appear in the brief but are left out on purpose, for example `sign` in "no sign of life".
     #[serde(default)]
     pub omit: Vec<String>,
+    /// Colour and light recipe. With it, the palette and lighting come from here and `base` is optional.
+    #[serde(default)]
+    pub look: Option<Look>,
+    /// Brief words that are not subjects, each with how the scene shows them: `"stormy": "dark cloud banks"`.
+    #[serde(default)]
+    pub expressed: BTreeMap<String, String>,
+}
+
+/// A researched feature that makes the subject recognisable, and the drawing parts that show it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Trait {
+    pub name: String,
+    /// Ids of parts in this item's drawing. All must be visible.
+    pub parts: Vec<String>,
 }
 
 /// One subject in the scene. Catalog subjects need `at`, `h`, `ramp` and `accent`.
@@ -67,6 +89,26 @@ pub struct SceneItem {
     pub flip: bool,
     #[serde(default)]
     pub source: Option<Source>,
+    /// What makes this subject recognisable. A `drawing` in a scene with a `look` needs at least 3 for a character or creature, 1 otherwise.
+    #[serde(default)]
+    pub traits: Vec<Trait>,
+    /// What the subject should look like. Required for a `drawing` in a scene with a `look`.
+    #[serde(default)]
+    pub research: Option<Research>,
+    #[serde(default)]
+    pub flags: Flags,
+    /// True height in centimetres, as posed. Needed in a scene with a `look` unless the item is a backdrop.
+    #[serde(default)]
+    pub real_cm: Option<u32>,
+    /// What the item rests on: another item's id, or `air`. Needed like `real_cm`.
+    #[serde(default)]
+    pub on: Option<String>,
+    /// Ids of items it must be in contact with.
+    #[serde(default)]
+    pub touches: Vec<String>,
+    /// What posing a body did, set when the element file is read.
+    #[serde(skip)]
+    pub rigged: Option<Rigged>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -263,6 +305,7 @@ pub fn validate_spec(spec: &SceneSpec) -> Vec<StudioError> {
             ));
         }
     }
+    e.extend(staging::spec_errors(spec));
     e
 }
 
@@ -288,6 +331,14 @@ pub fn plan_scene(
     assets: Option<&Path>,
 ) -> Result<Blueprint, Vec<StudioError>> {
     let mut bp = base.clone();
+    if let Some(look) = &spec.look {
+        let (palette, glow) = look.palette("scene-look")?;
+        bp.palette = palette;
+        bp.lighting = look.lights(&glow);
+        bp.meta.seed = look.seed;
+        bp.canvas.width = look.canvas[0];
+        bp.canvas.height = look.canvas[1];
+    }
     bp.meta.title = spec.title.clone();
     bp.meta.prompt = spec.brief.clone();
     let mut errors = Vec::new();
@@ -295,13 +346,17 @@ pub fn plan_scene(
     for (i, item) in spec.items.iter().enumerate() {
         match resolve(i, item, assets) {
             Ok(Some(source)) => {
-                let layer = BpLayer {
+                let mut layer = BpLayer {
                     id: item.id.clone(),
                     plane: item.plane,
                     depth: item.depth,
-                    flags: Flags::default(),
+                    flags: item.flags,
                     source,
                 };
+                // A drawn backdrop is scenery far away: it throws no shadow on the things in front of it.
+                if spec.look.is_some() && item.role == Role::Backdrop && matches!(layer.source, Source::Drawing(_)) {
+                    layer.flags.casts_shadow.get_or_insert(false);
+                }
                 match bp.layers.iter().position(|l| l.id == layer.id) {
                     Some(idx) => bp.layers[idx] = layer,
                     None => bp.layers.push(layer),
@@ -311,12 +366,15 @@ pub fn plan_scene(
             Err(e) => errors.push(e),
         }
     }
+    errors.extend(trait_errors(spec));
+    errors.extend(research_errors(spec));
+    errors.extend(staging::missing_errors(spec));
     if !missing.is_empty() {
         errors.push(StudioError::new(
             "E_SCENE_NO_SOURCE",
             "/items",
             format!("no source for: {}", missing.join(", ")),
-            "add a usable raster under --assets, give the item an explicit source, or use a catalog subject",
+            "draw it: give the item a `drawing` source, or a usable raster under --assets",
         ));
     }
     if !errors.is_empty() {
@@ -324,6 +382,7 @@ pub fn plan_scene(
     }
     bp.layers
         .sort_by_key(|l| std::cmp::Reverse(l.effective_depth()));
+    staging::add_shadows(spec, &mut bp).map_err(|e| vec![e])?;
     let errs = validate(&bp);
     if errs.is_empty() { Ok(bp) } else { Err(errs) }
 }
@@ -333,6 +392,10 @@ pub fn plan_scene(
 /// Status: `missing_layer` (no layer with that id), `empty` (no opaque pixels), `too_small` (fewer than
 /// 24 opaque pixels or a bounding box under 8 rows; not applied to backdrops), `hidden` (under 40% of the
 /// opaque pixels are visible over the layers drawn after it), or `ok`. `passed` is true only when every item is `ok`.
+///
+/// In a scene with a `look`, each item also lists all its `problems`, the geometry and picture checks
+/// (`floating`, `off_canvas`, `proportions`, `unchanged_plan`, `small`, `merged`) can set the status, and
+/// `composition` reports `no_focal` and `blank`.
 ///
 /// ```
 /// use kilnlight_studio::scene::{check_scene, parse_scene, plan_scene};
@@ -350,23 +413,36 @@ pub fn check_scene(
 ) -> Result<Value, Vec<StudioError>> {
     let doc = build_document(bp, assets).map_err(|e| vec![e])?;
     let image = lit_image(&doc).map_err(|e| vec![e])?;
+    let soft = soft_pixels(&doc, bp);
+    let mut staged = if spec.look.is_some() { staging::problems(spec, bp, &doc, &soft) } else { Vec::new() };
     let mut passed = true;
     let mut items = Vec::new();
+    let mut living = Vec::new();
     for item in &spec.items {
+        let (mut visible_h, mut weak) = (0, 0);
         let (status, opaque, visible, spread) =
             match doc.layers.iter().position(|l| l.name == item.id) {
                 None => ("missing_layer", 0u64, 0u64, 0u32),
                 Some(idx) => {
-                    let (opaque, visible, bbox_h) = measure(&doc, idx);
-                    let tone = tone_of(&image, |x, y| is_visible(&doc, idx, x, y));
+                    let (opaque, visible, bbox_h) = measure(&doc, &soft, idx);
+                    if spec.look.is_some() && matches!(item.role, Role::Character | Role::Creature) {
+                        visible_h = visible_height(&doc, &soft, idx);
+                        weak = checks::weak_edge(
+                            &image,
+                            |x, y| is_opaque(&doc.layers[idx].pixels, x, y),
+                            |x, y| is_visible(&doc, &soft, idx, x, y),
+                        );
+                    }
+                    let tone = tone_of(&image, |x, y| is_visible(&doc, &soft, idx, x, y));
+                    let floor = if item.role == Role::Backdrop { 10 } else { 40 };
                     let spread = tone.p90 - tone.p10;
                     let status = if opaque == 0 {
                         "empty"
                     } else if item.role != Role::Backdrop && (opaque < 24 || bbox_h < 8) {
                         "too_small"
-                    } else if visible * 5 < opaque * 2 {
+                    } else if visible * 100 < opaque * floor {
                         "hidden"
-                    } else if item.role != Role::Backdrop && spread < MIN_ITEM_SPREAD {
+                    } else if item.role != Role::Backdrop && spread < MIN_ITEM_SPREAD && !see_through(item) {
                         "unreadable"
                     } else {
                         "ok"
@@ -374,15 +450,50 @@ pub fn check_scene(
                     (status, opaque, visible, spread)
                 }
             };
-        passed &= status == "ok";
-        items.push(json!({
+        let lost = lost_traits(&doc, &soft, item, bp);
+        let status = if status == "ok" && !lost.is_empty() { "missing_traits" } else { status };
+        let mut row = json!({
             "id": item.id,
             "subject": item.subject,
             "status": status,
             "opaque_px": opaque,
             "visible_px": visible,
             "tone_spread": spread,
-        }));
+            "missing_traits": lost,
+        });
+        if spec.look.is_some() {
+            let mut problems = Vec::new();
+            let floor = if item.role == Role::Backdrop { 10 } else { 40 };
+            let shown = (visible * 100).checked_div(opaque).unwrap_or(0);
+            match status {
+                "missing_layer" => problems.push(problem(status, "item", "layers", 0, 1, "the blueprint has no layer for this item: run scene plan again".into())),
+                "empty" => problems.push(problem(status, "item", "opaque_px", 0, 24, "nothing is painted on the canvas: check `at`, `h` and the parts".into())),
+                "too_small" => problems.push(problem(status, "item", "opaque_px", opaque as i64, 24, format!("{opaque} pixels are painted, it needs at least 24 pixels and 8 rows: raise `h`"))),
+                "hidden" => problems.push(problem(status, "item", "percent", shown as i64, floor as i64, format!("only {shown}% of it shows, it needs {floor}%: move it, or give it a smaller `depth` than what covers it"))),
+                "unreadable" => problems.push(problem(status, "item", "tone_spread", spread.into(), MIN_ITEM_SPREAD.into(), format!("its luma spread is {spread}, it needs {MIN_ITEM_SPREAD}: add a lighter and a darker part"))),
+                _ => {}
+            }
+            if !lost.is_empty() {
+                let names = lost.join(", ");
+                problems.push(problem("missing_traits", &names, "traits", lost.len() as i64, 0, format!("these traits do not show: {names}: uncover or enlarge their parts, or keep them on the canvas")));
+            }
+            problems.extend(staged.iter().filter(|(id, _)| *id == item.id).map(|(_, p)| p.clone()));
+            problems.extend(checks::geometry(item, (doc.width, doc.height)));
+            if opaque > 0 {
+                problems.extend(checks::presence(item.role, visible_h, doc.height, weak));
+                if matches!(item.role, Role::Character | Role::Creature) {
+                    living.push(visible_h);
+                }
+            }
+            if status == "ok" {
+                if let Some(first) = problems.first() {
+                    row["status"] = first["check"].clone();
+                }
+            }
+            row["problems"] = problems.into();
+        }
+        passed &= row["status"] == "ok";
+        items.push(row);
     }
     let tone = tone_of(&image, |_, _| true);
     let tone_status = if tone.p95 < MIN_SCENE_P95 {
@@ -393,8 +504,9 @@ pub fn check_scene(
         "ok"
     };
     let (left_out, unclaimed) = brief_gaps(spec);
-    passed &= tone_status == "ok" && left_out.is_empty();
-    Ok(json!({
+    let unexplained = spec.look.is_some() && !unclaimed.is_empty();
+    passed &= tone_status == "ok" && left_out.is_empty() && !unexplained;
+    let mut report = json!({
         "ok": true,
         "passed": passed,
         "command": "scene check",
@@ -402,11 +514,282 @@ pub fn check_scene(
         "items": items,
         "tone": {"status": tone_status, "p10": tone.p10, "p50": tone.p50, "p90": tone.p90, "p95": tone.p95},
         "brief": {
-            "status": if left_out.is_empty() { "ok" } else { "missing_subjects" },
+            "status": if !left_out.is_empty() { "missing_subjects" } else if unexplained { "unexplained_words" } else { "ok" },
             "missing_subjects": left_out,
             "unclaimed_words": unclaimed,
         },
-    }))
+    });
+    if spec.look.is_some() {
+        // Open sky may be flat: a `sky` source, or a drawn sky on the `sky_backdrop` plane.
+        let sky: Vec<bool> = doc
+            .layers
+            .iter()
+            .map(|l| {
+                bp.layers.iter().any(|b| {
+                    b.id == l.name
+                        && (matches!(b.source, Source::Sky { .. })
+                            || b.plane == Plane::SkyBackdrop && matches!(b.source, Source::Drawing(_)))
+                })
+            })
+            .collect();
+        let composition = checks::composition(&image, &living, |x, y| {
+            doc.layers
+                .iter()
+                .rposition(|l| l.visible && is_opaque(&l.pixels, x, y))
+                .is_some_and(|i| sky[i])
+        });
+        report["passed"] = (passed && composition["status"] == "ok").into();
+        report["composition"] = composition;
+        // Layers that are not items (from a base blueprint) still report their order.
+        staged.retain(|(id, _)| !spec.items.iter().any(|i| &i.id == id));
+        summarise(&mut report, staged);
+    }
+    Ok(report)
+}
+
+/// One element alone, without the rest of the scene: its sheet, its `status` and its `problems`. `small`,
+/// `merged` and the composition checks are left out, since they need the full scene.
+pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioError>> {
+    let base = match &spec.look {
+        Some(look) => {
+            look.palette("scene-look")?;
+            base_from_look(spec).expect("the look was just checked")
+        }
+        None => {
+            return Err(vec![StudioError::new("E_SCENE_LOOK", "/look", "one item can only be planned from a `look`", "add `look` to the scene, or pass --blueprint instead of --item")]);
+        }
+    };
+    let bp = plan_scene(spec, &base, None)?;
+    let sheet = element_sheet(spec, &bp).map_err(|e| vec![e])?;
+    let mut row = check_scene(spec, &bp, None)?["items"][0].take();
+    let problems: Vec<Value> = row["problems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| p["check"] != "small" && p["check"] != "merged")
+        .cloned()
+        .collect();
+    row["status"] = problems.first().map_or(json!("ok"), |p| p["check"].clone());
+    row["problems"] = problems.into();
+    Ok((sheet, row))
+}
+
+/// Every problem of the report in one list, most important first, and a one-line count.
+fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
+    const RANK: &[&str] = &["composition", "order", "scale", "unsupported", "apart", "drawing"];
+    let mut all: Vec<(usize, Value)> = Vec::new();
+    let mut add = |id: &str, mut p: Value| {
+        let rank = match p["check"].as_str().unwrap_or_default() {
+            "no_focal" | "blank" | "tone" | "brief" => 0,
+            "order" => 1,
+            "scale" => 2,
+            "unsupported" => 3,
+            "apart" => 4,
+            _ => 5,
+        };
+        p["item"] = id.into();
+        all.push((rank, p));
+    };
+    for p in report["composition"]["problems"].as_array().into_iter().flatten() {
+        add("scene", p.clone());
+    }
+    let brief = &report["brief"];
+    let words = |v: &Value| v.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+    match brief["status"].as_str() {
+        Some("missing_subjects") => add("scene", json!({"check": "brief", "message": format!(
+            "the brief names {} and no item shows it: add the item, or list the word in `omit`", words(&brief["missing_subjects"]))})),
+        Some("unexplained_words") => add("scene", json!({"check": "brief", "message": format!(
+            "no item covers the brief words {}: add an item, or say in `expressed` how the scene shows each", words(&brief["unclaimed_words"]))})),
+        _ => {}
+    }
+    match report["tone"]["status"].as_str() {
+        Some("too_dark") => add("scene", json!({"check": "tone", "message": "the picture is too dark: raise look.lighting.ambient, or use lighter materials"})),
+        Some("low_contrast") => add("scene", json!({"check": "tone", "message": "the picture has too little contrast: give the subject a much lighter or darker material than what is behind it"})),
+        _ => {}
+    }
+    for (id, p) in loose {
+        add(&id, p);
+    }
+    for row in report["items"].as_array().into_iter().flatten() {
+        for p in row["problems"].as_array().into_iter().flatten() {
+            add(row["id"].as_str().unwrap_or_default(), p.clone());
+        }
+    }
+    all.sort_by_key(|(rank, _)| *rank);
+    let counts: Vec<String> = RANK
+        .iter()
+        .enumerate()
+        .filter_map(|(r, name)| {
+            let n = all.iter().filter(|(rank, _)| *rank == r).count();
+            (n > 0).then(|| format!("{n} {name}"))
+        })
+        .collect();
+    let summary = match all.len() {
+        0 => "0 problems".to_string(),
+        n => format!("{n} problems: {}", counts.join(", ")),
+    };
+    if !all.is_empty() {
+        report["passed"] = false.into();
+    }
+    report["summary"] = summary.into();
+    report["problems"] = all.into_iter().map(|(_, p)| p).collect::<Vec<_>>().into();
+}
+
+/// Per document layer, the pixels painted by `cover` parts (empty for layers without any). They hide nothing.
+fn soft_pixels(doc: &Document, bp: &Blueprint) -> Vec<Vec<bool>> {
+    doc.layers
+        .iter()
+        .map(|l| match bp.layers.iter().find(|b| b.id == l.name).map(|b| &b.source) {
+            Some(Source::Drawing(d)) if d.parts.iter().any(|p| p.cover.is_some()) => {
+                drawing::cells(doc.width, doc.height, d, light_side(bp)).iter().map(|c| c.is_some_and(|c| c.soft)).collect()
+            }
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// A drawing made only of `cover` parts.
+fn see_through(item: &SceneItem) -> bool {
+    matches!(&item.source, Some(Source::Drawing(d)) if d.all_cover())
+}
+
+fn visible_height(doc: &Document, soft: &[Vec<bool>], idx: usize) -> u32 {
+    let rows: Vec<u32> = (0..doc.height)
+        .filter(|&y| (0..doc.width).any(|x| is_visible(doc, soft, idx, x, y)))
+        .collect();
+    match (rows.first(), rows.last()) {
+        (Some(a), Some(b)) => b - a + 1,
+        _ => 0,
+    }
+}
+
+/// An empty blueprint carrying the look, for scenes planned without a base file.
+pub fn base_from_look(spec: &SceneSpec) -> Option<Blueprint> {
+    let look = spec.look.as_ref()?;
+    let (palette, glow) = look.palette("scene-look").ok()?;
+    Some(Blueprint {
+        schema: BLUEPRINT_SCHEMA,
+        meta: Meta { title: spec.title.clone(), prompt: spec.brief.clone(), mode: Mode::Autopilot, seed: look.seed },
+        canvas: BpCanvas { width: look.canvas[0], height: look.canvas[1], export_scale: 3 },
+        palette,
+        layers: Vec::new(),
+        lighting: look.lights(&glow),
+        variants: BTreeMap::new(),
+        quality: Quality::default(),
+    })
+}
+
+/// Element sheet: every drawn item alone, lit tone and solid silhouette side by side, before composition.
+/// Tiles share one square size; each drawing is scaled by a whole number to fill it.
+pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, StudioError> {
+    // Wide enough for a full-canvas drawing, so nothing is cut off on ordinary canvases.
+    let side = bp.canvas.width.max(bp.canvas.height).clamp(200, 480);
+    let fail = |e: String| StudioError::new("E_SCENE_SHEET", "", e, "give at least one item a `drawing` source");
+    let doc = build_document(bp, None)?;
+    let mut tiles = Vec::new();
+    for item in &spec.items {
+        if !matches!(item.source, Some(Source::Drawing(_))) {
+            continue;
+        }
+        let Some(layer) = doc.layers.iter().find(|l| l.name == item.id) else { continue };
+        let Some((x0, y0, x1, y1)) = opaque_box(&layer.pixels) else { continue };
+        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+        // Never shrunk: shrinking would hide pixel faults. Only canvases over 480 pixels can crop.
+        let (cw, ch) = (w.min(side), h.min(side));
+        let k = (side / cw.max(ch)).max(1);
+        for solid in [false, true] {
+            let mut crop = PixelBuffer::new(cw, ch).map_err(|e| fail(e.to_string()))?;
+            for y in 0..ch {
+                for x in 0..cw {
+                    if let Some(p) = layer.pixels.get(x0 + x, y0 + y).filter(|p| p.a != 0) {
+                        let p = if solid { Rgba8 { r: 240, g: 240, b: 240, a: 255 } } else { p };
+                        let _ = crop.set(x, y, p);
+                    }
+                }
+            }
+            let big = scale(&crop, k).map_err(|e| fail(e.to_string()))?;
+            let mut tile = PixelBuffer::new(side, side).map_err(|e| fail(e.to_string()))?;
+            let (ox, oy) = ((side - big.width()) / 2, side - big.height());
+            for y in 0..big.height() {
+                for x in 0..big.width() {
+                    if let Some(p) = big.get(x, y) {
+                        let _ = tile.set(ox + x, oy + y, p);
+                    }
+                }
+            }
+            tiles.push((if solid { "SHAPE".to_string() } else { item.id.clone() }, tile));
+        }
+    }
+    label_grid(&tiles, 4).map_err(|e| fail(e.to_string()))
+}
+
+fn opaque_box(buf: &PixelBuffer) -> Option<(u32, u32, u32, u32)> {
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..buf.height() {
+        for x in 0..buf.width() {
+            if is_opaque(buf, x, y) {
+                let r = b.get_or_insert((x, y, x, y));
+                *r = (r.0.min(x), r.1.min(y), r.2.max(x), r.3.max(y));
+            }
+        }
+    }
+    b
+}
+
+/// Trait rules: names of real parts, and enough traits for a drawing in a scene with a `look`.
+fn trait_errors(spec: &SceneSpec) -> Vec<StudioError> {
+    let mut e = Vec::new();
+    for (i, item) in spec.items.iter().enumerate() {
+        let path = format!("/items/{i}/traits");
+        let parts: &[crate::blueprint::Part] = match &item.source {
+            Some(Source::Drawing(d)) => &d.parts,
+            _ => &[],
+        };
+        let need = match (&spec.look, parts.is_empty(), item.role) {
+            (None, _, _) | (_, true, _) => 0,
+            (_, _, Role::Character | Role::Creature) => 3,
+            _ => 1,
+        };
+        if item.traits.len() < need {
+            e.push(StudioError::new(
+                "E_SCENE_TRAITS",
+                &path,
+                format!("item {:?} lists {} traits; it needs {need}", item.id, item.traits.len()),
+                "list the researched features that make the subject recognisable, each with the parts that show it",
+            ));
+        }
+        for t in &item.traits {
+            let unknown: Vec<&str> = t.parts.iter().filter(|p| !parts.iter().any(|q| &q.id == *p)).map(String::as_str).collect();
+            if t.parts.is_empty() || !unknown.is_empty() {
+                e.push(StudioError::new(
+                    "E_SCENE_TRAITS",
+                    &path,
+                    format!("trait {:?} of {:?} needs parts that exist in its drawing; unknown: {:?}", t.name, item.id, unknown),
+                    "name part ids from this item's drawing",
+                ));
+            }
+        }
+    }
+    e
+}
+
+/// Traits with a part that shows fewer than 3 pixels in the finished scene.
+fn lost_traits(doc: &Document, soft: &[Vec<bool>], item: &SceneItem, bp: &Blueprint) -> Vec<String> {
+    let (Some(Source::Drawing(d)), Some(idx)) =
+        (&item.source, doc.layers.iter().position(|l| l.name == item.id))
+    else {
+        return Vec::new();
+    };
+    let mut seen = vec![0u32; d.parts.len()];
+    for (i, c) in drawing::cells(doc.width, doc.height, d, light_side(bp)).iter().enumerate() {
+        if let Some(c) = c.filter(|c| c.body) {
+            if is_visible(doc, soft, idx, i as u32 % doc.width, i as u32 / doc.width) {
+                seen[usize::from(c.part)] += 1;
+            }
+        }
+    }
+    let shown = |id: &String| d.parts.iter().position(|p| &p.id == id).is_some_and(|i| seen[i] >= 3);
+    item.traits.iter().filter(|t| !t.parts.iter().all(shown)).map(|t| t.name.clone()).collect()
 }
 
 /// Resolves one item to a source. `Ok(None)` means missing. `Err` means the catalog needs a field.
@@ -528,7 +911,7 @@ fn source_usable(source: &Source, assets: Option<&Path>) -> bool {
 
 /// `(opaque pixels, visible pixels, opaque bounding-box height)` for the layer at `idx`.
 /// Visible means not covered by an opaque pixel of a layer drawn after it.
-fn measure(doc: &Document, idx: usize) -> (u64, u64, u32) {
+fn measure(doc: &Document, soft: &[Vec<bool>], idx: usize) -> (u64, u64, u32) {
     let layer = &doc.layers[idx];
     let (mut opaque, mut visible) = (0u64, 0u64);
     let (mut top, mut bottom) = (u32::MAX, 0u32);
@@ -540,7 +923,7 @@ fn measure(doc: &Document, idx: usize) -> (u64, u64, u32) {
             opaque += 1;
             top = top.min(y);
             bottom = bottom.max(y);
-            if is_visible(doc, idx, x, y) {
+            if is_visible(doc, soft, idx, x, y) {
                 visible += 1;
             }
         }
@@ -553,12 +936,15 @@ fn is_opaque(buf: &PixelBuffer, x: u32, y: u32) -> bool {
     buf.get(x, y).is_some_and(|p| p.a != 0)
 }
 
-/// Opaque in layer `idx` and not covered by an opaque pixel of a layer drawn after it.
-fn is_visible(doc: &Document, idx: usize, x: u32, y: u32) -> bool {
+/// Opaque in layer `idx` and not covered by a solid pixel of a layer drawn after it. See-through (`cover`)
+/// pixels cover nothing.
+fn is_visible(doc: &Document, soft: &[Vec<bool>], idx: usize, x: u32, y: u32) -> bool {
+    let i = (y * doc.width + x) as usize;
     is_opaque(&doc.layers[idx].pixels, x, y)
         && !doc.layers[idx + 1..]
             .iter()
-            .any(|l| l.visible && is_opaque(&l.pixels, x, y))
+            .zip(&soft[idx + 1..])
+            .any(|(l, s)| l.visible && is_opaque(&l.pixels, x, y) && !s.get(i).is_some_and(|&s| s))
 }
 
 /// Luma levels (0..=255) under which a scene or an item cannot be read. Measured on the shipped blueprints.
@@ -648,6 +1034,7 @@ fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
         .iter()
         .map(|i| words(&i.subject))
         .chain(spec.omit.iter().map(|o| words(o)))
+        .chain(spec.expressed.keys().map(|k| words(k)))
         .collect();
     // A phrase such as "seated figure" matches consecutive words; only the last word may be plural.
     let has = |text: &[String], phrase: &str| {

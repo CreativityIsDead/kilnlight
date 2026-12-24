@@ -1,0 +1,219 @@
+use kilnlight_core::color::Rgba8;
+use kilnlight_core::lights::SnapMode;
+use kilnlight_studio::blueprint::{Blueprint, Drawing, Source};
+use kilnlight_studio::build::build_document;
+use kilnlight_studio::generators::drawing::{Cell, cells};
+use kilnlight_studio::look::ramp_of;
+use kilnlight_studio::scene::{
+    SceneSpec, base_from_look, check_scene, element_sheet, parse_scene, plan_scene,
+};
+use kilnlight_studio::validate::parse_and_validate;
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn octopus() -> Value {
+    serde_json::from_slice(&fs::read(root().join("studio/scenes/octopus-bar.scene.json")).unwrap())
+        .unwrap()
+}
+
+fn plan(v: &Value) -> (SceneSpec, Blueprint) {
+    let spec = parse_scene(&serde_json::to_vec(v).unwrap()).unwrap();
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None).unwrap();
+    (spec, bp)
+}
+
+fn plan_codes(v: &Value) -> Vec<String> {
+    let spec = parse_scene(&serde_json::to_vec(v).unwrap()).unwrap();
+    plan_scene(&spec, &base_from_look(&spec).unwrap(), None)
+        .unwrap_err()
+        .iter()
+        .map(|e| format!("{} {}", e.code, e.path))
+        .collect()
+}
+
+fn paint(parts: Value, light: (i64, i64)) -> Vec<Option<Cell>> {
+    let d: Drawing = serde_json::from_value(
+        json!({"x": 16, "y": 31, "h": 32, "grid": 32, "outline": false, "parts": parts}),
+    )
+    .unwrap();
+    cells(33, 32, &d, light)
+}
+
+fn at(c: &[Option<Cell>], x: usize, y: usize) -> Option<Cell> {
+    c[y * 33 + x]
+}
+
+fn luma(c: Rgba8) -> i32 {
+    (i32::from(c.r) * 54 + i32::from(c.g) * 183 + i32::from(c.b) * 19) / 256
+}
+
+#[test]
+fn a_scene_outside_the_catalog_plans_and_checks_clean_without_a_base() {
+    let (spec, bp) = plan(&octopus());
+    let report = check_scene(&spec, &bp, None).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+    assert_eq!(bp.lighting.snap, SnapMode::Ramp);
+    parse_and_validate(&serde_json::to_vec(&bp).unwrap()).unwrap();
+}
+
+#[test]
+fn a_drawing_uses_only_its_own_materials_and_is_repeatable() {
+    let (_, bp) = plan(&octopus());
+    let (a, b) = (build_document(&bp, None).unwrap(), build_document(&bp, None).unwrap());
+    let layer = bp.layers.iter().position(|l| l.id == "crab").unwrap();
+    assert_eq!(a.layers[layer].pixels.as_bytes(), b.layers[layer].pixels.as_bytes());
+    let Source::Drawing(d) = &bp.layers[layer].source else { panic!("crab is a drawing") };
+    let allowed: BTreeSet<_> = d
+        .parts
+        .iter()
+        .flat_map(|p| &bp.palette.ramps[&p.ramp])
+        .map(|&i| bp.palette.colors[usize::from(i)].to_hex())
+        .collect();
+    let px = &a.layers[layer].pixels;
+    for y in 0..px.height() {
+        for x in 0..px.width() {
+            let p = px.get(x, y).unwrap();
+            assert!(p.a == 0 || allowed.contains(&p.to_hex()), "{x},{y}");
+        }
+    }
+}
+
+#[test]
+fn shading_follows_the_key_light() {
+    let ball = json!([{"id": "ball", "ramp": "r", "shape": {"ellipse": [0, 16, 14, 14]}}]);
+    let left = paint(ball.clone(), (-1, -1));
+    let right = paint(ball, (1, -1));
+    let (l, r) = (4, 28);
+    assert!(at(&left, l, 16).unwrap().level > at(&left, r, 16).unwrap().level);
+    assert!(at(&right, l, 16).unwrap().level < at(&right, r, 16).unwrap().level);
+}
+
+#[test]
+fn clip_mirror_and_repeat() {
+    let c = paint(
+        json!([
+            {"id": "body", "ramp": "r", "shape": {"poly": [[-8, 8], [8, 8], [8, 24], [-8, 24]]}},
+            {"id": "stripe", "ramp": "r", "tone": 4, "clip": "body", "shape": {"poly": [[-16, 12], [16, 12], [16, 14], [-16, 14]]}},
+            {"id": "ear", "ramp": "r", "tone": 3, "mirror": 0, "shape": {"poly": [[-14, 2], [-10, 2], [-10, 6], [-14, 6]]}},
+            {"id": "dot", "ramp": "r", "tone": 0, "repeat": [3, 5, 0], "shape": {"poly": [[-14, 26], [-12, 26], [-12, 28], [-14, 28]]}}
+        ]),
+        (-1, -1),
+    );
+    let part = |x, y| at(&c, x, y).map(|c| c.part);
+    assert_eq!((part(16, 13), part(2, 13), part(30, 13)), (Some(1), None, None));
+    assert_eq!((part(4, 4), part(27, 4)), (Some(2), Some(2)));
+    assert_eq!((part(3, 27), part(8, 27), part(13, 27)), (Some(3), Some(3), Some(3)));
+}
+
+#[test]
+fn spin_turns_copies_around_a_point_and_small_dots_are_round() {
+    let c = paint(
+        json!([
+            {"id": "petal", "ramp": "r", "tone": 2, "spin": [4, 0, 16], "shape": {"poly": [[-2, 4], [2, 4], [2, 8], [-2, 8]]}},
+            {"id": "dot", "ramp": "r", "tone": 0, "shape": {"ellipse": [0, 16, 1, 1]}}
+        ]),
+        (-1, -1),
+    );
+    for (x, y) in [(16, 5), (26, 15), (16, 25), (6, 15)] {
+        assert_eq!(at(&c, x, y).map(|c| c.part), Some(0), "{x},{y}");
+    }
+    assert!(at(&c, 24, 7).is_none());
+    let dots: Vec<_> = (0..33 * 32).filter(|&i| c[i].is_some_and(|c| c.part == 1)).collect();
+    let (xs, ys): (BTreeSet<_>, BTreeSet<_>) = dots.iter().map(|i| (i % 33, i / 33)).unzip();
+    assert!(xs.len() >= 2 && ys.len() >= 2, "a dash, not a dot: {dots:?}");
+}
+
+#[test]
+fn derived_ramps_always_rise() {
+    let c = |s: &str| Rgba8::parse_hex(s).unwrap();
+    let samples = ["#000000", "#ffffff", "#ff0000", "#0000ff", "#101018", "#f4f0e8", "#b5562c", "#ffff00"];
+    for color in samples {
+        for (light, shade) in [("#ffd9a0", "#1c1a3c"), ("#000000", "#ffffff"), ("#9ac0ff", "#2a1020")] {
+            for glow in [false, true] {
+                let r = ramp_of(c(color), c(light), c(shade), 60, glow);
+                assert!(r.windows(2).all(|w| luma(w[0]) < luma(w[1])), "{color} {light} {glow}: {r:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn drawing_limits_are_reported_with_the_part() {
+    let mut v = octopus();
+    let parts = &mut v["items"][1]["source"]["parts"];
+    parts[0]["ramp"] = "nope".into();
+    parts[1]["tone"] = 9.into();
+    parts[2]["clip"] = "later".into();
+    parts[3]["texture"] = json!({"fur": 0});
+    let codes = plan_codes(&v).join("\n");
+    for want in ["E_BP_RAMP", "parts/1/tone", "parts/2/clip", "parts/3/texture"] {
+        assert!(codes.contains(want), "{want} not in {codes}");
+    }
+}
+
+#[test]
+fn a_look_over_the_colour_limit_is_refused() {
+    let mut v = octopus();
+    for i in 0..4 {
+        v["look"]["materials"][format!("extra-{i}")] = json!({"colors": [format!("#{i}0a0c0")]});
+    }
+    let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
+    assert!(base_from_look(&spec).is_none());
+    assert_eq!(spec.look.unwrap().palette("x").unwrap_err()[0].code, "E_SCENE_LOOK");
+}
+
+#[test]
+fn a_drawing_needs_traits_that_name_real_parts() {
+    let mut v = octopus();
+    v["items"][5]["traits"] = json!([{"name": "claws", "parts": ["claw", "wing"]}]);
+    let codes = plan_codes(&v);
+    assert_eq!(codes, vec!["E_SCENE_TRAITS /items/5/traits"; 2]);
+}
+
+#[test]
+fn a_covered_trait_and_an_unexplained_word_fail_the_check() {
+    let mut v = octopus();
+    v["brief"] = "An octopus bartender mixing drinks for a crab in a cozy underwater bar at midnight".into();
+    // A box over the crab's stalk eyes, nearer than the crab.
+    let mut cover = v["items"][5].clone();
+    cover["id"] = "crate".into();
+    cover["subject"] = "crate".into();
+    cover["depth"] = 10.into();
+    cover["source"]["parts"] = json!([{"id": "box", "ramp": "wood", "shape": {"poly": [[-12, -2], [12, -2], [12, 9], [-12, 9]]}}]);
+    cover["traits"] = json!([{"name": "a", "parts": ["box"]}, {"name": "b", "parts": ["box"]}, {"name": "c", "parts": ["box"]}]);
+    for p in cover["research"]["proportions"].as_array_mut().unwrap() {
+        p["parts"] = json!(["box"]);
+    }
+    v["items"].as_array_mut().unwrap().push(cover);
+    let (spec, bp) = plan(&v);
+    let report = check_scene(&spec, &bp, None).unwrap();
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["brief"]["status"], "unexplained_words");
+    assert_eq!(report["brief"]["unclaimed_words"], json!(["midnight"]));
+    assert_eq!(report["items"][5]["status"], "missing_traits");
+    assert_eq!(report["items"][5]["missing_traits"], json!(["stalk eyes"]));
+}
+
+#[test]
+fn the_sheet_has_two_tiles_per_drawn_element() {
+    let (spec, bp) = plan(&octopus());
+    let sheet = element_sheet(&spec, &bp).unwrap();
+    // 6 drawings, 2 tiles each, 4 columns.
+    assert_eq!(sheet.width(), 2 + 4 * 322);
+    assert!(sheet.height() > 3 * 320);
+}
+
+#[test]
+fn the_skill_example_works_as_written() {
+    let text = fs::read_to_string(root().join("studio/skills/scene-blueprint/SKILL.md")).unwrap();
+    let body = text.split("```json\n").nth(1).unwrap().split("```").next().unwrap();
+    let (spec, bp) = plan(&serde_json::from_str(body).unwrap());
+    let report = check_scene(&spec, &bp, None).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+}

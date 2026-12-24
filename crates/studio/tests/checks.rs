@@ -1,0 +1,275 @@
+use kilnlight_studio::research::PLANS;
+use kilnlight_studio::scene::{base_from_look, check_scene, parse_scene, plan_scene};
+use serde_json::{Value, json};
+
+fn rect(id: &str, ramp: &str, [u0, v0, u1, v1]: [i32; 4]) -> Value {
+    json!({"id": id, "ramp": ramp, "shape": {"poly": [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]}})
+}
+
+/// A drawing item on a 40-unit grid with research that matches a 20 x 40 upright block called `body`.
+fn item(id: &str, role: &str, at: [u32; 2], h: u32, parts: Value) -> Value {
+    json!({
+        "id": id, "subject": id, "role": role, "plane": "mid_props", "real_cm": h, "on": "air",
+        "traits": [{"name": "a", "parts": ["body"]}, {"name": "b", "parts": ["body"]}, {"name": "c", "parts": ["body"]}],
+        "research": {
+            "view": "front", "plan": "none", "aspect": 50,
+            "proportions": [{"name": "body", "parts": ["body"], "h": 100, "w": 50}, {"name": "all", "parts": ["body"], "h": 100, "w": 50}],
+            "facts": [{"fact": "a", "source": "own knowledge"}, {"fact": "b", "source": "https://example.org/b"}]
+        },
+        "source": {"kind": "drawing", "x": at[0], "y": at[1], "h": h, "grid": 40, "parts": parts}
+    })
+}
+
+fn block(ramp: &str) -> Value {
+    json!([rect("body", ramp, [-10, 0, 10, 40])])
+}
+
+/// A textured backdrop, so that nothing is one flat area, and the given items.
+fn scene(items: &[Value]) -> Value {
+    let back = json!({
+        "id": "back", "subject": "back", "role": "backdrop", "plane": "far_silhouette",
+        "traits": [{"name": "boards", "parts": ["wall"]}],
+        "research": {"view": "front", "plan": "none", "aspect": 178,
+            "proportions": [{"name": "wall", "parts": ["wall"], "h": 100, "w": 178}],
+            "facts": [{"fact": "a", "source": "own knowledge"}]},
+        "source": {"kind": "drawing", "x": 160, "y": 179, "h": 180, "grid": 180, "outline": false,
+            "parts": [{"id": "wall", "ramp": "dark", "tone": 3, "texture": {"planks": 7},
+                "shape": {"poly": [[-160, 0], [160, 0], [160, 180], [-160, 180]]}}]}
+    });
+    let mut all = vec![back];
+    all.extend_from_slice(items);
+    json!({
+        "schema": 1, "title": "t", "brief": "a back", "beat": "b",
+        "look": {"canvas": [320, 180], "light": "#ffe0b0", "shade": "#101030",
+            "materials": {"dark": {"colors": ["#303048"]}, "pale": {"colors": ["#e8dcc8"]}}},
+        "items": all
+    })
+}
+
+fn check(v: &Value) -> Value {
+    let spec = parse_scene(&serde_json::to_vec(v).unwrap()).unwrap();
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None).unwrap();
+    check_scene(&spec, &bp, None).unwrap()
+}
+
+/// The checks that fail for the only item besides the backdrop.
+fn failed(v: &Value) -> Vec<String> {
+    let report = check(v);
+    let mut got: Vec<String> = report["items"][1]["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["check"].as_str().unwrap().to_string())
+        .collect();
+    got.dedup();
+    got
+}
+
+fn message(v: &Value, check_name: &str) -> String {
+    check(v)["items"][1]["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["check"] == check_name)
+        .unwrap()["message"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn a_good_item_passes_every_check() {
+    let report = check(&scene(&[item("man", "character", [100, 170], 80, block("pale"))]));
+    assert_eq!(report["passed"], true, "{report}");
+    assert_eq!(report["composition"]["status"], "ok");
+}
+
+#[test]
+fn floating_says_which_part_how_far_and_which_way() {
+    let parts = |v: i32| json!([rect("body", "pale", [-10, 0, 10, 40]), rect("hat", "pale", [v, 10, v + 4, 14])]);
+    // The hat is 6 units right of the body, one pixel per unit.
+    let apart = scene(&[item("man", "creature", [100, 170], 40, parts(16))]);
+    assert!(failed(&apart).contains(&"floating".to_string()));
+    let m = message(&apart, "floating");
+    assert!(m.starts_with("part hat is detached") && m.contains("(part body) is ") && m.contains("px") && m.contains(" left of it"), "{m}");
+    let mut loose = apart.clone();
+    loose["items"][1]["research"]["loose"] = json!(["hat"]);
+    assert!(!failed(&loose).contains(&"floating".to_string()));
+    let touching = scene(&[item("man", "creature", [100, 170], 40, parts(9))]);
+    assert!(!failed(&touching).contains(&"floating".to_string()));
+}
+
+#[test]
+fn off_canvas_counts_the_part_outside() {
+    let at = |x| scene(&[item("man", "creature", [x, 170], 40, block("pale"))]);
+    assert!(failed(&at(2)).contains(&"off_canvas".to_string()));
+    assert!(message(&at(2), "off_canvas").contains("past the left edge"));
+    assert!(!failed(&at(10)).contains(&"off_canvas".to_string()));
+}
+
+#[test]
+fn proportions_lists_every_wrong_measure() {
+    let mut v = scene(&[item("man", "creature", [100, 170], 40, block("pale"))]);
+    assert_eq!(failed(&v), Vec::<String>::new());
+    v["items"][1]["research"]["aspect"] = 120.into();
+    v["items"][1]["research"]["proportions"][0]["h"] = 40.into();
+    let report = check(&v);
+    assert_eq!(report["items"][1]["status"], "proportions");
+    let got: Vec<(&str, i64)> = report["items"][1]["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["measure"].as_str().unwrap(), p["want"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(got, [("aspect", 120), ("h", 40)]);
+    assert!(message(&v, "proportions").contains("widen"));
+}
+
+#[test]
+fn an_unchanged_body_plan_fails_and_a_reshaped_one_does_not() {
+    let (name, text) = PLANS.iter().find(|(n, _)| *n == "quadruped").unwrap();
+    let plan: Value = serde_json::from_str(text).unwrap();
+    let mut dog = item("dog", "creature", [160, 170], 64, json!([]));
+    dog["research"] = plan["research"].clone();
+    dog["traits"] = plan["traits"].clone();
+    dog["source"]["grid"] = 64.into();
+    dog["source"]["parts"] = plan["source"]["parts"].clone();
+    let mut v = scene(&[dog]);
+    for (from, to) in [("main", "pale"), ("accent", "pale"), ("dark", "dark")] {
+        for p in v["items"][1]["source"]["parts"].as_array_mut().unwrap() {
+            if p["ramp"] == from {
+                p["ramp"] = to.into();
+            }
+        }
+    }
+    assert!(failed(&v).contains(&"unchanged_plan".to_string()), "{name}: {}", check(&v));
+    // Nudge every shape by one unit.
+    for p in v["items"][1]["source"]["parts"].as_array_mut().unwrap() {
+        let (kind, shape) = p["shape"].as_object_mut().unwrap().iter_mut().next().unwrap();
+        let first = match kind.as_str() {
+            "ellipse" => &mut shape[0],
+            "line" | "curve" => &mut shape["pts"][0][0],
+            _ => &mut shape[0][0],
+        };
+        *first = (first.as_i64().unwrap() + 1).into();
+    }
+    assert!(!failed(&v).contains(&"unchanged_plan".to_string()));
+}
+
+#[test]
+fn small_depends_on_the_role() {
+    let of = |role, h| failed(&scene(&[item("man", role, [100, 170], h, block("pale"))]));
+    assert_eq!(of("character", 30), ["small"]);
+    assert_eq!(of("creature", 30), Vec::<String>::new());
+    assert_eq!(of("creature", 16), ["small"]);
+    assert_eq!(of("prop", 16), Vec::<String>::new());
+}
+
+#[test]
+fn merged_means_the_outline_matches_the_background() {
+    let of = |ramp| {
+        let mut v = scene(&[item("man", "creature", [100, 170], 80, block(ramp))]);
+        v["items"][1]["source"]["outline"] = false.into();
+        // A plain backdrop in the same tone.
+        v["items"][0]["source"]["parts"][0].as_object_mut().unwrap().remove("texture");
+        v["items"][1]["source"]["parts"][0]["tone"] = 3.into();
+        failed(&v)
+    };
+    assert!(of("dark").contains(&"merged".to_string()));
+    assert!(!of("pale").contains(&"merged".to_string()));
+}
+
+#[test]
+fn no_focal_needs_a_tall_living_subject_only_when_there_is_one() {
+    let status = |items: &[Value]| check(&scene(items))["composition"]["status"].clone();
+    assert_eq!(status(&[item("man", "creature", [100, 170], 40, block("pale"))]), "no_focal");
+    assert_eq!(status(&[item("man", "creature", [100, 170], 60, block("pale"))]), "ok");
+    assert_eq!(status(&[item("box", "prop", [100, 170], 40, block("pale"))]), "ok");
+}
+
+#[test]
+fn blank_names_the_flat_area() {
+    let mut v = scene(&[]);
+    v["items"][0]["source"]["parts"][0].as_object_mut().unwrap().remove("texture");
+    let report = check(&v);
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["composition"]["status"], "blank");
+    let m = report["composition"]["problems"][0]["message"].as_str().unwrap();
+    assert!(m.contains("100%") && m.contains("x 0..319"), "{m}");
+    assert_eq!(check(&scene(&[]))["composition"]["status"], "ok");
+}
+
+#[test]
+fn open_sky_may_be_flat() {
+    let mut v = scene(&[]);
+    v["items"][0]["source"]["parts"][0].as_object_mut().unwrap().remove("texture");
+    // A drawn sky.
+    v["items"][0]["plane"] = "sky_backdrop".into();
+    let report = check(&v);
+    assert_eq!(report["composition"]["status"], "ok", "{report}");
+    assert_eq!(report["composition"]["flat_percent"], 0);
+    // The `sky` source, with flat ground that is still counted.
+    v["items"] = json!([
+        {"id": "sky", "subject": "back", "role": "backdrop", "plane": "sky_backdrop",
+         "source": {"kind": "sky", "ramp": "dark", "bands": 2}},
+    ]);
+    assert_eq!(check(&v)["composition"]["status"], "ok");
+    let mut ground = scene(&[])["items"][0].clone();
+    ground["id"] = "ground".into();
+    ground["source"]["parts"][0].as_object_mut().unwrap().remove("texture");
+    ground["source"]["parts"][0]["shape"] = json!({"poly": [[-160, 120], [160, 120], [160, 180], [-160, 180]]});
+    ground["research"]["proportions"][0]["h"] = 100.into();
+    v["items"].as_array_mut().unwrap().push(ground);
+    assert_eq!(check(&v)["composition"]["status"], "blank");
+}
+
+#[test]
+fn every_body_plan_draws_and_passes_geometry_but_fails_as_a_plain_copy() {
+    assert_eq!(PLANS.len(), 10);
+    for (name, text) in PLANS {
+        let plan: Value = serde_json::from_str(text).unwrap();
+        // `room` fills the canvas, the others stand in the middle.
+        let room = *name == "room";
+        // It is checked as a creature here, because backdrops get no geometry checks.
+        let (y, h) = if room { (179, 180) } else { (150, 96) };
+        let mut element = item("plan", "creature", [160, y], h, plan["source"]["parts"].clone());
+        element["research"] = plan["research"].clone();
+        element["traits"] = plan["traits"].clone();
+        element["source"]["grid"] = plan["source"]["grid"].clone();
+        if let Some(outline) = plan["source"].get("outline") {
+            element["source"]["outline"] = outline.clone();
+        }
+        let mut v = scene(&[element]);
+        v["items"].as_array_mut().unwrap().remove(0);
+        let ramps: Vec<String> = plan["source"]["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["ramp"].as_str().unwrap().to_string())
+            .collect();
+        for ramp in ramps {
+            v["look"]["materials"][ramp] = json!({"colors": ["#b08060"]});
+        }
+        let report = check(&v);
+        let got: Vec<&str> = report["items"][0]["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["check"].as_str().unwrap())
+            .filter(|c| ["floating", "off_canvas", "proportions", "unchanged_plan"].contains(c))
+            .collect();
+        assert_eq!(got, ["unchanged_plan"], "{name}: {report}");
+    }
+}
+
+#[test]
+fn the_report_is_repeatable_and_a_scene_without_a_look_has_no_new_fields() {
+    let v = scene(&[item("man", "character", [100, 170], 30, block("dark"))]);
+    assert_eq!(check(&v).to_string(), check(&v).to_string());
+    let read = |name: &str| std::fs::read(format!("{}/../../studio/scenes/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let spec = parse_scene(&read("pirate-cove.scene.json")).unwrap();
+    let base = kilnlight_studio::validate::parse_and_validate(&read("pirate-cove.base.blueprint.json")).unwrap();
+    let report = check_scene(&spec, &plan_scene(&spec, &base, None).unwrap(), None).unwrap();
+    assert!(report.get("composition").is_none());
+    assert!(report["items"].as_array().unwrap().iter().all(|i| i.get("problems").is_none()));
+}

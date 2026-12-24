@@ -14,10 +14,15 @@ Binaries: `target/release/kilnlight-studio` and `target/release/kilnlight`.
 
 Copy or point the host at:
 
-- `studio/agents/creative-director.md`
+- `studio/agents/creative-director.md` (start here), `researcher.md`, `element-artist.md`
 - `studio/skills/*/SKILL.md`
+- `studio/bodies/*.json`: body plans the artists start from
 
-Copilot, Claude Code and Cursor all read those markdown files. The agent may only shell out to `kilnlight-studio` / `kilnlight` (or call `kilnlight-mcp`) and may write only the scene spec, base blueprint, blueprint, patch and critic report.
+Copilot, Claude Code and Cursor all read those markdown files. A host does not discover `studio/agents/` by itself, so give it the director's path with the brief. The director starts the researcher and element artists when the host can spawn agents, and otherwise follows their files itself, one element at a time.
+
+The agents may only shell out to `kilnlight-studio` / `kilnlight` (or call `kilnlight-mcp`) and write their work files: plan notes, `scene.json`, `elements/<id>.json`, blueprint, patch and critic report. The researcher may search the web for facts about a subject, sending only the subject.
+
+Drawing quality follows the model that hosts the agent. In our trials a mid-size model drew clear figures and creatures; the smallest one kept the scene readable but drew people poorly.
 
 ## Three-minute walkthrough
 

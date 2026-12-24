@@ -1,0 +1,66 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "bird",
+  "aspect": 106,
+  "proportions": [
+   {"name": "head", "parts": ["head", "beak-upper", "beak-lower"], "h": 42, "w": 56},
+   {"name": "body", "parts": ["body"], "h": 53, "w": 55},
+   {"name": "wing", "parts": ["wing"], "h": 35, "w": 44},
+   {"name": "tail", "parts": ["tail"], "h": 29, "w": 45},
+   {"name": "legs", "parts": ["leg-near", "shin-near", "foot-near", "leg-far", "shin-far", "foot-far"], "h": 29, "w": 34}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "total length runs from bill tip to tail tip", "source": "https://en.wikipedia.org/wiki/Bird_measurement"},
+   {"fact": "perched body leans about 40 to 60 degrees from level", "source": "own knowledge"},
+   {"fact": "stylised round head, about 40 percent of the height, with a short straight bill", "source": "own knowledge"},
+   {"fact": "folded wing tapers back over the body towards the tail", "source": "own knowledge"},
+   {"fact": "tail angles down behind the body", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "beak", "parts": ["beak-upper", "beak-lower"]},
+  {"name": "folded wing", "parts": ["wing"]},
+  {"name": "tail", "parts": ["tail"]},
+  {"name": "two thin legs", "parts": ["leg-near", "leg-far"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "tail", "ramp": "dark", "shape": {"blob": [[-8, 36], [-4, 45], [-22, 55], [-34, 57], [-32, 52], [-20, 43]]}},
+  {"id": "leg-far", "ramp": "accent", "shape": {"curve": {"pts": [[5, 47], [2, 54]], "width": [3, 3]}}, "tone": 1},
+  {"id": "shin-far", "ramp": "accent", "shape": {"curve": {"pts": [[2, 54], [6, 61]], "width": [3, 2]}}, "tone": 1},
+  {"id": "foot-far", "ramp": "accent", "shape": {"line": {"pts": [[0, 62], [6, 61], [13, 61]], "width": [2, 1]}}, "tone": 1},
+  {"id": "neck", "ramp": "main", "shape": {"curve": {"pts": [[5, 29], [10, 17]], "width": [12, 10]}}},
+  {"id": "body", "ramp": "main", "shape": {"blob": [[3, 16], [19, 23], [22, 35], [15, 47], [2, 52], [-9, 49], [-15, 42], [-10, 29]]}},
+  {"id": "belly", "ramp": "accent", "shape": {"blob": [[15, 22], [24, 32], [19, 45], [6, 53], [-6, 52], [3, 43], [9, 32]]}, "clip": "body"},
+  {"id": "head", "ramp": "main", "shape": {"ellipse": [10, 15, 13, 13]}},
+  {"id": "cheek", "ramp": "accent", "shape": {"blob": [[9, 17], [17, 16], [24, 21], [17, 28], [9, 25]]}, "clip": "head"},
+  {"id": "cap", "ramp": "dark", "shape": {"blob": [[-5, 11], [3, 0], [16, 0], [25, 11], [15, 9], [5, 10]]}, "clip": "head"},
+  {"id": "beak-lower", "ramp": "accent", "shape": {"poly": [[21, 18], [30, 19], [21, 23]]}, "tone": 1},
+  {"id": "beak-upper", "ramp": "accent", "shape": {"blob": [[21, 10], [25, 11], [35, 18], [23, 20], [20, 19]]}},
+  {"id": "eye-ring", "ramp": "accent", "shape": {"ellipse": [14, 13, 4, 4]}, "tone": 4},
+  {"id": "eye", "ramp": "dark", "shape": {"ellipse": [15, 13, 2, 2]}, "tone": 0},
+  {"id": "eye-glint", "ramp": "accent", "shape": {"poly": [[15, 11], [17, 11], [17, 13], [15, 13]]}, "tone": 4},
+  {"id": "wing", "ramp": "dark", "shape": {"blob": [[5, 27], [12, 34], [6, 44], [-7, 49], [-19, 51], [-13, 42], [-7, 30]]}},
+  {"id": "wing-coverts", "ramp": "main", "shape": {"blob": [[3, 28], [10, 33], [4, 39], [-6, 38], [-5, 31]]}},
+  {"id": "wing-bar", "ramp": "accent", "shape": {"curve": {"pts": [[-6, 39], [2, 40], [8, 36]], "width": [2, 2]}}, "tone": 3, "clip": "wing"},
+  {"id": "feather-tips", "ramp": "main", "shape": {"line": {"pts": [[-4, 45], [-15, 49]], "width": [2, 1]}}, "clip": "wing", "repeat": [2, 3, -4]},
+  {"id": "leg-near", "ramp": "accent", "shape": {"curve": {"pts": [[-2, 49], [-5, 55]], "width": [3, 3]}}},
+  {"id": "shin-near", "ramp": "accent", "shape": {"curve": {"pts": [[-5, 55], [-2, 61]], "width": [3, 2]}}},
+  {"id": "foot-near", "ramp": "accent", "shape": {"line": {"pts": [[-8, 63], [-2, 62], [7, 63]], "width": [2, 2]}}}
+ ]},
+ "rig": {"joints": [
+  {"name": "body", "at": [0, 45], "end": [8, 28], "parts": ["body", "belly"]},
+  {"name": "neck", "parent": "body", "at": [5, 29], "end": [10, 17], "parts": ["neck"]},
+  {"name": "head", "parent": "neck", "at": [10, 17], "end": [10, 4], "parts": ["head", "cheek", "cap", "eye-ring", "eye", "eye-glint"]},
+  {"name": "beak", "parent": "head", "at": [21, 16], "end": [35, 18], "parts": ["beak-upper", "beak-lower"]},
+  {"name": "tail", "parent": "body", "at": [-9, 42], "end": [-30, 55], "parts": ["tail"]},
+  {"name": "wing", "parent": "body", "at": [4, 30], "end": [-18, 50], "parts": ["wing", "wing-coverts", "wing-bar", "feather-tips"]},
+  {"name": "leg-near", "parent": "body", "at": [-2, 49], "end": [-5, 55], "parts": ["leg-near"], "limb": {"lower": "shin-near", "bend": -1, "foot": "foot-near"}},
+  {"name": "shin-near", "parent": "leg-near", "at": [-5, 55], "end": [-2, 61], "parts": ["shin-near"]},
+  {"name": "foot-near", "parent": "shin-near", "at": [-2, 61], "end": [-1, 64], "parts": ["foot-near"], "level": true},
+  {"name": "leg-far", "parent": "body", "at": [5, 47], "end": [2, 54], "parts": ["leg-far"], "limb": {"lower": "shin-far", "bend": -1, "foot": "foot-far"}},
+  {"name": "shin-far", "parent": "leg-far", "at": [2, 54], "end": [6, 61], "parts": ["shin-far"]},
+  {"name": "foot-far", "parent": "shin-far", "at": [6, 61], "end": [7, 63], "parts": ["foot-far"], "level": true}
+ ]}
+}

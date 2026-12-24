@@ -1,5 +1,6 @@
 //! Open water, timber piers and natural ground.
 
+use crate::blueprint::GroundStyle;
 use super::prims::{Canvas, shade};
 use super::sky::dithered;
 use kilnlight_core::color::Rgba8;
@@ -123,19 +124,37 @@ pub fn pier(
 
 /// Ground in `rect` (grass, sand, snow or earth, by ramp): an uneven far edge, darker towards the viewer, with
 /// tufts that grow and spread apart towards the viewer.
-pub fn ground(w: u32, h: u32, ramp: &[Rgba8], rect: [u32; 4], rng: &mut SplitMix64) -> PixelBuffer {
+pub fn ground(w: u32, h: u32, ramp: &[Rgba8], rect: [u32; 4], style: GroundStyle, rng: &mut SplitMix64) -> PixelBuffer {
     let mut buf = PixelBuffer::new(w, h).expect("canvas size");
     let [rx, ry, rw, rh] = rect.map(|v| v as i32);
     let edge: Vec<i32> = (0..rw / 6 + 2).map(|_| rng.below(3) as i32).collect();
     for x in 0..rw {
-        for y in edge[(x / 6) as usize]..rh {
+        // Only grass has a ragged far edge.
+        let top = if style == GroundStyle::Grass { edge[(x / 6) as usize] } else { 0 };
+        for y in top..rh {
             let pos = 512 - y * 640 / rh;
             let (px, py) = ((rx + x) as u32, (ry + y) as u32);
             let _ = buf.set(px, py, dithered(ramp, pos, px, py));
         }
     }
     let mut canvas = Canvas { buf: &mut buf };
-    let mut row = 3;
+    if matches!(style, GroundStyle::Paved | GroundStyle::Boards) {
+        // Level joints, farther apart towards the viewer, with staggered ends.
+        let dark = shade(ramp, 0, 4);
+        let mut row = 2;
+        while row < rh {
+            let deep = 3 + row / 8;
+            let wide = if style == GroundStyle::Boards { deep * 14 } else { deep * 3 };
+            canvas.rect(rx, ry + row, rw, 1, dark);
+            let mut x = rng.below(wide as u32) as i32;
+            while x < rw {
+                canvas.rect(rx + x, ry + row + 1, 1, (deep - 1).min(rh - row - 1).max(0), dark);
+                x += wide;
+            }
+            row += deep;
+        }
+    }
+    let mut row = if style == GroundStyle::Grass { 3 } else { rh };
     while row < rh {
         let size = 2 + row / 14;
         let level = (2 - row * 5 / (rh * 2)).max(0);

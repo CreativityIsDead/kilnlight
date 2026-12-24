@@ -1,0 +1,201 @@
+//! Scene-wide colour recipe: one light and one shade colour turn every material into a matching ramp.
+//! Integer-only, so the palette is identical on every platform.
+
+use crate::blueprint::{BpPalette, MAX_COLORS, MAX_RAMPS};
+use crate::error::StudioError;
+use kilnlight_core::color::Rgba8;
+use kilnlight_core::lights::{Dither, KeyLight, Lights, SnapMode};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// How the whole scene is coloured and lit. With a `look`, the palette comes from here and no base is needed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub canvas: [u32; 2],
+    #[serde(default)]
+    pub seed: u64,
+    /// Colour of the main light. Lit tones of every material lean towards it.
+    pub light: Rgba8,
+    /// Colour of the shadows. Dark tones of every material lean towards it.
+    pub shade: Rgba8,
+    /// How strongly the light tints every material, 0..=60 percent.
+    #[serde(default = "default_unity")]
+    pub unity: u8,
+    /// Ramp name to material. Every `ramp` and `accent` in the items names one of these.
+    pub materials: BTreeMap<String, Material>,
+    /// Full engine lighting. When absent, a soft key in the `light` colour from the upper left.
+    #[serde(default)]
+    pub lighting: Option<Lights>,
+    /// The planner adds a soft shadow under each thing that stands on a backdrop.
+    #[serde(default = "default_true")]
+    pub ground_shadows: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_unity() -> u8 {
+    20
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Material {
+    /// One local colour (the ramp is derived), or 2..=8 colours used as the ramp, darkest first.
+    pub colors: Vec<Rgba8>,
+    /// Gives off light: the ramp stays saturated and runs to near white, and its bright tones bloom when bloom is on.
+    #[serde(default)]
+    pub glow: bool,
+    /// Why this colour: the researched fact behind it.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+fn luma(c: Rgba8) -> i32 {
+    (i32::from(c.r) * 54 + i32::from(c.g) * 183 + i32::from(c.b) * 19) / 256
+}
+
+/// `a` moved `pct` percent of the way to `b`.
+fn mix(a: Rgba8, b: Rgba8, pct: i32) -> Rgba8 {
+    let f = |a: u8, b: u8| ((i32::from(a) * (100 - pct) + i32::from(b) * pct + 50) / 100) as u8;
+    Rgba8 { r: f(a.r, b.r), g: f(a.g, b.g), b: f(a.b, b.b), a: 255 }
+}
+
+fn scale(c: Rgba8, pct: i32) -> Rgba8 {
+    mix(Rgba8 { r: 0, g: 0, b: 0, a: 255 }, c, pct)
+}
+
+/// A little darker; always moves until black, so loops over it end.
+fn darker(c: Rgba8) -> Rgba8 {
+    let f = |v: u8| (u32::from(v) * 92 / 100) as u8;
+    Rgba8 { r: f(c.r), g: f(c.g), b: f(c.b), a: 255 }
+}
+
+/// A little lighter; always moves until white.
+fn lighter(c: Rgba8) -> Rgba8 {
+    let f = |v: u8| 255 - (u32::from(255 - v) * 92 / 100) as u8;
+    Rgba8 { r: f(c.r), g: f(c.g), b: f(c.b), a: 255 }
+}
+
+const WHITE: Rgba8 = Rgba8 { r: 255, g: 255, b: 255, a: 255 };
+
+/// Five tones around one local colour, darkest first, each at least 9 luma levels above the last.
+///
+/// ```
+/// use kilnlight_core::color::Rgba8;
+/// use kilnlight_studio::look::ramp_of;
+/// let c = |s| Rgba8::parse_hex(s).unwrap();
+/// let ramp = ramp_of(c("#b5562c"), c("#ffd9a0"), c("#1c1a3c"), 20, false);
+/// assert_eq!(ramp.len(), 5);
+/// ```
+pub fn ramp_of(color: Rgba8, light: Rgba8, shade: Rgba8, unity: u8, glow: bool) -> Vec<Rgba8> {
+    let mut r = if glow {
+        vec![scale(color, 45), scale(color, 72), color, mix(color, WHITE, 45), mix(color, WHITE, 80)]
+    } else {
+        // Multiply by the light, as a filter would, then keep `unity` percent of that.
+        let f = |c: u8, l: u8| (i32::from(c) * i32::from(l) / 255) as u8;
+        let lit = Rgba8 { r: f(color.r, light.r), g: f(color.g, light.g), b: f(color.b, light.b), a: 255 };
+        let c = mix(color, lit, i32::from(unity));
+        vec![mix(scale(c, 40), shade, 55), mix(scale(c, 70), shade, 30), c, mix(c, light, 32), mix(c, light, 65)]
+    };
+    // A dark or near-white local colour can break the order. The mid tone moves only if it leaves no room.
+    let room = 2 * STEP;
+    while luma(r[2]) < room {
+        r[2] = lighter(r[2]);
+    }
+    while luma(r[2]) > 255 - room - 2 {
+        r[2] = darker(r[2]);
+    }
+    // Near black there is nothing left below the second tone, so take it from the mid tone.
+    if luma(r[1]) < STEP {
+        r[1] = scale(r[2], 50);
+    }
+    // The same at the top: leave a step between the fourth tone and white.
+    if luma(r[3]) > 255 - STEP {
+        r[3] = mix(r[2], WHITE, 50);
+    }
+    for i in [1, 0] {
+        while luma(r[i]) > luma(r[i + 1]) - STEP && luma(r[i]) > 0 {
+            r[i] = darker(r[i]);
+        }
+    }
+    for i in [3, 4] {
+        while luma(r[i]) < luma(r[i - 1]) + STEP && r[i] != WHITE {
+            r[i] = lighter(r[i]);
+        }
+    }
+    r
+}
+
+const STEP: i32 = 9;
+
+impl Look {
+    /// Palette and ramps for every material, plus the indices of the glowing tones.
+    pub fn palette(&self, name: &str) -> Result<(BpPalette, Vec<u8>), Vec<StudioError>> {
+        let mut errors = Vec::new();
+        let mut bad = |path: String, message: String, hint: &'static str| {
+            errors.push(StudioError::new("E_SCENE_LOOK", path, message, hint));
+        };
+        if self.unity > 60 {
+            bad("/look/unity".into(), format!("unity must be 0..=60, got {}", self.unity), "lower it; 15 to 35 suits most scenes");
+        }
+        if !(1..=MAX_RAMPS).contains(&self.materials.len()) {
+            bad("/look/materials".into(), format!("materials must be 1..={MAX_RAMPS}, got {}", self.materials.len()), "share a material between items");
+        }
+        let mut colors: Vec<Rgba8> = Vec::new();
+        let mut ramps = BTreeMap::new();
+        let mut glow = Vec::new();
+        for (key, m) in &self.materials {
+            let ramp = match m.colors.len() {
+                1 => ramp_of(m.colors[0], self.light, self.shade, self.unity, m.glow),
+                2..=8 => m.colors.clone(),
+                n => {
+                    bad(format!("/look/materials/{key}/colors"), format!("colors must hold 1..=8 entries, got {n}"), "give one local colour, or a ramp darkest first");
+                    continue;
+                }
+            };
+            let mut idx = Vec::new();
+            for c in ramp {
+                let i = colors.iter().position(|x| *x == c).unwrap_or_else(|| {
+                    colors.push(c);
+                    colors.len() - 1
+                });
+                idx.push(i.min(255) as u8);
+            }
+            if m.glow {
+                glow.extend(idx.iter().skip(idx.len() / 2));
+            }
+            ramps.insert(key.clone(), idx);
+        }
+        if colors.len() > MAX_COLORS {
+            bad("/look/materials".into(), format!("the materials need {} colours; the limit is {MAX_COLORS}", colors.len()), "share materials between items; one derived material costs 5 colours");
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        glow.sort_unstable();
+        glow.dedup();
+        let palette = BpPalette { name: name.into(), colors, ramps, snap: SnapMode::Ramp, dither: Dither::None };
+        Ok((palette, glow))
+    }
+
+    /// The given lighting, or a soft key in the `light` colour. `snap` is always `ramp`. Glowing tones feed the bloom list if it is empty.
+    pub fn lights(&self, glow: &[u8]) -> Lights {
+        let mut l = self.lighting.clone().unwrap_or_else(|| Lights {
+            ambient: 120,
+            key: Some(KeyLight { direction: [-1, 1, 1], color: self.light, intensity: 150 }),
+            bands: 2,
+            snap: SnapMode::Ramp,
+            ..Lights::default()
+        });
+        // Each lit pixel stays in its own material's ramp. Nearest-colour snapping turns skin orange beside brass.
+        l.snap = SnapMode::Ramp;
+        if l.bloom.enabled && l.bloom.emissive_indices.is_empty() {
+            l.bloom.emissive_indices = glow.to_vec();
+        }
+        l
+    }
+}

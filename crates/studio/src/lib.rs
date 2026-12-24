@@ -2,12 +2,17 @@
 
 pub mod blueprint;
 pub mod build;
+mod checks;
 pub mod critic;
 pub mod error;
 pub mod generators;
 pub mod hash;
+pub mod look;
 pub mod patch;
 pub mod quantize;
+pub mod research;
+pub mod rig;
 pub mod run;
 pub mod scene;
+mod staging;
 pub mod validate;

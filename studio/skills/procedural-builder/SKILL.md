@@ -5,6 +5,8 @@ description: Pick generator kinds, params and cinematic flags for each blueprint
 
 # Procedural builder
 
+These kinds are shortcuts for common pieces, not the list of what can be drawn. For any subject, use `kind: drawing` (see the element-artist skill).
+
 ## Inputs / outputs
 
 - In: validated blueprint.

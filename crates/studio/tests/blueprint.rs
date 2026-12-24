@@ -127,7 +127,7 @@ fn rejects_duplicate_layer_id() {
 #[test]
 fn rejects_oversize() {
     let mut bytes = greenhouse();
-    bytes.resize(40 * 1024, b' ');
+    bytes.resize(kilnlight_studio::blueprint::MAX_BYTES + 1, b' ');
     let e = parse_and_validate(&bytes).unwrap_err();
     assert_eq!(e[0].code, "E_BP_SIZE");
 }

@@ -10,11 +10,31 @@
     "brief": {
       "type": "string"
     },
+    "expressed": {
+      "description": "Brief words that are not subjects, each with how the scene shows them: `\"stormy\": \"dark cloud banks\"`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
     "items": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/SceneItem"
       }
+    },
+    "look": {
+      "description": "Colour and light recipe. With it, the palette and lighting come from here and `base` is optional.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Look"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "omit": {
       "description": "Subject words that appear in the brief but are left out on purpose, for example `sign` in \"no sign of life\".",
@@ -42,6 +62,57 @@
     "items"
   ],
   "$defs": {
+    "BloomConfig": {
+      "description": "Glow around emissive pixels: opaque pixels of `is_emissive` layers, or whose base colour is one of `emissive_indices`.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "emissive_indices": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels, 0..=16.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 3,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "threshold": {
+          "description": "Minimum source brightness (0..=255) for a pixel to glow.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "CreatureForm": {
       "type": "string",
       "enum": [
@@ -50,6 +121,162 @@
         "bird"
       ]
     },
+    "DepthHaze": {
+      "description": "Distant layers fade toward `color`. `near`/`far` are layer depths; `bands` 0 = smooth.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#8090a8ff"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "far": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 224,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max_strength": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "near": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Dither": {
+      "description": "Ordered dither matrix applied to the light factor before banding.",
+      "type": "string",
+      "enum": [
+        "none",
+        "bayer2",
+        "bayer4"
+      ]
+    },
+    "DustMotes": {
+      "description": "Seeded motes. Same seed and document give the same motes on every machine.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff4d6ff"
+        },
+        "count": {
+          "description": "0..=2048 per frame.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 48,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "depth_range": {
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "seed": {
+          "type": "integer",
+          "format": "uint64",
+          "default": 1,
+          "minimum": 0
+        },
+        "size": {
+          "description": "Mote edge in pixels.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 1,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "fact": {
+          "type": "string"
+        },
+        "source": {
+          "description": "`own knowledge`, or the `https://` address it was read at.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "fact",
+        "source"
+      ]
+    },
+    "Flags": {
+      "description": "`None` = use the kind's default. Mirrors `Op::SetLayerCinematic`.",
+      "type": "object",
+      "properties": {
+        "casts_shadow": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "is_aperture_mask": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "is_emissive": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "receives_shadow": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
     "FoliageForm": {
       "description": "Foliage silhouette. Default is a potted plant.",
       "type": "string",
@@ -57,6 +284,32 @@
         "pot",
         "canopy",
         "vine"
+      ]
+    },
+    "GroundStyle": {
+      "description": "What the ground is made of. `grass` has tufts; the others do not.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "grass"
+          ]
+        },
+        {
+          "description": "Bare: earth, sand, snow, a plain floor.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "Stone slabs: streets, roofs, courtyards.",
+          "type": "string",
+          "const": "paved"
+        },
+        {
+          "description": "Level floor boards: rooms, decks.",
+          "type": "string",
+          "const": "boards"
+        }
       ]
     },
     "Headwear": {
@@ -78,6 +331,298 @@
         "lantern",
         "ladle",
         "cutlass"
+      ]
+    },
+    "KeyLight": {
+      "description": "A directional light.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "direction": {
+          "description": "Towards the light; x right, y up, z towards the viewer. Need not be unit length; must not be all zero.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "direction",
+        "color",
+        "intensity"
+      ]
+    },
+    "LightShaft": {
+      "description": "One light shaft. Frame-pixel coordinates (y down); `origin` may lie outside the frame.",
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/Rgba8",
+          "default": "#fff0c8ff"
+        },
+        "depth_range": {
+          "description": "Inclusive layer-depth range the shaft is visible on.",
+          "type": "array",
+          "default": [
+            0,
+            255
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "direction": {
+          "description": "Not [0, 0].",
+          "type": "array",
+          "default": [
+            1,
+            1
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 128,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "length": {
+          "description": "Pixels, at least 1.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 128,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "origin": {
+          "type": "array",
+          "default": [
+            0,
+            0
+          ],
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "spread": {
+          "description": "Half-angle in degrees, 0..=90.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 12,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Lights": {
+      "description": "Scene lighting for a document. Integers only, so results are identical on every machine.",
+      "type": "object",
+      "properties": {
+        "ambient": {
+          "description": "0–255, added to every lit pixel. Default 64.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 64,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bands": {
+          "description": "0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).",
+          "type": "integer",
+          "format": "uint8",
+          "default": 0,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bloom": {
+          "description": "Emissive bloom.",
+          "$ref": "#/$defs/BloomConfig"
+        },
+        "dither": {
+          "description": "Ordered dithering of the banded light factor; has no effect while `bands` is 0. Default `none`.",
+          "$ref": "#/$defs/Dither"
+        },
+        "dust": {
+          "description": "Dust motes.",
+          "$ref": "#/$defs/DustMotes"
+        },
+        "haze": {
+          "description": "Depth haze.",
+          "$ref": "#/$defs/DepthHaze"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeyLight"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "points": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PointLight"
+          }
+        },
+        "rim": {
+          "description": "Silhouette rim mix, 0..=255. 0 = off.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "shadows": {
+          "description": "Occluder shadows.",
+          "$ref": "#/$defs/ShadowConfig"
+        },
+        "shafts": {
+          "description": "Light shafts. Empty = off.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightShaft"
+          }
+        },
+        "snap": {
+          "description": "How lit colours are matched to the palette. Default `rgb` (v1.0 behaviour).",
+          "$ref": "#/$defs/SnapMode"
+        }
+      }
+    },
+    "Look": {
+      "description": "How the whole scene is coloured and lit. With a `look`, the palette comes from here and no base is needed.",
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "ground_shadows": {
+          "description": "The planner adds a soft shadow under each thing that stands on a backdrop.",
+          "type": "boolean",
+          "default": true
+        },
+        "light": {
+          "description": "Colour of the main light. Lit tones of every material lean towards it.",
+          "$ref": "#/$defs/Rgba8"
+        },
+        "lighting": {
+          "description": "Full engine lighting. When absent, a soft key in the `light` colour from the upper left.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lights"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "materials": {
+          "description": "Ramp name to material. Every `ramp` and `accent` in the items names one of these.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Material"
+          }
+        },
+        "seed": {
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "shade": {
+          "description": "Colour of the shadows. Dark tones of every material lean towards it.",
+          "$ref": "#/$defs/Rgba8"
+        },
+        "unity": {
+          "description": "How strongly the light tints every material, 0..=60 percent.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 20,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "canvas",
+        "light",
+        "shade",
+        "materials"
+      ]
+    },
+    "Material": {
+      "type": "object",
+      "properties": {
+        "colors": {
+          "description": "One local colour (the ramp is derived), or 2..=8 colours used as the ramp, darkest first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rgba8"
+          }
+        },
+        "glow": {
+          "description": "Gives off light: the ramp stays saturated and runs to near white, and its bright tones bloom when bloom is on.",
+          "type": "boolean",
+          "default": false
+        },
+        "note": {
+          "description": "Why this colour: the researched fact behind it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "colors"
       ]
     },
     "Outfit": {
@@ -106,6 +651,110 @@
         }
       ]
     },
+    "Part": {
+      "description": "One shape in one material.",
+      "type": "object",
+      "properties": {
+        "clip": {
+          "description": "Paint only where this earlier part shows: stripes, spots, panels.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "cover": {
+          "description": "5..=95: paint only this percent of the pixels, dithered, fading at the edge: dust, smoke, mist, spray,\nlight beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "mirror": {
+          "description": "Also paint the copy mirrored about this `u`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int16",
+          "default": null,
+          "maximum": 32767,
+          "minimum": -32768
+        },
+        "ramp": {
+          "type": "string"
+        },
+        "repeat": {
+          "description": "`[count, du, dv]`: paint `count` copies, each moved by `du, dv`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "shape": {
+          "$ref": "#/$defs/Shape"
+        },
+        "spin": {
+          "description": "`[count, cu, cv]`: paint `count` copies turned evenly around the point `cu, cv`: petals, spokes, teeth.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Texture"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tone": {
+          "description": "Flat tone 0 (darkest) to 4 (lightest). Absent: shaded from the key light.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "default": null,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "ramp",
+        "shape"
+      ]
+    },
     "Plane": {
       "type": "string",
       "enum": [
@@ -115,6 +764,52 @@
         "mid_props",
         "lighting_fx",
         "foreground_frame"
+      ]
+    },
+    "PointLight": {
+      "description": "A light at a position above the sprite plane.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/Rgba8"
+        },
+        "height": {
+          "description": "Pixels above the sprite plane.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "intensity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "radius": {
+          "description": "Pixels; 0 = no effect.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "x": {
+          "description": "Frame pixel coordinates (y down); may lie outside the frame.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "height",
+        "radius",
+        "color",
+        "intensity"
       ]
     },
     "Pose": {
@@ -139,6 +834,89 @@
         "ship",
         "lighthouse"
       ]
+    },
+    "Proportion": {
+      "description": "Size of the named parts together.",
+      "type": "object",
+      "properties": {
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "parts",
+        "h",
+        "w"
+      ]
+    },
+    "Research": {
+      "description": "What the subject should look like. `aspect`, `h` and `w` are percents of the drawing's height.",
+      "type": "object",
+      "properties": {
+        "aspect": {
+          "description": "Width of the whole drawing as a percent of its height.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fact"
+          }
+        },
+        "loose": {
+          "description": "Part ids allowed to be detached from the rest.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "plan": {
+          "description": "A body plan name, or `none`.",
+          "type": "string"
+        },
+        "proportions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Proportion"
+          }
+        },
+        "view": {
+          "$ref": "#/$defs/View"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "view",
+        "plan",
+        "aspect",
+        "proportions",
+        "facts"
+      ]
+    },
+    "Rgba8": {
+      "type": "string",
+      "pattern": "^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
     },
     "Role": {
       "type": "string",
@@ -186,6 +964,15 @@
           "maximum": 255,
           "minimum": 0
         },
+        "flags": {
+          "$ref": "#/$defs/Flags",
+          "default": {
+            "casts_shadow": null,
+            "is_aperture_mask": null,
+            "is_emissive": null,
+            "receives_shadow": null
+          }
+        },
         "flip": {
           "type": "boolean",
           "default": false
@@ -204,6 +991,14 @@
         "id": {
           "type": "string"
         },
+        "on": {
+          "description": "What the item rests on: another item's id, or `air`. Needed like `real_cm`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "plane": {
           "$ref": "#/$defs/Plane"
         },
@@ -212,6 +1007,28 @@
           "type": [
             "string",
             "null"
+          ],
+          "default": null
+        },
+        "real_cm": {
+          "description": "True height in centimetres, as posed. Needed in a scene with a `look` unless the item is a backdrop.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "research": {
+          "description": "What the subject should look like. Required for a `drawing` in a scene with a `look`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Research"
+            },
+            {
+              "type": "null"
+            }
           ],
           "default": null
         },
@@ -232,6 +1049,22 @@
         "subject": {
           "type": "string"
         },
+        "touches": {
+          "description": "Ids of items it must be in contact with.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "traits": {
+          "description": "What makes this subject recognisable. A `drawing` in a scene with a `look` needs at least 3 for a character or creature, 1 otherwise.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Trait"
+          }
+        },
         "trim": {
           "description": "Third ramp name for figures (vest, cuffs, hat trim, apron).",
           "type": [
@@ -249,12 +1082,223 @@
         "plane"
       ]
     },
+    "ShadowConfig": {
+      "description": "Occluder shadows: layers with `casts_shadow` shadow layers behind them (larger `depth`).",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "max_distance": {
+          "description": "Longest ray in pixels, 0..=512.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 64,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "strength": {
+          "description": "Darkening of a fully shadowed pixel's key/point light, 0..=255.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 160,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Shape": {
+      "description": "Coordinates are design units `[u, v]`.",
+      "oneOf": [
+        {
+          "description": "Straight-edged polygon: built things.",
+          "type": "object",
+          "properties": {
+            "poly": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int16",
+                  "maximum": 32767,
+                  "minimum": -32768
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "poly"
+          ]
+        },
+        {
+          "description": "Closed smooth curve pulled towards the points: living things, cloth, rock.",
+          "type": "object",
+          "properties": {
+            "blob": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int16",
+                  "maximum": 32767,
+                  "minimum": -32768
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "blob"
+          ]
+        },
+        {
+          "description": "`[cu, cv, ru, rv]`.",
+          "type": "object",
+          "properties": {
+            "ellipse": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int16",
+                "maximum": 32767,
+                "minimum": -32768
+              },
+              "maxItems": 4,
+              "minItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ellipse"
+          ]
+        },
+        {
+          "description": "Straight segments, `width` from the first point to the last.",
+          "type": "object",
+          "properties": {
+            "line": {
+              "type": "object",
+              "properties": {
+                "pts": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "int16",
+                      "maximum": 32767,
+                      "minimum": -32768
+                    },
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
+                },
+                "width": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint16",
+                    "maximum": 65535,
+                    "minimum": 0
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pts",
+                "width"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "line"
+          ]
+        },
+        {
+          "description": "Smooth stroke, `width` from the first point to the last: limbs, tails, ropes, tentacles.",
+          "type": "object",
+          "properties": {
+            "curve": {
+              "type": "object",
+              "properties": {
+                "pts": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "format": "int16",
+                      "maximum": 32767,
+                      "minimum": -32768
+                    },
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
+                },
+                "width": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "uint16",
+                    "maximum": 65535,
+                    "minimum": 0
+                  },
+                  "maxItems": 2,
+                  "minItems": 2
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "pts",
+                "width"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "curve"
+          ]
+        }
+      ]
+    },
     "SkylineStyle": {
       "description": "Skyline shape. The default is `city`.",
       "type": "string",
       "enum": [
         "city",
         "hills"
+      ]
+    },
+    "SnapMode": {
+      "description": "Colour-matching rule used after shading.",
+      "oneOf": [
+        {
+          "description": "Nearest palette entry by squared RGB distance (v1.0).",
+          "type": "string",
+          "const": "rgb"
+        },
+        {
+          "description": "Nearest palette entry by squared OKLab distance.",
+          "type": "string",
+          "const": "oklab"
+        },
+        {
+          "description": "Step along a document ramp by the pixel's light level; falls back to `oklab` for colours in no ramp.",
+          "type": "string",
+          "const": "ramp"
+        }
       ]
     },
     "Source": {
@@ -448,6 +1492,9 @@
               },
               "maxItems": 4,
               "minItems": 4
+            },
+            "style": {
+              "$ref": "#/$defs/GroundStyle"
             }
           },
           "additionalProperties": false,
@@ -1366,7 +2413,207 @@
             "ramp",
             "rect"
           ]
+        },
+        {
+          "description": "Any subject, described as shaded parts. Use it for everything the other kinds do not cover.",
+          "type": "object",
+          "properties": {
+            "flip": {
+              "type": "boolean",
+              "default": false
+            },
+            "grid": {
+              "description": "Design units from top to ground, 8..=512.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "h": {
+              "description": "Pixel height that the design grid is scaled to.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "drawing"
+            },
+            "outline": {
+              "description": "One-pixel silhouette line in the darkest tone of the material it touches.",
+              "type": "boolean",
+              "default": true
+            },
+            "parts": {
+              "description": "Painted in order, first part at the back.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Part"
+              }
+            },
+            "x": {
+              "description": "Ground contact pixel, bottom centre.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "y": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "x",
+            "y",
+            "h",
+            "grid",
+            "parts"
+          ]
         }
+      ]
+    },
+    "Texture": {
+      "description": "Surface pattern and its cell size in canvas pixels, 2..=64.",
+      "oneOf": [
+        {
+          "description": "Vertical boards.",
+          "type": "object",
+          "properties": {
+            "planks": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "planks"
+          ]
+        },
+        {
+          "description": "Horizontal boards.",
+          "type": "object",
+          "properties": {
+            "boards": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "boards"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bricks": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "bricks"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "scales": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "scales"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fur": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "fur"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "leaf": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "leaf"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "speckle": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "speckle"
+          ]
+        }
+      ]
+    },
+    "Trait": {
+      "description": "A researched feature that makes the subject recognisable, and the drawing parts that show it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "parts": {
+          "description": "Ids of parts in this item's drawing. All must be visible.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "parts"
+      ]
+    },
+    "View": {
+      "type": "string",
+      "enum": [
+        "side",
+        "front",
+        "three_quarter",
+        "top"
       ]
     },
     "WindowStyle": {

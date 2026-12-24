@@ -100,6 +100,7 @@ fn flags_follow_table() {
         Source::Ground {
             ramp: "gray".into(),
             rect: [0, 40, 64, 24],
+            style: Default::default(),
         },
         Source::Pier {
             ramp: "gray".into(),
@@ -438,6 +439,7 @@ fn extreme_water_ground_and_pier_inputs_build_or_are_rejected() {
     let ground = |rect| Source::Ground {
         ramp: "gray".into(),
         rect,
+        style: Default::default(),
     };
     let pier = |x0, x1, y, deck, base| Source::Pier {
         ramp: "gray".into(),

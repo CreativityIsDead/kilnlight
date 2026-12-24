@@ -1,0 +1,79 @@
+{
+ "research": {
+  "view": "three_quarter",
+  "plan": "building",
+  "aspect": 146,
+  "proportions": [
+   {"name": "roof", "parts": ["roof"], "h": 30, "w": 95},
+   {"name": "front-wall", "parts": ["front-wall"], "h": 52, "w": 71},
+   {"name": "door", "parts": ["door-frame", "door"], "h": 37, "w": 22},
+   {"name": "window", "parts": ["window-lower-frame", "window-lower-sill"], "h": 21, "w": 19}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a pitched roof, a grid of windows and a door at the bottom read as a house", "source": "own knowledge"},
+   {"fact": "a slightly turned view shows a darker side wall and gives depth", "source": "own knowledge"},
+   {"fact": "a storey is about 3 m and a window about 1.2 to 1.5 m, a door about 2.1 m", "source": "own knowledge"},
+   {"fact": "each window needs a frame, a pane, glazing bars and a sill or it reads as a blank square", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "pitched roof", "parts": ["roof", "roof-edge"]},
+  {"name": "windows with sills", "parts": ["window-upper-pane", "window-upper-sill", "window-lower-pane"]},
+  {"name": "door with step", "parts": ["door", "step"]},
+  {"name": "chimney", "parts": ["chimney"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "fence-far", "ramp": "dark", "shape": {"poly": [[-44, 42], [-42, 42], [-42, 57], [-44, 57]]}, "tone": 1, "repeat": [3, 5, 0]},
+  {"id": "fence-rail-far", "ramp": "dark", "shape": {"poly": [[-46, 46], [-30, 46], [-30, 48], [-46, 48]]}, "tone": 1},
+  {"id": "chimney", "ramp": "dark", "shape": {"poly": [[-22, 3], [-15, 3], [-15, 18], [-22, 18]]}},
+  {"id": "chimney-cap", "ramp": "accent", "shape": {"poly": [[-24, 1], [-13, 1], [-13, 4], [-24, 4]]}, "tone": 2},
+  {"id": "side-wall", "ramp": "main", "shape": {"poly": [[12, 27], [24, 9], [36, 28], [36, 53], [12, 58]]}, "tone": 1},
+  {"id": "front-wall", "ramp": "main", "shape": {"poly": [[-32, 25], [13, 25], [13, 58], [-32, 58]]}, "texture": {"bricks": 5}},
+  {"id": "roof", "ramp": "dark", "shape": {"poly": [[-37, 27], [-28, 9], [24, 8], [14, 27]]}, "texture": {"boards": 4}},
+  {"id": "roof-edge", "ramp": "accent", "shape": {"line": {"pts": [[12, 28], [24, 8], [38, 29]], "width": [2, 2]}}, "tone": 2},
+  {"id": "eave", "ramp": "accent", "shape": {"line": {"pts": [[-37, 28], [13, 28]], "width": [2, 2]}}, "tone": 1},
+  {"id": "window-upper-frame", "ramp": "dark", "shape": {"poly": [[-28, 31], [-18, 31], [-18, 42], [-28, 42]]}, "tone": 1, "repeat": [2, 27, 0]},
+  {"id": "window-upper-pane", "ramp": "accent", "shape": {"poly": [[-26, 33], [-20, 33], [-20, 40], [-26, 40]]}, "tone": 4, "repeat": [2, 27, 0]},
+  {"id": "window-upper-bar", "ramp": "dark", "shape": {"line": {"pts": [[-23, 33], [-23, 40]], "width": [1, 1]}}, "tone": 1, "repeat": [2, 27, 0]},
+  {"id": "window-upper-crossbar", "ramp": "dark", "shape": {"line": {"pts": [[-26, 36], [-20, 36]], "width": [1, 1]}}, "tone": 1, "repeat": [2, 27, 0]},
+  {"id": "window-upper-sill", "ramp": "main", "shape": {"poly": [[-29, 42], [-17, 42], [-17, 44], [-29, 44]]}, "tone": 4, "repeat": [2, 27, 0]},
+  {"id": "window-lower-frame", "ramp": "dark", "shape": {"poly": [[-28, 43], [-18, 43], [-18, 54], [-28, 54]]}, "tone": 1},
+  {"id": "window-lower-pane", "ramp": "accent", "shape": {"poly": [[-26, 45], [-20, 45], [-20, 52], [-26, 52]]}, "tone": 4},
+  {"id": "window-lower-bar", "ramp": "dark", "shape": {"line": {"pts": [[-23, 45], [-23, 52]], "width": [1, 1]}}, "tone": 1},
+  {"id": "window-lower-crossbar", "ramp": "dark", "shape": {"line": {"pts": [[-26, 48], [-20, 48]], "width": [1, 1]}}, "tone": 1},
+  {"id": "window-lower-sill", "ramp": "main", "shape": {"poly": [[-29, 54], [-17, 54], [-17, 56], [-29, 56]]}, "tone": 4},
+  {"id": "window-right-frame", "ramp": "dark", "shape": {"poly": [[-1, 43], [9, 43], [9, 54], [-1, 54]]}, "tone": 1},
+  {"id": "window-right-pane", "ramp": "accent", "shape": {"poly": [[1, 45], [7, 45], [7, 52], [1, 52]]}, "tone": 4},
+  {"id": "window-right-bar", "ramp": "dark", "shape": {"line": {"pts": [[4, 45], [4, 52]], "width": [1, 1]}}, "tone": 1},
+  {"id": "window-right-crossbar", "ramp": "dark", "shape": {"line": {"pts": [[1, 48], [7, 48]], "width": [1, 1]}}, "tone": 1},
+  {"id": "window-right-sill", "ramp": "main", "shape": {"poly": [[-2, 54], [10, 54], [10, 56], [-2, 56]]}, "tone": 4},
+  {"id": "window-side-frame", "ramp": "dark", "shape": {"poly": [[20, 32], [29, 31], [29, 43], [20, 44]]}, "tone": 0},
+  {"id": "window-side-pane", "ramp": "accent", "shape": {"poly": [[22, 34], [27, 33], [27, 41], [22, 42]]}, "tone": 2},
+  {"id": "window-attic", "ramp": "accent", "shape": {"ellipse": [24, 21, 3, 3]}, "tone": 3},
+  {"id": "door-frame", "ramp": "accent", "shape": {"blob": [[-15, 59], [-15, 42], [-11, 39], [-5, 39], [-1, 42], [-1, 59]]}, "tone": 1},
+  {"id": "door", "ramp": "dark", "shape": {"blob": [[-13, 62], [-13, 43], [-10, 41], [-6, 41], [-3, 43], [-3, 62]]}, "clip": "door-frame"},
+  {"id": "door-knob", "ramp": "accent", "shape": {"poly": [[-6, 50], [-4, 50], [-4, 52], [-6, 52]]}, "tone": 4},
+  {"id": "ground", "ramp": "dark", "shape": {"poly": [[-46, 57], [12, 57], [36, 52], [46, 56], [46, 64], [-46, 64]]}, "tone": 2},
+  {"id": "ground-line-far", "ramp": "dark", "shape": {"line": {"pts": [[-46, 60], [46, 60]], "width": [1, 1]}}, "tone": 1, "clip": "ground"},
+  {"id": "ground-line-near", "ramp": "dark", "shape": {"line": {"pts": [[-34, 57], [-44, 64]], "width": [1, 1]}}, "tone": 0, "clip": "ground"},
+  {"id": "ground-line-right", "ramp": "dark", "shape": {"line": {"pts": [[8, 57], [18, 64]], "width": [1, 1]}}, "tone": 0, "clip": "ground"},
+  {"id": "path", "ramp": "main", "shape": {"poly": [[-13, 57], [-3, 57], [5, 64], [-22, 64]]}, "tone": 3},
+  {"id": "step", "ramp": "accent", "shape": {"poly": [[-16, 56], [0, 56], [0, 59], [-16, 59]]}, "tone": 3},
+  {"id": "path-joint", "ramp": "main", "shape": {"line": {"pts": [[-18, 62], [2, 62]], "width": [1, 1]}}, "tone": 1, "clip": "path"},
+  {"id": "bush", "ramp": "main", "shape": {"blob": [[22, 62], [22, 54], [28, 50], [34, 53], [39, 51], [44, 57], [42, 63]]}, "texture": {"leaf": 3}}
+ ]},
+ "rig": {"joints": [
+  {"name": "walls", "at": [-10, 58], "end": [-10, 25], "parts": ["front-wall"]},
+  {"name": "side", "parent": "walls", "at": [12, 58], "end": [12, 27], "parts": ["side-wall", "window-side-frame", "window-side-pane", "window-attic"]},
+  {"name": "roof", "parent": "walls", "at": [-10, 27], "end": [-10, 8], "parts": ["roof", "roof-edge", "eave"]},
+  {"name": "chimney", "parent": "roof", "at": [-18, 18], "end": [-18, 1], "parts": ["chimney", "chimney-cap"]},
+  {"name": "window-upper", "parent": "walls", "at": [-23, 44], "end": [-23, 31], "parts": ["window-upper-frame", "window-upper-pane", "window-upper-bar", "window-upper-crossbar", "window-upper-sill"]},
+  {"name": "window-lower", "parent": "walls", "at": [-23, 56], "end": [-23, 43], "parts": ["window-lower-frame", "window-lower-pane", "window-lower-bar", "window-lower-crossbar", "window-lower-sill"]},
+  {"name": "window-right", "parent": "walls", "at": [4, 56], "end": [4, 43], "parts": ["window-right-frame", "window-right-pane", "window-right-bar", "window-right-crossbar", "window-right-sill"]},
+  {"name": "door", "parent": "walls", "at": [-8, 59], "end": [-8, 40], "parts": ["door-frame", "door", "door-knob", "step"]},
+  {"name": "fence", "parent": "walls", "at": [-37, 57], "end": [-37, 42], "parts": ["fence-far", "fence-rail-far"]},
+  {"name": "bush", "at": [32, 62], "end": [32, 50], "parts": ["bush"]},
+  {"name": "ground", "at": [0, 60], "end": [46, 60], "parts": ["ground", "ground-line-far", "ground-line-near", "ground-line-right", "path", "path-joint"]}
+ ]}
+}

@@ -1,0 +1,63 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "wheeled-vehicle",
+  "aspect": 169,
+  "proportions": [
+   {"name": "wheel", "parts": ["wheel-rear-tyre"], "h": 39, "w": 40},
+   {"name": "cab", "parts": ["cab", "cab-roof"], "h": 68, "w": 69},
+   {"name": "cargo", "parts": ["cargo"], "h": 69, "w": 95},
+   {"name": "window", "parts": ["window-frame", "window-pane"], "h": 21, "w": 39}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "side view with the wheels on one ground line shows a vehicle best", "source": "own knowledge"},
+   {"fact": "size the wheels and the wheelbase first, then fit the body to them", "source": "own knowledge"},
+   {"fact": "the far wheels show darker and a little offset behind the near ones", "source": "own knowledge"},
+   {"fact": "large wheels, about 40 percent of the overall height, keep it readable when small", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "two near wheels with hubs", "parts": ["wheel-rear-tyre", "wheel-rear-hub", "wheel-front-tyre", "wheel-front-hub"]},
+  {"name": "cab window", "parts": ["window-pane", "window-frame"]},
+  {"name": "load bed", "parts": ["cargo"]},
+  {"name": "headlamp", "parts": ["lamp"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "wheel-rear-far", "ramp": "dark", "shape": {"ellipse": [-23, 51, 11, 11]}, "tone": 0},
+  {"id": "wheel-front-far", "ramp": "dark", "shape": {"ellipse": [37, 51, 11, 11]}, "tone": 0},
+  {"id": "chassis", "ramp": "dark", "shape": {"poly": [[-48, 43], [48, 43], [48, 52], [-48, 52]]}, "tone": 1},
+  {"id": "cargo", "ramp": "main", "shape": {"blob": [[-49, 9], [-44, 3], [-20, 2], [5, 3], [10, 9], [10, 30], [9, 45], [-47, 45], [-49, 30]]}},
+  {"id": "cargo-boards", "ramp": "main", "shape": {"line": {"pts": [[-46, 19], [8, 19]], "width": [1, 1]}}, "clip": "cargo", "tone": 1, "repeat": [3, 0, 8]},
+  {"id": "cargo-ribs", "ramp": "dark", "shape": {"poly": [[-37, 3], [-35, 3], [-35, 45], [-37, 45]]}, "clip": "cargo", "tone": 2, "repeat": [3, 16, 0]},
+  {"id": "cab", "ramp": "main", "shape": {"blob": [[11, 11], [17, 9], [33, 10], [39, 18], [41, 28], [51, 31], [53, 40], [52, 48], [11, 48], [10, 30]]}},
+  {"id": "cab-roof", "ramp": "accent", "shape": {"blob": [[9, 12], [14, 6], [34, 7], [39, 13], [36, 14], [12, 14]]}},
+  {"id": "window-frame", "ramp": "dark", "shape": {"poly": [[15, 15], [33, 15], [39, 28], [15, 28]]}, "tone": 1},
+  {"id": "window-pane", "ramp": "accent", "shape": {"poly": [[17, 17], [32, 17], [36, 26], [17, 26]]}, "tone": 4},
+  {"id": "window-glint", "ramp": "accent", "shape": {"line": {"pts": [[20, 25], [27, 18]], "width": [2, 2]}}, "tone": 3, "clip": "window-pane"},
+  {"id": "window-bar", "ramp": "dark", "shape": {"line": {"pts": [[26, 16], [26, 27]], "width": [2, 2]}}, "tone": 1},
+  {"id": "door-line", "ramp": "dark", "shape": {"line": {"pts": [[14, 14], [14, 44]], "width": [1, 1]}}, "tone": 1, "clip": "cab"},
+  {"id": "handle", "ramp": "dark", "shape": {"poly": [[17, 32], [22, 32], [22, 34], [17, 34]]}, "tone": 0},
+  {"id": "lamp", "ramp": "accent", "shape": {"ellipse": [50, 37, 3, 3]}, "tone": 4},
+  {"id": "bumper", "ramp": "dark", "shape": {"blob": [[47, 44], [56, 44], [56, 50], [47, 50]]}},
+  {"id": "fender-rear", "ramp": "accent", "shape": {"curve": {"pts": [[-43, 49], [-39, 39], [-28, 35], [-17, 39], [-13, 49]], "width": [4, 4]}}},
+  {"id": "fender-front", "ramp": "accent", "shape": {"curve": {"pts": [[17, 49], [21, 39], [32, 35], [43, 39], [47, 49]], "width": [4, 4]}}},
+  {"id": "wheel-rear-tyre", "ramp": "dark", "shape": {"ellipse": [-28, 52, 12, 12]}, "tone": 1},
+  {"id": "wheel-rear-rim", "ramp": "accent", "shape": {"ellipse": [-28, 52, 7, 7]}, "tone": 2},
+  {"id": "wheel-rear-spokes", "ramp": "dark", "shape": {"line": {"pts": [[-28, 46], [-28, 52]], "width": [1, 1]}}, "tone": 1, "spin": [6, -28, 52]},
+  {"id": "wheel-rear-hub", "ramp": "accent", "shape": {"ellipse": [-28, 52, 2, 2]}, "tone": 4},
+  {"id": "wheel-front-tyre", "ramp": "dark", "shape": {"ellipse": [32, 52, 12, 12]}, "tone": 1},
+  {"id": "wheel-front-rim", "ramp": "accent", "shape": {"ellipse": [32, 52, 7, 7]}, "tone": 2},
+  {"id": "wheel-front-spokes", "ramp": "dark", "shape": {"line": {"pts": [[32, 46], [32, 52]], "width": [1, 1]}}, "tone": 1, "spin": [6, 32, 52]},
+  {"id": "wheel-front-hub", "ramp": "accent", "shape": {"ellipse": [32, 52, 2, 2]}, "tone": 4}
+ ]},
+ "rig": {"joints": [
+  {"name": "chassis", "at": [0, 47], "end": [48, 47], "parts": ["chassis", "bumper", "fender-rear", "fender-front"]},
+  {"name": "cargo", "parent": "chassis", "at": [-19, 45], "end": [-19, 3], "parts": ["cargo", "cargo-boards", "cargo-ribs"]},
+  {"name": "cab", "parent": "chassis", "at": [30, 47], "end": [30, 7], "parts": ["cab", "cab-roof", "window-frame", "window-pane", "window-glint", "window-bar", "door-line", "handle", "lamp"]},
+  {"name": "wheel-rear", "parent": "chassis", "at": [-28, 52], "end": [-28, 40], "parts": ["wheel-rear-tyre", "wheel-rear-rim", "wheel-rear-spokes", "wheel-rear-hub"]},
+  {"name": "wheel-front", "parent": "chassis", "at": [32, 52], "end": [32, 40], "parts": ["wheel-front-tyre", "wheel-front-rim", "wheel-front-spokes", "wheel-front-hub"]},
+  {"name": "wheel-rear-far", "parent": "chassis", "at": [-23, 51], "end": [-23, 40], "parts": ["wheel-rear-far"]},
+  {"name": "wheel-front-far", "parent": "chassis", "at": [37, 51], "end": [37, 40], "parts": ["wheel-front-far"]}
+ ]}
+}

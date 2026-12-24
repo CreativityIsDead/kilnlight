@@ -1,0 +1,78 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "quadruped",
+  "aspect": 113,
+  "proportions": [
+   {"name": "head", "parts": ["head", "muzzle", "nose", "ear-near", "ear-far"], "h": 34, "w": 41},
+   {"name": "body", "parts": ["body"], "h": 39, "w": 72},
+   {"name": "front-leg", "parts": ["leg-front-near-upper", "leg-front-near-lower", "paw-front-near"], "h": 58, "w": 17},
+   {"name": "hind-leg", "parts": ["leg-hind-near-upper", "leg-hind-near-lower", "paw-hind-near"], "h": 58, "w": 22},
+   {"name": "tail", "parts": ["tail"], "h": 36, "w": 25}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "square build: height at the withers about equals the body length", "source": "https://en.wikipedia.org/wiki/Equine_conformation"},
+   {"fact": "dog-like leg, elbow to ground, is about 40 percent of the height", "source": "own knowledge"},
+   {"fact": "front leg is near straight and its wrist points forward", "source": "own knowledge"},
+   {"fact": "stifle points forward, hock points backward", "source": "own knowledge"},
+   {"fact": "deepest at the chest, narrower at the belly", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "muzzle and nose", "parts": ["muzzle", "nose"]},
+  {"name": "ears", "parts": ["ear-near", "ear-far"]},
+  {"name": "four legs with paws", "parts": ["paw-front-near", "paw-hind-near", "paw-front-far", "paw-hind-far"]},
+  {"name": "tail", "parts": ["tail"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "tail", "ramp": "main", "shape": {"curve": {"pts": [[-16, 28], [-24, 24], [-29, 16], [-27, 9]], "width": [6, 2]}}},
+  {"id": "ear-far", "ramp": "dark", "shape": {"poly": [[24, 9], [27, 0], [31, 9]]}, "tone": 1},
+  {"id": "leg-hind-far-upper", "ramp": "main", "shape": {"curve": {"pts": [[-8, 34], [-4, 43], [-10, 52]], "width": [8, 5]}}, "tone": 1},
+  {"id": "leg-hind-far-lower", "ramp": "main", "shape": {"curve": {"pts": [[-10, 51], [-8, 58], [-7, 61]], "width": [4, 3]}}, "tone": 1},
+  {"id": "paw-hind-far", "ramp": "main", "shape": {"blob": [[-10, 60], [-5, 59], [-2, 63], [-10, 63]]}, "tone": 1},
+  {"id": "leg-front-far-upper", "ramp": "main", "shape": {"curve": {"pts": [[14, 36], [16, 45], [20, 52]], "width": [7, 4]}}, "tone": 1},
+  {"id": "leg-front-far-lower", "ramp": "main", "shape": {"curve": {"pts": [[20, 51], [23, 57], [24, 61]], "width": [4, 3]}}, "tone": 1},
+  {"id": "paw-front-far", "ramp": "main", "shape": {"blob": [[21, 60], [26, 59], [30, 63], [21, 63]]}, "tone": 1},
+  {"id": "body", "ramp": "main", "shape": {"blob": [[-21, 25], [-11, 21], [0, 25], [10, 20], [22, 23], [26, 33], [21, 45], [9, 47], [1, 42], [-10, 40], [-16, 42], [-22, 35]]}},
+  {"id": "belly", "ramp": "accent", "shape": {"blob": [[-7, 38], [4, 42], [16, 40], [27, 34], [24, 48], [6, 50]]}, "clip": "body"},
+  {"id": "neck", "ramp": "main", "shape": {"curve": {"pts": [[16, 30], [21, 22], [26, 15]], "width": [16, 11]}}},
+  {"id": "chest", "ramp": "accent", "shape": {"blob": [[24, 20], [30, 26], [27, 40], [18, 46], [20, 34]]}, "clip": "body"},
+  {"id": "collar", "ramp": "dark", "shape": {"line": {"pts": [[17, 18], [28, 27]], "width": [3, 3]}}, "clip": "neck"},
+  {"id": "leg-hind-near-upper", "ramp": "main", "shape": {"blob": [[-22, 30], [-13, 26], [-6, 34], [-9, 43], [-13, 49], [-19, 53], [-21, 49], [-16, 43], [-21, 40]]}},
+  {"id": "leg-hind-near-lower", "ramp": "main", "shape": {"curve": {"pts": [[-19, 50], [-17, 56], [-15, 61]], "width": [5, 4]}}},
+  {"id": "paw-hind-near", "ramp": "accent", "shape": {"blob": [[-18, 59], [-12, 59], [-9, 64], [-18, 64]]}},
+  {"id": "leg-front-near-upper", "ramp": "main", "shape": {"curve": {"pts": [[14, 32], [11, 43], [11, 51]], "width": [10, 5]}}},
+  {"id": "leg-front-near-lower", "ramp": "main", "shape": {"curve": {"pts": [[11, 50], [11, 56], [12, 61]], "width": [5, 4]}}},
+  {"id": "paw-front-near", "ramp": "accent", "shape": {"blob": [[9, 59], [15, 59], [19, 64], [9, 64]]}},
+  {"id": "head", "ramp": "main", "shape": {"ellipse": [27, 13, 8, 8]}},
+  {"id": "muzzle", "ramp": "accent", "shape": {"blob": [[29, 13], [36, 13], [42, 16], [41, 21], [34, 23], [28, 20]]}},
+  {"id": "nose", "ramp": "dark", "shape": {"blob": [[38, 13], [43, 14], [43, 18], [39, 18]]}, "tone": 1},
+  {"id": "mouth", "ramp": "dark", "shape": {"line": {"pts": [[33, 19], [39, 20]], "width": [1, 1]}}, "tone": 1},
+  {"id": "eye", "ramp": "accent", "shape": {"poly": [[29, 9], [32, 9], [32, 13], [29, 13]]}, "tone": 4},
+  {"id": "pupil", "ramp": "dark", "shape": {"poly": [[30, 10], [32, 10], [32, 13], [30, 13]]}, "tone": 0},
+  {"id": "brow", "ramp": "dark", "shape": {"poly": [[28, 7], [33, 7], [33, 9], [28, 9]]}, "tone": 1},
+  {"id": "ear-near", "ramp": "dark", "shape": {"blob": [[18, 4], [23, 6], [25, 11], [23, 20], [18, 21], [16, 12]]}}
+ ]},
+ "rig": {"joints": [
+  {"name": "body", "at": [0, 35], "end": [20, 35], "parts": ["body", "belly", "chest"]},
+  {"name": "neck", "parent": "body", "at": [18, 29], "end": [26, 15], "parts": ["neck", "collar"]},
+  {"name": "head", "parent": "neck", "at": [26, 15], "end": [36, 16], "parts": ["head", "eye", "pupil", "brow"]},
+  {"name": "muzzle", "parent": "head", "at": [30, 17], "end": [42, 17], "parts": ["muzzle", "nose", "mouth"]},
+  {"name": "ear-near", "parent": "head", "at": [21, 7], "end": [19, 20], "parts": ["ear-near"]},
+  {"name": "ear-far", "parent": "head", "at": [27, 8], "end": [27, 0], "parts": ["ear-far"]},
+  {"name": "tail", "parent": "body", "at": [-16, 28], "end": [-27, 9], "parts": ["tail"]},
+  {"name": "leg-near-front", "parent": "body", "at": [14, 34], "end": [11, 50], "parts": ["leg-front-near-upper"], "limb": {"lower": "shin-near-front", "bend": 1, "foot": "paw-near-front"}},
+  {"name": "shin-near-front", "parent": "leg-near-front", "at": [11, 50], "end": [12, 60], "parts": ["leg-front-near-lower"]},
+  {"name": "paw-near-front", "parent": "shin-near-front", "at": [12, 60], "end": [13, 64], "parts": ["paw-front-near"], "level": true},
+  {"name": "leg-far-front", "parent": "body", "at": [14, 36], "end": [20, 51], "parts": ["leg-front-far-upper"], "limb": {"lower": "shin-far-front", "bend": 1, "foot": "paw-far-front"}},
+  {"name": "shin-far-front", "parent": "leg-far-front", "at": [20, 51], "end": [24, 60], "parts": ["leg-front-far-lower"]},
+  {"name": "paw-far-front", "parent": "shin-far-front", "at": [24, 60], "end": [25, 63], "parts": ["paw-front-far"], "level": true},
+  {"name": "leg-near-hind", "parent": "body", "at": [-13, 32], "end": [-19, 50], "parts": ["leg-hind-near-upper"], "limb": {"lower": "shin-near-hind", "bend": -1, "foot": "paw-near-hind"}},
+  {"name": "shin-near-hind", "parent": "leg-near-hind", "at": [-19, 50], "end": [-15, 60], "parts": ["leg-hind-near-lower"]},
+  {"name": "paw-near-hind", "parent": "shin-near-hind", "at": [-15, 60], "end": [-14, 64], "parts": ["paw-hind-near"], "level": true},
+  {"name": "leg-far-hind", "parent": "body", "at": [-8, 34], "end": [-10, 51], "parts": ["leg-hind-far-upper"], "limb": {"lower": "shin-far-hind", "bend": -1, "foot": "paw-far-hind"}},
+  {"name": "shin-far-hind", "parent": "leg-far-hind", "at": [-10, 51], "end": [-7, 60], "parts": ["leg-hind-far-lower"]},
+  {"name": "paw-far-hind", "parent": "shin-far-hind", "at": [-7, 60], "end": [-6, 63], "parts": ["paw-hind-far"], "level": true}
+ ]}
+}
