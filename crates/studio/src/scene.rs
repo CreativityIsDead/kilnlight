@@ -562,6 +562,9 @@ pub fn check_scene(
             "tone_spread": spread,
             "missing_traits": lost,
         });
+        if spec.look.is_some() && item.role != Role::Backdrop {
+            row["weak_edge_percent"] = weak.0.into();
+        }
         if spec.look.is_some() {
             let mut problems = Vec::new();
             let floor = if item.role == Role::Backdrop { 10 } else { 40 };

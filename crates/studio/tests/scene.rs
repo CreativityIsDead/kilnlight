@@ -1,6 +1,7 @@
 use kilnlight_studio::blueprint::Blueprint;
-use kilnlight_studio::scene::{check_scene, parse_scene, plan_scene};
+use kilnlight_studio::scene::{base_from_look, check_scene, parse_scene, plan_scene};
 use kilnlight_studio::validate::parse_and_validate;
+use kilnlight_studio::validate_scene::load_scene;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -97,6 +98,47 @@ fn pirate_cove_checks_clean_after_plan() {
     let bp = plan_scene(&spec, &base(), Some(&assets())).unwrap();
     let report = check_scene(&spec, &bp, Some(&assets())).unwrap();
     assert_eq!(report["passed"], true, "{report}");
+}
+
+#[test]
+fn octopus_bar_passes_picture_checks_and_reports_edge_weakness() {
+    let spec = load_scene(&root().join("studio/scenes/octopus-bar.scene.json"), None).unwrap();
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), Some(&assets())).unwrap();
+    let report = check_scene(&spec, &bp, Some(&assets())).unwrap();
+    assert_eq!(report["passed"], true, "{report}");
+    assert_eq!(report["composition"]["status"], "ok", "{report}");
+    assert!(
+        report["composition"]["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| !["no_focal", "blank"].contains(&p["check"].as_str().unwrap())),
+        "{report}"
+    );
+    let rows = report["items"].as_array().unwrap();
+    assert!(
+        rows.iter().all(|row| row["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| !["small", "merged"].contains(&p["check"].as_str().unwrap()))),
+        "{report}"
+    );
+    let measured: Vec<(&str, i64)> = rows
+        .iter()
+        .filter_map(|row| Some((row["id"].as_str()?, row["weak_edge_percent"].as_i64()?)))
+        .collect();
+    assert_eq!(
+        measured,
+        [
+            ("octopus", 33),
+            ("lamp-a", 15),
+            ("lamp-b", 5),
+            ("counter", 3),
+            ("crab", 18)
+        ]
+    );
+    assert_eq!(measured.iter().map(|(_, p)| p).max(), Some(&33));
 }
 
 #[test]
