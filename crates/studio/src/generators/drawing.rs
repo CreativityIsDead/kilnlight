@@ -4,13 +4,18 @@
 use super::prims::{SUB, ellipse_pts, fill_poly, shade};
 use crate::blueprint::{Drawing, Part, Shape, Texture};
 use crate::hash::fnv1a64;
-use kilnlight_light::dither::rank8;
 use kilnlight_core::{color::Rgba8, pixels::PixelBuffer};
+use kilnlight_light::dither::rank8;
 use std::collections::BTreeMap;
 
 /// Tone levels in a drawing, 0 darkest. They are spread over however many entries the ramp has.
 pub const LEVELS: u8 = 5;
-const INK: Rgba8 = Rgba8 { r: 255, g: 255, b: 255, a: 255 };
+const INK: Rgba8 = Rgba8 {
+    r: 255,
+    g: 255,
+    b: 255,
+    a: 255,
+};
 
 /// What one canvas pixel holds before colours are looked up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +57,10 @@ impl Space {
 
     fn map(&self, u: i64, v: i64) -> Pt {
         let u = if self.flip { -u } else { u };
-        (self.gx + u * self.unit / SUB, self.gy + (v - self.grid * SUB) * self.unit / SUB)
+        (
+            self.gx + u * self.unit / SUB,
+            self.gy + (v - self.grid * SUB) * self.unit / SUB,
+        )
     }
 }
 
@@ -67,14 +75,72 @@ impl Space {
 /// assert!(cells(16, 16, &d, (-1, -1)).iter().flatten().any(|c| c.level == 3));
 /// ```
 pub fn cells(w: u32, h: u32, d: &Drawing, light: (i64, i64)) -> Vec<Option<Cell>> {
-    let space = Space::of(d);
+    painted(w, h, d, light, None)
+}
+
+/// Which way the surface faces at each pixel of a drawing, for lamps: every part is round, small details and
+/// markings lie flat on what is under them, and see-through parts face the viewer. Normal-map colours.
+pub(crate) fn forms(w: u32, h: u32, d: &Drawing) -> PixelBuffer {
+    let (wi, hi) = (i64::from(w), i64::from(h));
+    let mut tilt = vec![None; (w * h) as usize];
+    let cells = painted(w, h, d, (-1, -1), Some(&mut tilt));
+    let mut out = PixelBuffer::new(w, h).expect("canvas");
+    for (i, _) in cells.iter().enumerate().filter(|(_, c)| c.is_some()) {
+        let (x, y) = (i as i64 % wi, i as i64 / wi);
+        // An outline pixel faces as the part beside it does.
+        let beside = || {
+            [(0, 1), (0, -1), (1, 0), (-1, 0)]
+                .iter()
+                .find_map(|(dx, dy)| {
+                    let (x, y) = (x + dx, y + dy);
+                    (x >= 0 && y >= 0 && x < wi && y < hi)
+                        .then(|| tilt[(y * wi + x) as usize])
+                        .flatten()
+                })
+        };
+        let (nx, ny): Pt = tilt[i].or_else(beside).unwrap_or((0, 0));
+        let nz = (127 * 127 - nx * nx - ny * ny).max(0).isqrt();
+        let part = |v: i64| (128 + v).clamp(1, 255) as u8;
+        // Image rows run down, normals point up.
+        let _ = out.set(
+            x as u32,
+            y as u32,
+            Rgba8 {
+                r: part(nx),
+                g: part(-ny),
+                b: part(nz),
+                a: 255,
+            },
+        );
+    }
+    out
+}
+
+fn painted(
+    w: u32,
+    h: u32,
+    d: &Drawing,
+    light: (i64, i64),
+    mut tilt: Option<&mut Vec<Option<Pt>>>,
+) -> Vec<Option<Cell>> {
     let mut out: Vec<Option<Cell>> = vec![None; (w * h) as usize];
-    each_copy(d, &space, |i, part, polys| {
+    each_copy(d, &Space::of(d), |i, part, polys| {
         let clip = part
             .clip
             .as_ref()
             .and_then(|id| d.parts.iter().position(|p| &p.id == id));
-        paint(&mut out, w, h, &polys, part, i as u16, clip, light, d.quiet);
+        paint(
+            &mut out,
+            w,
+            h,
+            &polys,
+            part,
+            i as u16,
+            clip,
+            light,
+            d.quiet,
+            tilt.as_deref_mut(),
+        );
     });
     if d.outline {
         ring(&mut out, w, h);
@@ -112,9 +178,24 @@ fn each_copy(d: &Drawing, space: &Space, mut f: impl FnMut(usize, &Part, Vec<Vec
 /// Top and bottom of what `parts` paint, in design units times [`SUB`]. Clipped parts stay inside their
 /// target, so they are left out.
 pub(crate) fn extent(parts: &[Part]) -> (i64, i64) {
-    let d = Drawing { x: 0, y: 0, h: 1, grid: 1, parts: parts.iter().filter(|p| p.clip.is_none()).cloned().collect(), outline: false, flip: false, quiet: false };
+    let d = Drawing {
+        x: 0,
+        y: 0,
+        h: 1,
+        grid: 1,
+        parts: parts.iter().filter(|p| p.clip.is_none()).cloned().collect(),
+        outline: false,
+        flip: false,
+        quiet: false,
+    };
     // One design unit per pixel, so the positions come out as design units.
-    let space = Space { gx: 0, gy: 0, unit: SUB, grid: 0, flip: false };
+    let space = Space {
+        gx: 0,
+        gy: 0,
+        unit: SUB,
+        grid: 0,
+        flip: false,
+    };
     let mut b: Option<(i64, i64)> = None;
     each_copy(&d, &space, |_, _, polys| {
         for (_, y) in polys.into_iter().flatten() {
@@ -147,6 +228,32 @@ pub fn whole(d: &Drawing) -> (Vec<Option<Cell>>, u32, u32, i32, i32) {
     let mut moved = d.clone();
     (moved.x, moved.y) = (d.x - x0 as i32, d.y - y0 as i32);
     (cells(w, h, &moved, (-1, -1)), w, h, x0 as i32, y0 as i32)
+}
+
+/// Every canvas position the drawing paints, or one of its parts alone, uncovered and without the outline. Also
+/// outside the canvas.
+pub(crate) fn pixels(d: &Drawing, part: Option<&str>) -> Vec<(i64, i64)> {
+    let mut d = d.clone();
+    if let Some(id) = part {
+        d.outline = false;
+        // A turned mirror image is a part of its own.
+        d.parts
+            .retain(|p| p.id == id || p.id.strip_suffix("-mirror") == Some(id));
+        d.parts.iter_mut().for_each(|p| p.clip = None);
+    }
+    let (cells, w, _, x0, y0) = whole(&d);
+    let at = |i: usize| {
+        (
+            i64::from(x0) + i64::from(i as u32 % w),
+            i64::from(y0) + i64::from(i as u32 / w),
+        )
+    };
+    cells
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is_some_and(|c| c.body))
+        .map(|(i, _)| at(i))
+        .collect()
 }
 
 /// Looks up each cell's colour in the ramp its part names. Unknown ramps are rejected by validation.
@@ -242,7 +349,12 @@ fn stroke(pts: &[Pt], width: [u16; 2], unit: i64) -> Vec<Vec<Pt>> {
         let len = (dx * dx + dy * dy).isqrt().max(1);
         let off = |r: i64| (-dy * r / len, dx * r / len);
         let ((px, py), (qx, qy)) = (off(half(i)), off(half(i + 1)));
-        out.push(vec![(ax + px, ay + py), (bx + qx, by + qy), (bx - qx, by - qy), (ax - px, ay - py)]);
+        out.push(vec![
+            (ax + px, ay + py),
+            (bx + qx, by + qy),
+            (bx - qx, by - qy),
+            (ax - px, ay - py),
+        ]);
     }
     for (i, &(x, y)) in pts.iter().enumerate() {
         let r = half(i);
@@ -264,15 +376,15 @@ fn paint(
     clip: Option<usize>,
     light: (i64, i64),
     quiet: bool,
+    tilt: Option<&mut Vec<Option<Pt>>>,
 ) {
     let mut mask = PixelBuffer::new(w, h).expect("canvas");
     for p in polys {
         fill_poly(&mut mask, p, INK);
     }
     // `solid` is the whole shape, so a clipped part is still shaded by its own outline.
-    let solid = |x: i64, y: i64| {
-        x >= 0 && y >= 0 && mask.get(x as u32, y as u32).is_some_and(|p| p.a != 0)
-    };
+    let solid =
+        |x: i64, y: i64| x >= 0 && y >= 0 && mask.get(x as u32, y as u32).is_some_and(|p| p.a != 0);
     let (wi, hi) = (i64::from(w), i64::from(h));
     let at = |x: i64, y: i64| (y * wi + x) as usize;
     let mut bounds: Option<(i64, i64, i64, i64)> = None;
@@ -284,11 +396,14 @@ fn paint(
             }
         }
     }
-    let Some((x0, y0, x1, y1)) = bounds else { return };
+    let Some((x0, y0, x1, y1)) = bounds else {
+        return;
+    };
     let side = (x1 - x0 + 1).min(y1 - y0 + 1);
     let edge = |n: i64, min: i64| if side < min { 0 } else { (side / n).max(1) };
     let (lit, spec, dark, core) = (edge(6, 3), edge(16, 12), edge(4, 3), edge(12, 14));
-    let toward = |x: i64, y: i64, n: i64| solid_or_edge(&solid, x + light.0 * n, y + light.1 * n, wi, hi);
+    let toward =
+        |x: i64, y: i64, n: i64| solid_or_edge(&solid, x + light.0 * n, y + light.1 * n, wi, hi);
     let level = |x: i64, y: i64| -> u8 {
         let base = match part.tone.or(part.cover.map(|_| 3)) {
             Some(t) => i64::from(t),
@@ -298,9 +413,12 @@ fn paint(
             None if dark > 0 && !toward(x, y, -dark) => 1,
             None => 2,
         };
-        (base + grain(part.texture, x - x0, y - y0, index, quiet)).clamp(0, i64::from(LEVELS) - 1) as u8
+        (base + grain(part.texture, x - x0, y - y0, index, quiet)).clamp(0, i64::from(LEVELS) - 1)
+            as u8
     };
-    let depths = part.cover.map(|_| depths(&solid, (x0, y0, x1, y1), (wi, hi)));
+    let fade = part
+        .cover
+        .map(|_| depths(&solid, (x0, y0, x1, y1), (wi, hi)));
     let mut touched = Vec::new();
     for y in y0..=y1 {
         for x in x0..=x1 {
@@ -313,8 +431,8 @@ fn paint(
                 }
             }
             let mut veil = 0;
-            if let (Some(cover), Some(depths)) = (part.cover, &depths) {
-                let depth = depths[((y - y0) * (x1 - x0 + 1) + x - x0) as usize];
+            if let (Some(cover), Some(fade)) = (part.cover, &fade) {
+                let depth = fade[((y - y0) * (x1 - x0 + 1) + x - x0) as usize];
                 veil = density(x, y, depth, side, cover, index);
                 if veil == 0 {
                     continue;
@@ -322,7 +440,16 @@ fn paint(
                 // Overlapping clouds add up instead of cutting holes in each other.
                 veil = veil.max(out[at(x, y)].map_or(0, |o| o.veil));
             }
-            touched.push((at(x, y), Cell { part: index, level: level(x, y), body: true, soft: veil > 0, veil }));
+            touched.push((
+                at(x, y),
+                Cell {
+                    part: index,
+                    level: level(x, y),
+                    body: true,
+                    soft: veil > 0,
+                    veil,
+                },
+            ));
         }
     }
     // Contact shade: what the part sits on gets darker around it, so parts of one ramp stay apart.
@@ -340,6 +467,35 @@ fn paint(
             }
         }
     }
+    if let Some(tilt) = tilt {
+        let depth = depths(&solid, (x0, y0, x1, y1), (wi, hi));
+        let deep = |x: i64, y: i64| {
+            if (x0..=x1).contains(&x) && (y0..=y1).contains(&y) {
+                depth[((y - y0) * (x1 - x0 + 1) + x - x0) as usize]
+            } else {
+                0
+            }
+        };
+        let round = depth.iter().copied().max().unwrap_or(1).max(1);
+        let detail = part.clip.is_some() || side < 5 || part.tone.is_some() && side < 12;
+        for &(i, _) in &touched {
+            if detail && tilt[i].is_some() {
+                continue;
+            }
+            let (x, y) = (i as i64 % wi, i as i64 / wi);
+            // The slope over two distances, so one stair of the outline does not turn it.
+            let slope = |f: &dyn Fn(i64) -> i64| f(-1) - f(1) + f(-3) - f(3);
+            let (gx, gy) = (slope(&|n| deep(x + n, y)), slope(&|n| deep(x, y + n)));
+            let len = (gx * gx + gy * gy).isqrt().max(1);
+            // As on a cylinder: sideways at the rim, towards the viewer in the middle.
+            let aside = (round - deep(x, y)).max(0) * 127 / round;
+            tilt[i] = Some(if part.cover.is_some() {
+                (0, 0)
+            } else {
+                (gx * aside / len, gy * aside / len)
+            });
+        }
+    }
     for (i, c) in touched {
         out[i] = Some(c);
     }
@@ -347,16 +503,28 @@ fn paint(
 
 /// Distance of every pixel in `b` (inclusive) to the edge of the shape, in thirds of a pixel: a two-pass 3-4
 /// chamfer. The canvas edge is no edge, so a cropped cloud does not thin out at the frame.
-fn depths(solid: &dyn Fn(i64, i64) -> bool, b: (i64, i64, i64, i64), (w, h): (i64, i64)) -> Vec<i64> {
+fn depths(
+    solid: &dyn Fn(i64, i64) -> bool,
+    b: (i64, i64, i64, i64),
+    (w, h): (i64, i64),
+) -> Vec<i64> {
     const FAR: i64 = 1 << 20;
     let (x0, y0, x1, y1) = b;
     let cols = x1 - x0 + 1;
-    let mut out: Vec<i64> = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))).map(|(x, y)| if solid(x, y) { FAR } else { 0 }).collect();
+    let mut out: Vec<i64> = (y0..=y1)
+        .flat_map(|y| (x0..=x1).map(move |x| (x, y)))
+        .map(|(x, y)| if solid(x, y) { FAR } else { 0 })
+        .collect();
     let mut pass = |xs: &[i64], ys: &[i64], step: i64| {
         for &y in ys {
             for &x in xs {
                 let i = ((y - y0) * cols + x - x0) as usize;
-                for (dx, dy, cost) in [(-step, 0, 3), (0, -step, 3), (-step, -step, 4), (step, -step, 4)] {
+                for (dx, dy, cost) in [
+                    (-step, 0, 3),
+                    (0, -step, 3),
+                    (-step, -step, 4),
+                    (step, -step, 4),
+                ] {
                     let (nx, ny) = (x + dx, y + dy);
                     let there = if (x0..=x1).contains(&nx) && (y0..=y1).contains(&ny) {
                         out[((ny - y0) * cols + nx - x0) as usize]
@@ -389,17 +557,32 @@ fn density(x: i64, y: i64, depth: i64, side: i64, cover: u8, salt: u16) -> u8 {
     if here < 2 {
         return 0;
     }
-    let low = VEILS.iter().rposition(|&v| i64::from(v) <= here).unwrap_or(0);
-    let Some(&next) = VEILS.get(low + 1) else { return VEILS[low] };
+    let low = VEILS
+        .iter()
+        .rposition(|&v| i64::from(v) <= here)
+        .unwrap_or(0);
+    let Some(&next) = VEILS.get(low + 1) else {
+        return VEILS[low];
+    };
     let gap = i64::from(next - VEILS[low]);
-    if (here - i64::from(VEILS[low])) * 64 > gap * i64::from(rank8(x as u32, y as u32)) + gap / 2 { next } else { VEILS[low] }
+    if (here - i64::from(VEILS[low])) * 64 > gap * i64::from(rank8(x as u32, y as u32)) + gap / 2 {
+        next
+    } else {
+        VEILS[low]
+    }
 }
 
 /// A value in 0..100 that swells and sinks slowly over wide, flat billows: two octaves of integer value noise.
 fn haze(x: i64, y: i64, salt: u16) -> i64 {
     let octave = |x: i64, y: i64, (cw, ch): (i64, i64)| {
         let lattice = |i: i64, j: i64| {
-            ((fnv1a64(&[&i.to_le_bytes(), &j.to_le_bytes(), &salt.to_le_bytes(), &cw.to_le_bytes()]) >> 24) % 100) as i64
+            ((fnv1a64(&[
+                &i.to_le_bytes(),
+                &j.to_le_bytes(),
+                &salt.to_le_bytes(),
+                &cw.to_le_bytes(),
+            ]) >> 24)
+                % 100) as i64
         };
         let ease = |f: i64, n: i64| f * f * (3 * n - 2 * f) * 256 / (n * n * n);
         let (i, j) = (x.div_euclid(cw), y.div_euclid(ch));
@@ -427,7 +610,10 @@ fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
         return 0;
     }
     if quiet {
-        let laid = matches!(t, Texture::Planks(_) | Texture::Boards(_) | Texture::Bricks(_));
+        let laid = matches!(
+            t,
+            Texture::Planks(_) | Texture::Boards(_) | Texture::Bricks(_)
+        );
         // Seams stay, one tone deep; the tint of whole rows and bricks goes.
         if laid {
             return -i64::from(grain(Some(t), x, y, salt, false) == -2);
@@ -448,26 +634,44 @@ fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
     match t {
         Texture::Planks(s) => {
             let s = i64::from(s);
-            if x % s == s - 1 { -2 } else { step(noise(x / s, 0), 30, 25) }
+            if x % s == s - 1 {
+                -2
+            } else {
+                step(noise(x / s, 0), 30, 25)
+            }
         }
         Texture::Boards(s) => {
             let s = i64::from(s);
             let row = y / s;
             let joint = noise(row, 7) as i64;
-            if y % s == s - 1 || (x + joint) % (s * 7) == 0 { -2 } else { step(noise(row, 0), 30, 25) }
+            if y % s == s - 1 || (x + joint) % (s * 7) == 0 {
+                -2
+            } else {
+                step(noise(row, 0), 30, 25)
+            }
         }
         Texture::Bricks(s) => {
             let s = i64::from(s);
             let row = y / s;
             let bx = x + (row % 2) * s;
-            if y % s == s - 1 || bx % (2 * s) == 0 { -2 } else { step(noise(row, bx / (2 * s)), 22, 18) }
+            if y % s == s - 1 || bx % (2 * s) == 0 {
+                -2
+            } else {
+                step(noise(row, bx / (2 * s)), 22, 18)
+            }
         }
         Texture::Scales(s) => {
             let s = i64::from(s);
             let row = y / s;
             let cx = (x + (row % 2) * (s / 2)) % s - s / 2;
             let cy = y % s;
-            if cx * cx + cy * cy >= s * s * 3 / 4 || cy == s - 1 && cx.abs() <= 1 { -1 } else if cy == 0 && cx.abs() <= s / 4 { 1 } else { 0 }
+            if cx * cx + cy * cy >= s * s * 3 / 4 || cy == s - 1 && cx.abs() <= 1 {
+                -1
+            } else if cy == 0 && cx.abs() <= s / 4 {
+                1
+            } else {
+                0
+            }
         }
         Texture::Fur(s) => {
             let s = i64::from(s);
@@ -482,7 +686,11 @@ fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
         }
         Texture::Speckle(s) => {
             let s = i64::from(s);
-            if y % s < 1 && x % s < 2 { step(noise(x / s, y / s), 30, 25) } else { 0 }
+            if y % s < 1 && x % s < 2 {
+                step(noise(x / s, y / s), 30, 25)
+            } else {
+                0
+            }
         }
     }
 }
@@ -496,15 +704,24 @@ fn ring(out: &mut [Option<Cell>], w: u32, h: u32) {
             if out[(y * wi + x) as usize].is_some() {
                 continue;
             }
-            let hit = [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().find_map(|(dx, dy)| {
-                let (nx, ny) = (x + dx, y + dy);
-                (nx >= 0 && ny >= 0 && nx < wi && ny < hi)
-                    .then(|| out[(ny * wi + nx) as usize])
-                    .flatten()
-                    .filter(|c| !c.soft)
-            });
+            let hit = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+                .iter()
+                .find_map(|(dx, dy)| {
+                    let (nx, ny) = (x + dx, y + dy);
+                    (nx >= 0 && ny >= 0 && nx < wi && ny < hi)
+                        .then(|| out[(ny * wi + nx) as usize])
+                        .flatten()
+                        .filter(|c| !c.soft)
+                });
             if let Some(c) = hit {
-                add.push(((y * wi + x) as usize, Cell { level: 0, body: false, ..c }));
+                add.push((
+                    (y * wi + x) as usize,
+                    Cell {
+                        level: 0,
+                        body: false,
+                        ..c
+                    },
+                ));
             }
         }
     }

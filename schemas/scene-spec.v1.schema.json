@@ -1173,7 +1173,7 @@
           "type": "string"
         },
         "touches": {
-          "description": "Ids of items it must be in contact with.",
+          "description": "What it must be in contact with: `item`, `item.part`, or `own-part on item.part` to have those parts measured,\nsuch as `hand-near on table.top`.",
           "type": "array",
           "default": [],
           "items": {

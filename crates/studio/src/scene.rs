@@ -2,8 +2,8 @@
 //! which subjects landed on the canvas. Deterministic: no clock, network, randomness or hash maps.
 
 use crate::blueprint::{
-    BLUEPRINT_SCHEMA, Blueprint, BpLayer, Canvas as BpCanvas, CreatureForm, Flags, Meta, Mode, Quality, Headwear, Held, Outfit, Plane, Pose, PropForm, Source,
-    is_slug,
+    BLUEPRINT_SCHEMA, Blueprint, BpLayer, Canvas as BpCanvas, CreatureForm, Flags, Headwear, Held,
+    Meta, Mode, Outfit, Plane, Pose, PropForm, Quality, Source, is_slug,
 };
 use crate::build::build_document;
 use crate::checks::{self, problem, with_set};
@@ -14,8 +14,8 @@ use crate::research::{Research, research_errors};
 use crate::rig::Rigged;
 use crate::staging;
 use crate::validate::validate;
-use kilnlight_core::compose::{MAX_SCALE, flatten, label_grid, scale};
 use kilnlight_core::color::Rgba8;
+use kilnlight_core::compose::{MAX_SCALE, flatten, label_grid, scale};
 use kilnlight_core::document::Document;
 use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::paths::safe_relative;
@@ -105,12 +105,37 @@ pub struct SceneItem {
     /// What the item rests on: another item's id, or `air`. Needed like `real_cm`.
     #[serde(default)]
     pub on: Option<String>,
-    /// Ids of items it must be in contact with.
+    /// What it must be in contact with: `item`, `item.part`, or `own-part on item.part` to have those parts measured,
+    /// such as `hand-near on table.top`.
     #[serde(default)]
     pub touches: Vec<String>,
     /// What posing a body did, set when the element file is read.
     #[serde(skip)]
     pub rigged: Option<Rigged>,
+}
+
+/// One entry of `touches`.
+pub(crate) struct Contact<'a> {
+    /// This item's part; `None` is its whole silhouette.
+    pub own: Option<&'a str>,
+    pub item: &'a str,
+    pub part: Option<&'a str>,
+}
+
+impl SceneItem {
+    pub(crate) fn contacts(&self) -> impl Iterator<Item = Contact<'_>> {
+        self.touches.iter().map(|t| {
+            let (own, to) = t
+                .split_once(" on ")
+                .map_or((None, t.trim()), |(a, b)| (Some(a.trim()), b.trim()));
+            let (item, part) = to.split_once('.').map_or((to, None), |(i, p)| (i, Some(p)));
+            Contact { own, item, part }
+        })
+    }
+
+    pub(crate) fn touches_item(&self, id: &str) -> bool {
+        self.contacts().any(|c| c.item == id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -379,11 +404,24 @@ pub fn plan_scene(
                     source,
                 };
                 // A drawn backdrop is scenery far away: it throws no shadow on the things in front of it.
-                if spec.look.is_some() && item.role == Role::Backdrop && matches!(layer.source, Source::Drawing(_)) {
+                if spec.look.is_some()
+                    && item.role == Role::Backdrop
+                    && matches!(layer.source, Source::Drawing(_))
+                {
                     layer.flags.casts_shadow.get_or_insert(false);
                     if let Source::Drawing(d) = &mut layer.source {
                         d.quiet = true;
                     }
+                }
+                // No lamp on the ground lights the sky, nor what is seen through a window; nothing throws a shadow there.
+                let window = item.role == Role::Backdrop
+                    && words(&item.subject).iter().any(|w| names(w, "window"));
+                if spec.look.is_some()
+                    && (window
+                        || matches!(layer.source, Source::Sky { .. } | Source::Skyline { .. }))
+                {
+                    layer.flags.no_point_light.get_or_insert(true);
+                    layer.flags.receives_shadow.get_or_insert(false);
                 }
                 match bp.layers.iter().position(|l| l.id == layer.id) {
                     Some(idx) => bp.layers[idx] = layer,
@@ -397,6 +435,7 @@ pub fn plan_scene(
     errors.extend(trait_errors(spec));
     errors.extend(research_errors(spec));
     errors.extend(staging::missing_errors(spec));
+    errors.extend(staging::contact_errors(spec));
     if !missing.is_empty() {
         errors.push(StudioError::new(
             "E_SCENE_NO_SOURCE",
@@ -461,7 +500,11 @@ pub fn check_scene(
     let doc = build_document(bp, assets).map_err(|e| vec![e])?;
     let image = lit_image(&doc).map_err(|e| vec![e])?;
     let soft = soft_pixels(&doc, bp);
-    let (mut staged, sized) = if spec.look.is_some() { staging::problems(spec, bp, &doc, &soft) } else { Default::default() };
+    let (mut staged, sized) = if spec.look.is_some() {
+        staging::problems(spec, bp, &doc, &soft)
+    } else {
+        Default::default()
+    };
     let main_depth = main_subject(spec, bp);
     let mut passed = true;
     let mut items = Vec::new();
@@ -491,7 +534,11 @@ pub fn check_scene(
                         "too_small"
                     } else if visible * 100 < opaque * floor {
                         "hidden"
-                    } else if item.role != Role::Backdrop && spread < MIN_ITEM_SPREAD && !see_through(item) && !silhouette {
+                    } else if item.role != Role::Backdrop
+                        && spread < MIN_ITEM_SPREAD
+                        && !see_through(item)
+                        && !silhouette
+                    {
                         "unreadable"
                     } else {
                         "ok"
@@ -501,7 +548,11 @@ pub fn check_scene(
             };
         let lost_why = lost_traits(&doc, &soft, spec, item, bp);
         let lost: Vec<&str> = lost_why.iter().map(|(name, _)| name.as_str()).collect();
-        let status = if status == "ok" && !lost.is_empty() { "missing_traits" } else { status };
+        let status = if status == "ok" && !lost.is_empty() {
+            "missing_traits"
+        } else {
+            status
+        };
         let mut row = json!({
             "id": item.id,
             "subject": item.subject,
@@ -539,29 +590,62 @@ pub fn check_scene(
             }
             if !lost.is_empty() {
                 let names = lost.join(", ");
-                let why: Vec<String> = lost_why.iter().map(|(name, parts)| format!("trait \"{name}\" does not show: {}", parts.join("; "))).collect();
-                problems.push(problem("missing_traits", &names, "traits", lost.len() as i64, 0, why.join(". ")));
+                let why: Vec<String> = lost_why
+                    .iter()
+                    .map(|(name, parts)| {
+                        format!("trait \"{name}\" does not show: {}", parts.join("; "))
+                    })
+                    .collect();
+                problems.push(problem(
+                    "missing_traits",
+                    &names,
+                    "traits",
+                    lost.len() as i64,
+                    0,
+                    why.join(". "),
+                ));
             }
-            problems.extend(staged.iter().filter(|(id, _)| *id == item.id).map(|(_, p)| p.clone()));
+            problems.extend(
+                staged
+                    .iter()
+                    .filter(|(id, _)| *id == item.id)
+                    .map(|(_, p)| p.clone()),
+            );
             let (faults, advice) = checks::geometry(item, (doc.width, doc.height));
             problems.extend(faults);
-            let sized = sized.iter().filter(|(id, _)| *id == item.id).map(|(_, p)| p.clone());
+            let sized = sized
+                .iter()
+                .filter(|(id, _)| *id == item.id)
+                .map(|(_, p)| p.clone());
             row["advice"] = advice.into_iter().chain(sized).collect::<Vec<_>>().into();
             if opaque > 0 {
-                problems.extend(checks::presence(item, (visible_h, painted_h), doc.height, weak));
+                problems.extend(checks::presence(
+                    item,
+                    (visible_h, painted_h),
+                    doc.height,
+                    weak,
+                ));
                 if let Some(idx) = doc.layers.iter().position(|l| l.name == item.id) {
                     if item.role == Role::Backdrop {
                         problems.extend(weather(item, spec, &doc, &soft, idx));
                     } else if !see_through(item) && !doc.layers[idx].is_emissive {
                         // Inside the outline only: ink lines are not a tone of the form.
                         let lumas = inner_lumas(&doc, &soft, idx, &image);
-                        let depth = bp.layers.iter().find(|l| l.id == item.id).map_or(0, BpLayer::effective_depth);
+                        let depth = bp
+                            .layers
+                            .iter()
+                            .find(|l| l.id == item.id)
+                            .map_or(0, BpLayer::effective_depth);
                         let behind = main_depth.is_some_and(|m| depth >= m.saturating_add(60));
                         problems.extend(checks::flat_tones(item, behind, lumas));
                     }
                 }
                 if matches!(item.role, Role::Character | Role::Creature) {
-                    living.push((visible_h, item.id.as_str(), staging::body(item).map_or(1, |b| b.h)));
+                    living.push((
+                        visible_h,
+                        item.id.as_str(),
+                        staging::body(item).map_or(1, |b| b.h),
+                    ));
                 }
             }
             if status == "ok" {
@@ -607,16 +691,31 @@ pub fn check_scene(
                 bp.layers.iter().any(|b| {
                     b.id == l.name
                         && (matches!(b.source, Source::Sky { .. })
-                            || b.plane == Plane::SkyBackdrop && matches!(b.source, Source::Drawing(_)))
+                            || b.plane == Plane::SkyBackdrop
+                                && matches!(b.source, Source::Drawing(_)))
                 })
             })
             .collect();
-        let top = |x, y| doc.layers.iter().rposition(|l| l.visible && is_opaque(&l.pixels, x, y));
+        let top = |x, y| {
+            doc.layers
+                .iter()
+                .rposition(|l| l.visible && is_opaque(&l.pixels, x, y))
+        };
         let owner = |x, y| {
             let name = doc.layers[top(x, y)?].name.as_str();
-            Some((name, spec.items.iter().any(|i| i.id == name && i.role == Role::Backdrop)))
+            Some((
+                name,
+                spec.items
+                    .iter()
+                    .any(|i| i.id == name && i.role == Role::Backdrop),
+            ))
         };
-        let composition = checks::composition(&image, living.iter().copied().max_by_key(|l| l.0), |x, y| top(x, y).is_some_and(|i| sky[i]), owner);
+        let composition = checks::composition(
+            &image,
+            living.iter().copied().max_by_key(|l| l.0),
+            |x, y| top(x, y).is_some_and(|i| sky[i]),
+            owner,
+        );
         let mut advice: Vec<Value> = Vec::new();
         for row in report["items"].as_array().into_iter().flatten() {
             for a in row["advice"].as_array().into_iter().flatten() {
@@ -641,11 +740,17 @@ pub fn check_scene(
 /// What to do after this check, for the agent that just read it.
 fn next_step(report: &Value) -> String {
     if report["passed"] == true {
-        return "PASSED. Run preview, have a new stranger name the picture, then critic gate.".into();
+        return "PASSED. Run preview, have a new stranger name the picture, then critic gate."
+            .into();
     }
     let first = report["problems"][0]["check"].as_str().map_or_else(
         || "the statuses that are not `ok`".to_string(),
-        |check| format!("problem 1 ({check} of {})", report["problems"][0]["item"].as_str().unwrap_or("scene")),
+        |check| {
+            format!(
+                "problem 1 ({check} of {})",
+                report["problems"][0]["item"].as_str().unwrap_or("scene")
+            )
+        },
     );
     format!("NOT FINISHED. Fix {first}, then scene plan, run preview and scene check again.")
 }
@@ -659,7 +764,12 @@ pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioEr
             base_from_look(spec).expect("the look was just checked")
         }
         None => {
-            return Err(vec![StudioError::new("E_SCENE_LOOK", "/look", "one item can only be planned from a `look`", "add `look` to the scene, or pass --blueprint instead of --item")]);
+            return Err(vec![StudioError::new(
+                "E_SCENE_LOOK",
+                "/look",
+                "one item can only be planned from a `look`",
+                "add `look` to the scene, or pass --blueprint instead of --item",
+            )]);
         }
     };
     let bp = plan_scene(spec, &base, None)?;
@@ -674,6 +784,14 @@ pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioEr
         .collect();
     row["status"] = problems.first().map_or(json!("ok"), |p| p["check"].clone());
     row["problems"] = problems.into();
+    if let Some(rig) = &spec.items[0].rigged {
+        row["ends"] = rig
+            .ends
+            .iter()
+            .map(|e| (e.name.clone(), json!(e.at)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
     if let Some(advice) = row["advice"].as_array_mut() {
         advice.extend(checks::repeats(&spec.items));
     }
@@ -682,7 +800,14 @@ pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioEr
 
 /// Every problem of the report in one list, most important first, and a one-line count.
 fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
-    const RANK: &[&str] = &["composition", "order", "scale", "unsupported", "apart", "drawing"];
+    const RANK: &[&str] = &[
+        "composition",
+        "order",
+        "scale",
+        "unsupported",
+        "apart",
+        "drawing",
+    ];
     let mut all: Vec<(usize, Value)> = Vec::new();
     let mut add = |id: &str, mut p: Value| {
         let rank = match p["check"].as_str().unwrap_or_default() {
@@ -696,21 +821,44 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
         p["item"] = id.into();
         all.push((rank, p));
     };
-    for p in report["composition"]["problems"].as_array().into_iter().flatten() {
+    for p in report["composition"]["problems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         add("scene", p.clone());
     }
     let brief = &report["brief"];
-    let words = |v: &Value| v.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+    let words = |v: &Value| {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     match brief["status"].as_str() {
-        Some("missing_subjects") => add("scene", json!({"check": "brief", "message": format!(
-            "the brief names {} and no item shows it: add the item, or list the word in `omit`", words(&brief["missing_subjects"]))})),
-        Some("unexplained_words") => add("scene", json!({"check": "brief", "message": format!(
-            "no item covers the brief words {}: add an item, or say in `expressed` how the scene shows each", words(&brief["unclaimed_words"]))})),
+        Some("missing_subjects") => add(
+            "scene",
+            json!({"check": "brief", "message": format!(
+            "the brief names {} and no item shows it: add the item, or list the word in `omit`", words(&brief["missing_subjects"]))}),
+        ),
+        Some("unexplained_words") => add(
+            "scene",
+            json!({"check": "brief", "message": format!(
+            "no item covers the brief words {}: add an item, or say in `expressed` how the scene shows each", words(&brief["unclaimed_words"]))}),
+        ),
         _ => {}
     }
     match report["tone"]["status"].as_str() {
-        Some("too_dark") => add("scene", json!({"check": "tone", "message": "the picture is too dark: raise look.lighting.ambient, or use lighter materials"})),
-        Some("low_contrast") => add("scene", json!({"check": "tone", "message": "the picture has too little contrast: give the subject a much lighter or darker material than what is behind it"})),
+        Some("too_dark") => add(
+            "scene",
+            json!({"check": "tone", "message": "the picture is too dark: raise look.lighting.ambient, or use lighter materials"}),
+        ),
+        Some("low_contrast") => add(
+            "scene",
+            json!({"check": "tone", "message": "the picture has too little contrast: give the subject a much lighter or darker material than what is behind it"}),
+        ),
         _ => {}
     }
     for (id, p) in loose {
@@ -745,14 +893,19 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
 fn soft_pixels(doc: &Document, bp: &Blueprint) -> Vec<Vec<bool>> {
     doc.layers
         .iter()
-        .map(|l| match bp.layers.iter().find(|b| b.id == l.name).map(|b| &b.source) {
-            // A shadow is translucent: it hides nothing.
-            Some(Source::GroundShadow { .. }) => vec![true; (doc.width * doc.height) as usize],
-            Some(Source::Drawing(d)) if d.parts.iter().any(|p| p.cover.is_some()) => {
-                drawing::cells(doc.width, doc.height, d, light_side(bp)).iter().map(|c| c.is_some_and(|c| c.soft)).collect()
-            }
-            _ => Vec::new(),
-        })
+        .map(
+            |l| match bp.layers.iter().find(|b| b.id == l.name).map(|b| &b.source) {
+                // A shadow is translucent: it hides nothing.
+                Some(Source::GroundShadow { .. }) => vec![true; (doc.width * doc.height) as usize],
+                Some(Source::Drawing(d)) if d.parts.iter().any(|p| p.cover.is_some()) => {
+                    drawing::cells(doc.width, doc.height, d, light_side(bp))
+                        .iter()
+                        .map(|c| c.is_some_and(|c| c.soft))
+                        .collect()
+                }
+                _ => Vec::new(),
+            },
+        )
         .collect()
 }
 
@@ -765,7 +918,11 @@ fn see_through(item: &SceneItem) -> bool {
 fn inner_lumas(doc: &Document, soft: &[Vec<bool>], idx: usize, image: &PixelBuffer) -> Vec<u32> {
     let own = &doc.layers[idx].pixels;
     let inner = |x: u32, y: u32| {
-        x > 0 && y > 0 && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].iter().all(|&(x, y)| is_opaque(own, x, y))
+        x > 0
+            && y > 0
+            && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                .iter()
+                .all(|&(x, y)| is_opaque(own, x, y))
     };
     (0..doc.height)
         .flat_map(|y| (0..doc.width).map(move |x| (x, y)))
@@ -775,24 +932,46 @@ fn inner_lumas(doc: &Document, soft: &[Vec<bool>], idx: usize, image: &PixelBuff
 }
 
 /// A weather or dust backdrop on `lighting_fx` painted solid over much of the picture or of a subject.
-fn weather(item: &SceneItem, spec: &SceneSpec, doc: &Document, soft: &[Vec<bool>], idx: usize) -> Option<Value> {
+fn weather(
+    item: &SceneItem,
+    spec: &SceneSpec,
+    doc: &Document,
+    soft: &[Vec<bool>],
+    idx: usize,
+) -> Option<Value> {
     if item.plane != Plane::LightingFx || !matches!(item.source, Some(Source::Drawing(_))) {
         return None;
     }
     let solid = |x: u32, y: u32| {
-        is_opaque(&doc.layers[idx].pixels, x, y) && !soft[idx].get((y * doc.width + x) as usize).is_some_and(|&s| s)
+        is_opaque(&doc.layers[idx].pixels, x, y)
+            && !soft[idx]
+                .get((y * doc.width + x) as usize)
+                .is_some_and(|&s| s)
     };
     let pixels = || (0..doc.height).flat_map(|y| (0..doc.width).map(move |x| (x, y)));
-    let low = pixels().filter(|&(x, y)| y >= doc.height / 2 && solid(x, y)).count();
+    let low = pixels()
+        .filter(|&(x, y)| y >= doc.height / 2 && solid(x, y))
+        .count();
     let lower = low * 100 / (doc.width * (doc.height - doc.height / 2)) as usize;
     let hidden = spec
         .items
         .iter()
         .filter(|i| i.role != Role::Backdrop)
-        .filter_map(|i| doc.layers.iter().position(|l| l.name == i.id).filter(|&l| l < idx).map(|l| (i, l)))
+        .filter_map(|i| {
+            doc.layers
+                .iter()
+                .position(|l| l.name == i.id)
+                .filter(|&l| l < idx)
+                .map(|l| (i, l))
+        })
         .map(|(i, l)| {
-            let own: Vec<(u32, u32)> = pixels().filter(|&(x, y)| is_opaque(&doc.layers[l].pixels, x, y)).collect();
-            (own.iter().filter(|&&(x, y)| solid(x, y)).count() * 100 / own.len().max(1), i.id.as_str())
+            let own: Vec<(u32, u32)> = pixels()
+                .filter(|&(x, y)| is_opaque(&doc.layers[l].pixels, x, y))
+                .collect();
+            (
+                own.iter().filter(|&&(x, y)| solid(x, y)).count() * 100 / own.len().max(1),
+                i.id.as_str(),
+            )
         })
         .max()
         .unwrap_or((0, ""));
@@ -802,15 +981,28 @@ fn weather(item: &SceneItem, spec: &SceneSpec, doc: &Document, soft: &[Vec<bool>
 /// Depth of the tallest character, else of the tallest creature.
 fn main_subject(spec: &SceneSpec, bp: &Blueprint) -> Option<u8> {
     let of = |role: Role| {
-        let tallest = spec.items.iter().filter(|i| i.role == role).max_by_key(|i| staging::body(i).map(|b| b.h));
-        tallest.and_then(|i| bp.layers.iter().find(|l| l.id == i.id)).map(BpLayer::effective_depth)
+        let tallest = spec
+            .items
+            .iter()
+            .filter(|i| i.role == role)
+            .max_by_key(|i| staging::body(i).map(|b| b.h));
+        tallest
+            .and_then(|i| bp.layers.iter().find(|l| l.id == i.id))
+            .map(BpLayer::effective_depth)
     };
     of(Role::Character).or_else(|| of(Role::Creature))
 }
 
 /// How to show a covered item: `(advice, field to set, value)`. A sideways step keeps its ground and hides
 /// nothing in front of it, so that comes first.
-fn uncover(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, bp: &Blueprint, item: &SceneItem, idx: usize) -> (String, &'static str, Value) {
+fn uncover(
+    doc: &Document,
+    soft: &[Vec<bool>],
+    spec: &SceneSpec,
+    bp: &Blueprint,
+    item: &SceneItem,
+    idx: usize,
+) -> (String, &'static str, Value) {
     let (w, h) = (i64::from(doc.width), i64::from(doc.height));
     let solid = |l: usize, x: i64, y: i64| {
         doc.layers[l].visible
@@ -818,20 +1010,29 @@ fn uncover(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, bp: &Blueprint,
             && !soft[l].get((y * w + x) as usize).is_some_and(|&s| s)
     };
     let pixels = || (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
-    let own: Vec<(i64, i64)> = pixels().filter(|&(x, y)| is_opaque(&doc.layers[idx].pixels, x as u32, y as u32)).collect();
+    let own: Vec<(i64, i64)> = pixels()
+        .filter(|&(x, y)| is_opaque(&doc.layers[idx].pixels, x as u32, y as u32))
+        .collect();
     let front = idx + 1..doc.layers.len();
     let on_it = |l: usize| own.iter().filter(|&&(x, y)| solid(l, x, y)).count();
-    let Some(cover) = front.clone().max_by_key(|&l| on_it(l)) else { return ("move it".into(), "at", Value::Null) };
+    let Some(cover) = front.clone().max_by_key(|&l| on_it(l)) else {
+        return ("move it".into(), "at", Value::Null);
+    };
     let name = &doc.layers[cover].name;
-    let covered: Vec<bool> = pixels().map(|(x, y)| front.clone().any(|l| solid(l, x, y))).collect();
+    let covered: Vec<bool> = pixels()
+        .map(|(x, y)| front.clone().any(|l| solid(l, x, y)))
+        .collect();
     // It may not leave what it stands on, nor what stands on it. What it touches it must still overlap.
     let find = |id: &str| spec.items.iter().find(|i| i.id == id);
     let scenery = |id: &String| find(id).is_none_or(|i| i.role == Role::Backdrop);
-    let free = item.on.iter().all(scenery) && !spec.items.iter().any(|i| i.on.as_ref() == Some(&item.id));
+    let free =
+        item.on.iter().all(scenery) && !spec.items.iter().any(|i| i.on.as_ref() == Some(&item.id));
     let touching: Vec<usize> = spec
         .items
         .iter()
-        .filter(|i| i.role != Role::Backdrop && (item.touches.contains(&i.id) || i.touches.contains(&item.id)))
+        .filter(|i| {
+            i.role != Role::Backdrop && (item.touches_item(&i.id) || i.touches_item(&item.id))
+        })
         .filter_map(|i| doc.layers.iter().position(|l| l.name == i.id))
         .collect();
     // Nor may it hide what is behind it there.
@@ -840,29 +1041,64 @@ fn uncover(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, bp: &Blueprint,
         .map(|l| (l, pixels().filter(|&(x, y)| solid(l, x, y)).count()))
         .collect();
     let shows = |dx: i64| {
-        let on: Vec<_> = own.iter().map(|&(x, y)| (x + dx, y)).filter(|&(x, _)| x >= 0 && x < w).collect();
-        let open = on.iter().filter(|&&(x, y)| !covered[(y * w + x) as usize]).count();
+        let on: Vec<_> = own
+            .iter()
+            .map(|&(x, y)| (x + dx, y))
+            .filter(|&(x, _)| x >= 0 && x < w)
+            .collect();
+        let open = on
+            .iter()
+            .filter(|&&(x, y)| !covered[(y * w + x) as usize])
+            .count();
         on.len() * 100 >= own.len() * 95
             && open * 100 >= own.len() * 60
-            && touching.iter().all(|&l| on.iter().any(|&(x, y)| solid(l, x, y)))
-            && behind.iter().all(|&(l, all)| on.iter().filter(|&&(x, y)| solid(l, x, y)).count() * 100 <= all * 30)
+            && touching
+                .iter()
+                .all(|&l| on.iter().any(|&(x, y)| solid(l, x, y)))
+            && behind.iter().all(|&(l, all)| {
+                on.iter().filter(|&&(x, y)| solid(l, x, y)).count() * 100 <= all * 30
+            })
     };
-    let step = (1..w).flat_map(|d| [-d, d]).find(|&dx| shows(dx)).filter(|_| free && item.role != Role::Backdrop);
+    let step = (1..w)
+        .flat_map(|d| [-d, d])
+        .find(|&dx| shows(dx))
+        .filter(|_| free && item.role != Role::Backdrop);
     if let (Some(dx), Some(b)) = (step, staging::body(item)) {
         if b.x + dx >= 0 {
-            return (format!("{name} covers it: set at to [{}, {}]", b.x + dx, b.y), "at", json!([b.x + dx, b.y]));
+            return (
+                format!("{name} covers it: set at to [{}, {}]", b.x + dx, b.y),
+                "at",
+                json!([b.x + dx, b.y]),
+            );
         }
     }
     let living = find(name).is_some_and(|i| matches!(i.role, Role::Character | Role::Creature));
-    let depth = bp.layers.iter().find(|l| &l.id == name).map_or(0, BpLayer::effective_depth);
-    let front_most = front.filter(|&l| on_it(l) > 0).filter_map(|l| bp.layers.iter().find(|b| b.id == doc.layers[l].name)).map(BpLayer::effective_depth).min().unwrap_or(depth);
+    let depth = bp
+        .layers
+        .iter()
+        .find(|l| &l.id == name)
+        .map_or(0, BpLayer::effective_depth);
+    let front_most = front
+        .filter(|&l| on_it(l) > 0)
+        .filter_map(|l| bp.layers.iter().find(|b| b.id == doc.layers[l].name))
+        .map(BpLayer::effective_depth)
+        .min()
+        .unwrap_or(depth);
     // In front, it would hide the other one instead.
     let other = pixels().filter(|&(x, y)| solid(cover, x, y)).count();
     let swaps = on_it(cover) * 100 > other * 50;
     if living || swaps || front_most == 0 || item.role == Role::Backdrop {
-        return (format!("{name} covers it: move or shrink one of them so that they stand side by side"), "at", Value::Null);
+        return (
+            format!("{name} covers it: move or shrink one of them so that they stand side by side"),
+            "at",
+            Value::Null,
+        );
     }
-    (format!("{name} covers it: set depth to {}", front_most - 1), "depth", (front_most - 1).into())
+    (
+        format!("{name} covers it: set depth to {}", front_most - 1),
+        "depth",
+        (front_most - 1).into(),
+    )
 }
 
 fn visible_height(doc: &Document, soft: &[Vec<bool>], idx: usize) -> u32 {
@@ -881,8 +1117,17 @@ pub fn base_from_look(spec: &SceneSpec) -> Option<Blueprint> {
     let (palette, glow) = look.palette("scene-look").ok()?;
     Some(Blueprint {
         schema: BLUEPRINT_SCHEMA,
-        meta: Meta { title: spec.title.clone(), prompt: spec.brief.clone(), mode: Mode::Autopilot, seed: look.seed },
-        canvas: BpCanvas { width: look.canvas[0], height: look.canvas[1], export_scale: 3 },
+        meta: Meta {
+            title: spec.title.clone(),
+            prompt: spec.brief.clone(),
+            mode: Mode::Autopilot,
+            seed: look.seed,
+        },
+        canvas: BpCanvas {
+            width: look.canvas[0],
+            height: look.canvas[1],
+            export_scale: 3,
+        },
         palette,
         layers: Vec::new(),
         lighting: look.lights(&glow),
@@ -896,15 +1141,26 @@ pub fn base_from_look(spec: &SceneSpec) -> Option<Blueprint> {
 pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, StudioError> {
     // Wide enough for a full-canvas drawing, so nothing is cut off on ordinary canvases.
     let side = bp.canvas.width.max(bp.canvas.height).clamp(200, 480);
-    let fail = |e: String| StudioError::new("E_SCENE_SHEET", "", e, "shrink `look.canvas` or the drawing, and report this message: the sheet itself could not be laid out");
+    let fail = |e: String| {
+        StudioError::new(
+            "E_SCENE_SHEET",
+            "",
+            e,
+            "shrink `look.canvas` or the drawing, and report this message: the sheet itself could not be laid out",
+        )
+    };
     let doc = build_document(bp, None)?;
     let mut tiles = Vec::new();
     for item in &spec.items {
         if !matches!(item.source, Some(Source::Drawing(_))) {
             continue;
         }
-        let Some(layer) = doc.layers.iter().find(|l| l.name == item.id) else { continue };
-        let Some((x0, y0, x1, y1)) = opaque_box(&layer.pixels) else { continue };
+        let Some(layer) = doc.layers.iter().find(|l| l.name == item.id) else {
+            continue;
+        };
+        let Some((x0, y0, x1, y1)) = opaque_box(&layer.pixels) else {
+            continue;
+        };
         let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
         // Never shrunk: shrinking would hide pixel faults. Only canvases over 480 pixels can crop.
         let (cw, ch) = (w.min(side), h.min(side));
@@ -914,7 +1170,16 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
             for y in 0..ch {
                 for x in 0..cw {
                     if let Some(p) = layer.pixels.get(x0 + x, y0 + y).filter(|p| p.a != 0) {
-                        let p = if solid { Rgba8 { r: 240, g: 240, b: 240, a: 255 } } else { p };
+                        let p = if solid {
+                            Rgba8 {
+                                r: 240,
+                                g: 240,
+                                b: 240,
+                                a: 255,
+                            }
+                        } else {
+                            p
+                        };
                         let _ = crop.set(x, y, p);
                     }
                 }
@@ -929,11 +1194,23 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
                     }
                 }
             }
-            tiles.push((if solid { "SHAPE".to_string() } else { item.id.clone() }, tile));
+            tiles.push((
+                if solid {
+                    "SHAPE".to_string()
+                } else {
+                    item.id.clone()
+                },
+                tile,
+            ));
         }
     }
     if tiles.is_empty() {
-        return Err(StudioError::new("E_SCENE_SHEET", "", "no item has a drawing with a painted pixel", "give at least one item a `drawing` source with parts inside the canvas"));
+        return Err(StudioError::new(
+            "E_SCENE_SHEET",
+            "",
+            "no item has a drawing with a painted pixel",
+            "give at least one item a `drawing` source with parts inside the canvas",
+        ));
     }
     label_grid(&tiles, 4).map_err(|e| fail(e.to_string()))
 }
@@ -974,12 +1251,20 @@ fn trait_errors(spec: &SceneSpec) -> Vec<StudioError> {
             ));
         }
         for t in &item.traits {
-            let unknown: Vec<&str> = t.parts.iter().filter(|p| !parts.iter().any(|q| &q.id == *p)).map(String::as_str).collect();
+            let unknown: Vec<&str> = t
+                .parts
+                .iter()
+                .filter(|p| !parts.iter().any(|q| &q.id == *p))
+                .map(String::as_str)
+                .collect();
             if t.parts.is_empty() || !unknown.is_empty() {
                 e.push(StudioError::new(
                     "E_SCENE_TRAITS",
                     &path,
-                    format!("trait {:?} of {:?} needs parts that exist in its drawing; unknown: {:?}", t.name, item.id, unknown),
+                    format!(
+                        "trait {:?} of {:?} needs parts that exist in its drawing; unknown: {:?}",
+                        t.name, item.id, unknown
+                    ),
                     "name part ids from this item's drawing",
                 ));
             }
@@ -995,10 +1280,17 @@ const TRAIT_PX: usize = 3;
 /// A part shows with 3 visible pixels. In a scene with a `look`, a coat or texture also shows through what is
 /// painted on top of it: parts clipped to it, and a quarter of its area under parts of the same material; and
 /// of 4 or more parts (a flock, a set of bars) half are enough.
-fn lost_traits(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, item: &SceneItem, bp: &Blueprint) -> Vec<(String, Vec<String>)> {
-    let (Some(Source::Drawing(d)), Some(idx)) =
-        (&item.source, doc.layers.iter().position(|l| l.name == item.id))
-    else {
+fn lost_traits(
+    doc: &Document,
+    soft: &[Vec<bool>],
+    spec: &SceneSpec,
+    item: &SceneItem,
+    bp: &Blueprint,
+) -> Vec<(String, Vec<String>)> {
+    let (Some(Source::Drawing(d)), Some(idx)) = (
+        &item.source,
+        doc.layers.iter().position(|l| l.name == item.id),
+    ) else {
         return Vec::new();
     };
     let light = light_side(bp);
@@ -1016,13 +1308,26 @@ fn lost_traits(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, item: &Scen
     // Everything the part would paint on its own, clip included.
     let footprint = |n: usize| -> Vec<usize> {
         let mut keep = vec![n];
-        while let Some(c) = d.parts[keep[0]].clip.as_ref().and_then(index).filter(|c| !keep.contains(c)) {
+        while let Some(c) = d.parts[keep[0]]
+            .clip
+            .as_ref()
+            .and_then(index)
+            .filter(|c| !keep.contains(c))
+        {
             keep.insert(0, c);
         }
-        let alone = crate::blueprint::Drawing { outline: false, parts: keep.iter().map(|&k| d.parts[k].clone()).collect(), ..d.clone() };
+        let alone = crate::blueprint::Drawing {
+            outline: false,
+            parts: keep.iter().map(|&k| d.parts[k].clone()).collect(),
+            ..d.clone()
+        };
         let own = keep.len() - 1;
         let all = drawing::cells(doc.width, doc.height, &alone, light);
-        all.iter().enumerate().filter(|(_, c)| c.is_some_and(|c| usize::from(c.part) == own)).map(|(i, _)| i).collect()
+        all.iter()
+            .enumerate()
+            .filter(|(_, c)| c.is_some_and(|c| usize::from(c.part) == own))
+            .map(|(i, _)| i)
+            .collect()
     };
     let through = |n: usize| {
         let clipped = |mut q: usize| loop {
@@ -1036,7 +1341,13 @@ fn lost_traits(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, item: &Scen
         let mut marks = 0;
         let mut alike = 0;
         for &i in &own {
-            let Some(q) = cells[i].filter(|c| c.body).map(|c| usize::from(c.part)).filter(|_| sees(i)) else { continue };
+            let Some(q) = cells[i]
+                .filter(|c| c.body)
+                .map(|c| usize::from(c.part))
+                .filter(|_| sees(i))
+            else {
+                continue;
+            };
             marks += usize::from(q == n || clipped(q));
             alike += usize::from(q == n || d.parts[q].ramp == d.parts[n].ramp);
         }
@@ -1058,10 +1369,26 @@ fn lost_traits(doc: &Document, soft: &[Vec<bool>], spec: &SceneSpec, item: &Scen
         if look {
             why.extend(missing.iter().take(3).filter_map(|id| {
                 let n = index(id)?;
-                Some(why_lost(doc, soft, spec, item, bp, (idx, d, n), (&footprint(n), &cells), seen[n]))
+                Some(why_lost(
+                    doc,
+                    soft,
+                    spec,
+                    item,
+                    bp,
+                    (idx, d, n),
+                    (&footprint(n), &cells),
+                    seen[n],
+                ))
             }));
             if missing.len() > 3 {
-                why.push(format!("the same for {}", missing[3..].iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
+                why.push(format!(
+                    "the same for {}",
+                    missing[3..]
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
             }
         }
         out.push((t.name.clone(), why));
@@ -1076,7 +1403,9 @@ fn free_spot(doc: &Document, soft: &[Vec<bool>], idx: usize, own: &[usize]) -> O
         .map(|i| {
             let (x, y) = (i as u32 % doc.width, i as u32 / doc.width);
             !(idx + 1..doc.layers.len()).any(|l| {
-                doc.layers[l].visible && is_opaque(&doc.layers[l].pixels, x, y) && !soft[l].get(i).is_some_and(|&s| s)
+                doc.layers[l].visible
+                    && is_opaque(&doc.layers[l].pixels, x, y)
+                    && !soft[l].get(i).is_some_and(|&s| s)
             })
         })
         .collect();
@@ -1087,7 +1416,9 @@ fn free_spot(doc: &Document, soft: &[Vec<bool>], idx: usize, own: &[usize]) -> O
         };
         own.iter().filter(ok).count() * 10 >= own.len() * 9
     };
-    let mut steps: Vec<(i64, i64)> = (-48..=48).flat_map(|dy| (-48..=48).map(move |dx| (dx, dy))).collect();
+    let mut steps: Vec<(i64, i64)> = (-48..=48)
+        .flat_map(|dy| (-48..=48).map(move |dx| (dx, dy)))
+        .collect();
     steps.sort_by_key(|(dx, dy)| dx * dx + dy * dy);
     steps.into_iter().find(|&(dx, dy)| free(dx, dy))
 }
@@ -1109,28 +1440,53 @@ fn why_lost(
     // Lengths are told in the units the artist writes.
     let fine = item.rigged.as_ref().map_or(1, |r| r.fine.max(1));
     // The part alone, without its clip and without the canvas edge.
-    let free = crate::blueprint::Part { clip: None, ..part.clone() };
-    let (whole, w, _, x0, y0) = drawing::whole(&crate::blueprint::Drawing { outline: false, parts: vec![free], ..d.clone() });
+    let free = crate::blueprint::Part {
+        clip: None,
+        ..part.clone()
+    };
+    let (whole, w, _, x0, y0) = drawing::whole(&crate::blueprint::Drawing {
+        outline: false,
+        parts: vec![free],
+        ..d.clone()
+    });
     let spots: Vec<(i64, i64)> = whole
         .iter()
         .enumerate()
         .filter(|(_, c)| c.is_some())
-        .map(|(i, _)| (i64::from(x0) + i64::from(i as u32 % w), i64::from(y0) + i64::from(i as u32 / w)))
+        .map(|(i, _)| {
+            (
+                i64::from(x0) + i64::from(i as u32 % w),
+                i64::from(y0) + i64::from(i as u32 / w),
+            )
+        })
         .collect();
-    let count = |own: usize| format!("part {id}: {own} px drawn, {seen} visible, {TRAIT_PX} needed");
+    let count =
+        |own: usize| format!("part {id}: {own} px drawn, {seen} visible, {TRAIT_PX} needed");
     if spots.len() < TRAIT_PX {
         let units = (3 * i64::from(d.grid) / fine + i64::from(d.h) - 1) / i64::from(d.h.max(1));
-        return format!("{}. It is too small at h {}: make it at least {units} x {units} grid units", count(own.len()), d.h);
+        return format!(
+            "{}. It is too small at h {}: make it at least {units} x {units} grid units",
+            count(own.len()),
+            d.h
+        );
     }
     let mid = |v: fn(&(i64, i64)) -> i64| spots.iter().map(v).sum::<i64>() / spots.len() as i64;
     let at = format!("at canvas [{}, {}]", mid(|p| p.0), mid(|p| p.1));
-    let inside = |p: &&(i64, i64)| p.0 >= 0 && p.1 >= 0 && p.0 < i64::from(doc.width) && p.1 < i64::from(doc.height);
+    let inside = |p: &&(i64, i64)| {
+        p.0 >= 0 && p.1 >= 0 && p.0 < i64::from(doc.width) && p.1 < i64::from(doc.height)
+    };
     if spots.iter().filter(inside).count() < TRAIT_PX {
-        return format!("{}. It lies outside the canvas, {at}: move the part or the item inwards", count(own.len()));
+        return format!(
+            "{}. It lies outside the canvas, {at}: move the part or the item inwards",
+            count(own.len())
+        );
     }
     if own.len() < TRAIT_PX {
         let clip = part.clip.as_deref().unwrap_or_default();
-        return format!("{}. Its `clip` cuts it away, for it lies beside part {clip}, {at}: move its points onto {clip}, or remove the `clip`", count(own.len()));
+        return format!(
+            "{}. Its `clip` cuts it away, for it lies beside part {clip}, {at}: move its points onto {clip}, or remove the `clip`",
+            count(own.len())
+        );
     }
     // What is on top, most pixels first: a part of the same drawing, or another item.
     let mut by_part: BTreeMap<usize, usize> = BTreeMap::new();
@@ -1141,7 +1497,9 @@ fn why_lost(
             Some(q) if q != n => *by_part.entry(q).or_default() += 1,
             _ => {
                 let over = |l: &usize| {
-                    doc.layers[*l].visible && is_opaque(&doc.layers[*l].pixels, x, y) && !soft[*l].get(i).is_some_and(|&s| s)
+                    doc.layers[*l].visible
+                        && is_opaque(&doc.layers[*l].pixels, x, y)
+                        && !soft[*l].get(i).is_some_and(|&s| s)
                 };
                 if let Some(l) = (idx + 1..doc.layers.len()).rev().find(over) {
                     *by_layer.entry(l).or_default() += 1;
@@ -1156,27 +1514,53 @@ fn why_lost(
         let fix = match free_spot(doc, soft, idx, own) {
             Some((dx, dy)) => {
                 // In the drawing's own units; a flipped one counts `u` the other way.
-                let unit = |px: i64| (px * i64::from(d.grid) / fine + px.signum() * i64::from(d.h) / 2) / i64::from(d.h.max(1));
+                let unit = |px: i64| {
+                    (px * i64::from(d.grid) / fine + px.signum() * i64::from(d.h) / 2)
+                        / i64::from(d.h.max(1))
+                };
                 let u = unit(dx) * if d.flip { -1 } else { 1 };
-                format!("move {id}, with the hand or limb that carries it, by {u} in u and {} in v ({dx} px across, {dy} px down)", unit(dy))
+                format!(
+                    "move {id}, with the hand or limb that carries it, by {u} in u and {} in v ({dx} px across, {dy} px down)",
+                    unit(dy)
+                )
             }
             None => uncover(doc, soft, spec, bp, item, idx).0,
         };
-        return format!("{}. Item {front} is in front of it, {at}: {fix}", count(own.len()));
+        return format!(
+            "{}. Item {front} is in front of it, {at}: {fix}",
+            count(own.len())
+        );
     }
     let Some((q, _)) = inner else {
-        return format!("{}. Only its dark outline shows, {at}: make it 3 or more px wide", count(own.len()));
+        return format!(
+            "{}. Only its dark outline shows, {at}: make it 3 or more px wide",
+            count(own.len())
+        );
     };
     let over = &d.parts[q].id;
-    let plan = item.rigged.as_ref().and_then(|_| crate::research::PLANS.iter().find(|(p, _)| item.research.as_ref().is_some_and(|r| r.plan == *p)));
-    let in_plan = |id: &str| plan.is_some_and(|(_, text)| text.contains(&format!("\"id\": \"{id}\"")) || text.contains(&format!("\"id\":\"{id}\"")));
+    let plan = item.rigged.as_ref().and_then(|_| {
+        crate::research::PLANS
+            .iter()
+            .find(|(p, _)| item.research.as_ref().is_some_and(|r| r.plan == *p))
+    });
+    let in_plan = |id: &str| {
+        plan.is_some_and(|(_, text)| {
+            text.contains(&format!("\"id\": \"{id}\""))
+                || text.contains(&format!("\"id\":\"{id}\""))
+        })
+    };
     let fix = match (plan.is_some(), in_plan(id), in_plan(over)) {
         (false, ..) => format!("move {id} after {over} in `parts`"),
         (true, _, false) => format!("give {over} \"behind\": \"{id}\", or make it smaller"),
-        (true, false, true) => format!("remove `behind` from {id}, and write its points around the rest point of its `on` joint"),
+        (true, false, true) => format!(
+            "remove `behind` from {id}, and write its points around the rest point of its `on` joint"
+        ),
         (true, true, true) => format!("change the pose so that {over} leaves it free"),
     };
-    format!("{}. Part {over} is painted over it, {at}: {fix}", count(own.len()))
+    format!(
+        "{}. Part {over} is painted over it, {at}: {fix}",
+        count(own.len())
+    )
 }
 
 /// Resolves one item to a source. `Ok(None)` means missing. `Err` means the catalog needs a field.

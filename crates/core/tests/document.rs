@@ -357,3 +357,25 @@ fn emissive_indices_must_name_opaque_palette_entries() {
         "{msg}"
     );
 }
+
+#[test]
+fn a_tint_must_use_palette_colours() {
+    let mut doc = ramp_doc("grey", vec![0, 1]);
+    let white = doc.palette.colors()[0];
+    let last = doc.palette.colors().len() as u8;
+    let tint = |near| kilnlight_core::lights::RampTint {
+        ramp: "grey".into(),
+        light: white,
+        near,
+        far: vec![],
+    };
+    doc.lights.tints = vec![tint(vec![0, 1])];
+    let json = doc.to_json();
+    assert_eq!(
+        Document::from_json(&json).unwrap().lights.tints,
+        doc.lights.tints
+    );
+    doc.lights.tints = vec![tint(vec![0, last])];
+    let err = Document::from_json(&doc.to_json()).unwrap_err();
+    assert!(err.to_string().contains("grey"), "{err}");
+}

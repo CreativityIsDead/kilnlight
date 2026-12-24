@@ -81,7 +81,7 @@ Copy the numbers from the layout. Drawings live in `elements/<id>.json`.
 
 Things that touch go to one agent: person, held object, seat and table together. Use 3 to 5 agents: main group, second subject, backdrop, near and small things. Each researches, then draws. Start them at the same time. If your host has no tool to start agents, do each brief yourself, in turn; if it has one, you must use it.
 
-Fill in this brief: no `<...>` and no relative path left. Repeat "Element" to "Behind it" for each element:
+Fill in this brief: no `<...>` and no relative path left. Repeat "Element" to "Behind it" for each:
 
 ```text
 Follow <abs>/studio/agents/researcher.md, then <abs>/studio/agents/element-artist.md.
@@ -91,19 +91,19 @@ Write only elements/<id>.json and sheet-<id>.png for: <ids>. Others work at the 
 
 Element <id>: <what it is, age, build, clothes, mood>. Body plan <name or none>. Faces <right or left>.
 Box: x <..>, y <..>. at [<ax>, <ay>], h <h>.
-Units: by hand, grid <g>: x = ax + u*h/g, y = ay - h + v*h/g (flipped: -u). Body plan: s = h / (64 - v of its highest point), x = ax + u*s, y = ay - (64 - v)*s.
-Contact: <part> at u <..>, v <..> touches <what>.
+Contact: <hand, foot or tool> at canvas [x, y] on <item.part> (`at`, `tip`).
+By hand, grid <g>: x = ax + u*h/g, y = ay - h + v*h/g (flipped: -u).
 Near hand: <does what>. Far hand: <does what>.
 Hidden: <id> covers it below v <..>. Keep hands, tools and face above that.
 Materials: <part = material name in scene.json, ...>
 Behind it: <colour, dark, mid or light>. Its edge must be <lighter or darker>.
 
-Report: canvas position of each contact point, problems left.
+Report: `ends`, problems left.
 ```
 
 ## 4. Build and look
 
-`next` prints the line that plans, renders and checks. Open `out/preview/flat.png` (already lit). Go through the `TOUCH`, `HIDES` and `VALUE` lines one by one and fix what is off.
+`next` prints the line that plans, renders and checks. Open `out/preview/flat.png` (already lit). Put each `TOUCH` in `touches`. Go through the `TOUCH`, `HIDES` and `VALUE` lines one by one and fix what is off.
 
 ## 5. Light
 

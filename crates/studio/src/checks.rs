@@ -13,7 +13,14 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// One entry of an item's `problems`.
-pub(crate) fn problem(check: &str, name: &str, measure: &str, got: i64, want: i64, message: String) -> Value {
+pub(crate) fn problem(
+    check: &str,
+    name: &str,
+    measure: &str,
+    got: i64,
+    want: i64,
+    message: String,
+) -> Value {
     json!({"check": check, "name": name, "measure": measure, "got": got, "want": want, "message": message})
 }
 
@@ -53,7 +60,15 @@ pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> (Vec<Value>, Vec
         let (cells, w, h, x0, y0) = whole(d);
         // See-through pixels join nothing and float nowhere.
         let solid: Vec<Option<Cell>> = cells.iter().map(|c| c.filter(|c| !c.soft)).collect();
-        floating(&mut out, d, r, rig.map_or(1, |g| g.fine.max(1)), &solid, w as usize, h as usize);
+        floating(
+            &mut out,
+            d,
+            r,
+            rig.map_or(1, |g| g.fine.max(1)),
+            &solid,
+            w as usize,
+            h as usize,
+        );
         off_canvas(&mut out, item, d, &cells, w, (x0, y0), canvas);
         match rig {
             // A posed or restyled body need not match guessed numbers.
@@ -83,9 +98,15 @@ fn clearly_wrong(mut misses: Vec<Miss>) -> Option<Value> {
     misses.sort_by_key(|m| std::cmp::Reverse(m.ratio));
     let mut misses = misses.into_iter();
     let mut first = misses.next()?.problem;
-    let rest: Vec<String> = misses.filter_map(|m| m.problem["message"].as_str().map(str::to_string)).collect();
+    let rest: Vec<String> = misses
+        .filter_map(|m| m.problem["message"].as_str().map(str::to_string))
+        .collect();
     if !rest.is_empty() {
-        let text = format!("{}. Also: {}", first["message"].as_str().unwrap_or_default(), rest.join("; "));
+        let text = format!(
+            "{}. Also: {}",
+            first["message"].as_str().unwrap_or_default(),
+            rest.join("; ")
+        );
         first["message"] = text.into();
     }
     Some(first)
@@ -121,9 +142,19 @@ fn groups(cells: &[Option<Cell>], w: usize, h: usize) -> Vec<Vec<(i64, i64)>> {
     out
 }
 
-fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, fine: i64, cells: &[Option<Cell>], w: usize, h: usize) {
+fn floating(
+    out: &mut Vec<Value>,
+    d: &Drawing,
+    r: &Research,
+    fine: i64,
+    cells: &[Option<Cell>],
+    w: usize,
+    h: usize,
+) {
     let groups = groups(cells, w, h);
-    let Some((main, rest)) = groups.split_first() else { return };
+    let Some((main, rest)) = groups.split_first() else {
+        return;
+    };
     let part = |(x, y): (i64, i64)| {
         let cell = cells[y as usize * w + x as usize].expect("painted");
         d.parts[usize::from(cell.part)].id.as_str()
@@ -135,14 +166,22 @@ fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, fine: i64, cells: &
             .filter(|&(x, y)| {
                 [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| {
                     let (nx, ny) = (x + dx, y + dy);
-                    nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 || cells[ny as usize * w + nx as usize].is_none()
+                    nx < 0
+                        || ny < 0
+                        || nx >= w as i64
+                        || ny >= h as i64
+                        || cells[ny as usize * w + nx as usize].is_none()
                 })
             })
             .collect()
     };
     let main_rim = rim(main);
     for group in rest.iter().filter(|g| g.len() >= MIN_GROUP) {
-        let mut ids: Vec<&str> = group.iter().map(|&p| part(p)).filter(|id| !r.loose.iter().any(|l| l == id)).collect();
+        let mut ids: Vec<&str> = group
+            .iter()
+            .map(|&p| part(p))
+            .filter(|id| !r.loose.iter().any(|l| l == id))
+            .collect();
         ids.sort_unstable();
         ids.dedup();
         if ids.is_empty() {
@@ -157,9 +196,18 @@ fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, fine: i64, cells: &
         let gap = (dx.abs().max(dy.abs()) - 1).max(1);
         let side = |v: i64, other: i64, neg: &'static str, pos: &'static str| {
             // A direction counts when it is at least half of the other one.
-            if v == 0 || v.abs() * 2 < other.abs() { "" } else if v < 0 { neg } else { pos }
+            if v == 0 || v.abs() * 2 < other.abs() {
+                ""
+            } else if v < 0 {
+                neg
+            } else {
+                pos
+            }
         };
-        let mut way = [side(dy, dx, "up", "down"), side(dx, dy, "left", "right")].join(" ").trim().to_string();
+        let mut way = [side(dy, dx, "up", "down"), side(dx, dy, "left", "right")]
+            .join(" ")
+            .trim()
+            .to_string();
         if way.is_empty() {
             way = "away".into();
         }
@@ -179,21 +227,42 @@ fn floating(out: &mut Vec<Value>, d: &Drawing, r: &Research, fine: i64, cells: &
     }
 }
 
-fn off_canvas(out: &mut Vec<Value>, item: &SceneItem, d: &Drawing, cells: &[Option<Cell>], w: u32, (x0, y0): (i32, i32), (cw, ch): (u32, u32)) {
+fn off_canvas(
+    out: &mut Vec<Value>,
+    item: &SceneItem,
+    d: &Drawing,
+    cells: &[Option<Cell>],
+    w: u32,
+    (x0, y0): (i32, i32),
+    (cw, ch): (u32, u32),
+) {
     let (cw, ch) = (i64::from(cw), i64::from(ch));
     let painted: Vec<(i64, i64)> = cells
         .iter()
         .enumerate()
         .filter(|(_, c)| c.is_some())
-        .map(|(i, _)| (i64::from(x0) + i64::from(i as u32 % w), i64::from(y0) + i64::from(i as u32 / w)))
+        .map(|(i, _)| {
+            (
+                i64::from(x0) + i64::from(i as u32 % w),
+                i64::from(y0) + i64::from(i as u32 / w),
+            )
+        })
         .collect();
     let all = painted.len() as i64;
     let outside = |dx: i64, dy: i64| {
-        painted.iter().filter(|(x, y)| x + dx < 0 || y + dy < 0 || x + dx >= cw || y + dy >= ch).count() as i64
+        painted
+            .iter()
+            .filter(|(x, y)| x + dx < 0 || y + dy < 0 || x + dx >= cw || y + dy >= ch)
+            .count() as i64
     };
     // Pixels past each edge: left, right, top, bottom.
     let past = painted.iter().fold([0i64; 4], |p, &(x, y)| {
-        [p[0].max(-x), p[1].max(x + 1 - cw), p[2].max(-y), p[3].max(y + 1 - ch)]
+        [
+            p[0].max(-x),
+            p[1].max(x + 1 - cw),
+            p[2].max(-y),
+            p[3].max(y + 1 - ch),
+        ]
     });
     let (Some(l), Some(r), Some(t), Some(b)) = (
         painted.iter().map(|p| p.0).min(),
@@ -205,7 +274,11 @@ fn off_canvas(out: &mut Vec<Value>, item: &SceneItem, d: &Drawing, cells: &[Opti
     };
     let (wide, tall) = (r - l + 1, b - t + 1);
     let prop = item.role == Role::Prop;
-    let limit = if prop && item.plane == Plane::ForegroundFrame { MAX_OFF_CANVAS_FRAME } else { MAX_OFF_CANVAS };
+    let limit = if prop && item.plane == Plane::ForegroundFrame {
+        MAX_OFF_CANVAS_FRAME
+    } else {
+        MAX_OFF_CANVAS
+    };
     let gone = outside(0, 0);
     // A thing taller than the picture is meant to be cropped by it.
     if gone * 100 <= all * limit || prop && tall > ch {
@@ -220,20 +293,30 @@ fn off_canvas(out: &mut Vec<Value>, item: &SceneItem, d: &Drawing, cells: &[Opti
         .collect();
     let (dx, dy) = (past[0] - past[1], past[2] - past[3]);
     // Sideways first: that keeps it on its ground.
-    let shift = [(dx, 0), (0, dy), (dx, dy)].into_iter().find(|&(x, y)| outside(x, y) * 100 <= all * limit);
+    let shift = [(dx, 0), (0, dy), (dx, dy)]
+        .into_iter()
+        .find(|&(x, y)| outside(x, y) * 100 <= all * limit);
     let (field, value, fix) = match shift.filter(|_| wide <= cw && tall <= ch) {
         Some((x, y)) => {
             let at = [i64::from(d.x) + x, i64::from(d.y) + y];
             ("at", json!(at), format!("set at to [{}, {}]", at[0], at[1]))
         }
         None => {
-            let h = (i64::from(d.h) * cw / wide).min(i64::from(d.h) * ch / tall).max(8);
+            let h = (i64::from(d.h) * cw / wide)
+                .min(i64::from(d.h) * ch / tall)
+                .max(8);
             // A figure made that small would no longer be the main subject.
             if !prop && tall * h / i64::from(d.h).max(1) < (ch + 2) / 3 {
-                let fix = format!("it is larger than the canvas: keep `h` and draw it narrower, at most {cw} px wide, turned or curled up");
+                let fix = format!(
+                    "it is larger than the canvas: keep `h` and draw it narrower, at most {cw} px wide, turned or curled up"
+                );
                 ("h", Value::Null, fix)
             } else {
-                ("h", json!(h), format!("it is larger than the canvas: set h to {h} and `at` to the middle"))
+                (
+                    "h",
+                    json!(h),
+                    format!("it is larger than the canvas: set h to {h} and `at` to the middle"),
+                )
             }
         }
     };
@@ -243,7 +326,10 @@ fn off_canvas(out: &mut Vec<Value>, item: &SceneItem, d: &Drawing, cells: &[Opti
         "percent",
         got,
         limit,
-        format!("{got}% of the drawing is outside the {cw}x{ch} canvas, limit {limit}% ({}): {fix}", edges.join(", ")),
+        format!(
+            "{got}% of the drawing is outside the {cw}x{ch} canvas, limit {limit}% ({}): {fix}",
+            edges.join(", ")
+        ),
     );
     out.push(with_set(p, &item.id, field, value));
 }
@@ -257,7 +343,10 @@ fn size(d: &Drawing, ids: Option<&[String]>) -> (i64, i64) {
             .parts
             .iter()
             .filter(|p| ids.contains(&p.id))
-            .map(|p| Part { clip: None, ..p.clone() })
+            .map(|p| Part {
+                clip: None,
+                ..p.clone()
+            })
             .collect();
     }
     let (cells, w, ..) = whole(&alone);
@@ -267,7 +356,9 @@ fn size(d: &Drawing, ids: Option<&[String]>) -> (i64, i64) {
         let r = b.get_or_insert((x, y, x, y));
         *r = (r.0.min(x), r.1.min(y), r.2.max(x), r.3.max(y));
     }
-    b.map_or((0, 0), |(x0, y0, x1, y1)| (i64::from(x1 - x0 + 1), i64::from(y1 - y0 + 1)))
+    b.map_or((0, 0), |(x0, y0, x1, y1)| {
+        (i64::from(x1 - x0 + 1), i64::from(y1 - y0 + 1))
+    })
 }
 
 /// With a body, the pose changes the height, so sizes are compared with the unposed height, turned and reached
@@ -284,7 +375,13 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
     let pct = |v: i64| (v * 100 + height / 2) / height;
     let slack = |want: u32| (i64::from(want) * 30 / 100).max(6);
     let off = |got: i64, want: u32| (got - i64::from(want)).abs() > slack(want);
-    let allowed = |want: u32| format!("{}..{}%", (i64::from(want) - slack(want)).max(0), i64::from(want) + slack(want));
+    let allowed = |want: u32| {
+        format!(
+            "{}..{}%",
+            (i64::from(want) - slack(want)).max(0),
+            i64::from(want) + slack(want)
+        )
+    };
     let ratio = |got: i64, want: u32| {
         let (a, b) = (got.max(i64::from(want)), got.min(i64::from(want)));
         a * 100 / b.max(1)
@@ -292,7 +389,11 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
     let got = pct(width);
     if rig.is_none() && off(got, r.aspect) {
         let want = i64::from(r.aspect);
-        let fix = if got < want { "widen it or make it shorter" } else { "narrow it or make it taller" };
+        let fix = if got < want {
+            "widen it or make it shorter"
+        } else {
+            "narrow it or make it taller"
+        };
         out.push(Miss { ratio: ratio(got, r.aspect), problem: problem(
             "proportions",
             "drawing",
@@ -302,11 +403,19 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
             format!("the whole drawing is {got}% as wide as it is tall, research says {want}% (allowed {}): {fix}", allowed(r.aspect)),
         ) });
     }
-    let turned = |p: &&Proportion| rig.is_none_or(|g| !p.parts.iter().any(|id| g.turned.contains(id)));
+    let turned =
+        |p: &&Proportion| rig.is_none_or(|g| !p.parts.iter().any(|id| g.turned.contains(id)));
     for p in r.proportions.iter().filter(turned) {
         let (w, h) = size(d, Some(&p.parts));
         for (measure, label, got, want, grow, shrink) in [
-            ("h", "height", pct(h), p.h, "make it taller", "make it shorter"),
+            (
+                "h",
+                "height",
+                pct(h),
+                p.h,
+                "make it taller",
+                "make it shorter",
+            ),
             ("w", "width", pct(w), p.w, "widen it", "narrow it"),
         ] {
             if off(got, want) {
@@ -331,15 +440,20 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
 }
 
 fn unchanged_plan(out: &mut Vec<Value>, d: &Drawing, r: &Research) {
-    let Some((_, text)) = PLANS.iter().find(|(n, _)| *n == r.plan) else { return };
+    let Some((_, text)) = PLANS.iter().find(|(n, _)| *n == r.plan) else {
+        return;
+    };
     let plan: Value = serde_json::from_str(text).expect("body plans are tested");
-    let parts = plan["source"]["parts"].as_array().expect("body plans are tested");
+    let parts = plan["source"]["parts"]
+        .as_array()
+        .expect("body plans are tested");
     let same: Vec<&str> = d
         .parts
         .iter()
         .filter(|p| {
             parts.iter().any(|q| {
-                q["id"] == p.id.as_str() && q["shape"] == serde_json::to_value(&p.shape).expect("shape")
+                q["id"] == p.id.as_str()
+                    && q["shape"] == serde_json::to_value(&p.shape).expect("shape")
             })
         })
         .map(|p| p.id.as_str())
@@ -388,7 +502,11 @@ pub(crate) fn luma(p: Rgba8) -> u32 {
 /// Percent of silhouette edge points where the picture 2 px inside and 2 px outside has almost the same luma,
 /// and the mean luma outside.
 /// `own` says whether a pixel belongs to the item, `seen` whether it also shows.
-pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, seen: impl Fn(u32, u32) -> bool) -> (i64, i64) {
+pub(crate) fn weak_edge(
+    image: &PixelBuffer,
+    own: impl Fn(u32, u32) -> bool,
+    seen: impl Fn(u32, u32) -> bool,
+) -> (i64, i64) {
     let (w, h) = (i64::from(image.width()), i64::from(image.height()));
     let inside_canvas = |x: i64, y: i64| x >= 0 && y >= 0 && x < w && y < h;
     let lum = |x: i64, y: i64| luma(image.get(x as u32, y as u32).expect("inside"));
@@ -406,19 +524,31 @@ pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, see
                     continue;
                 }
                 // As deep as the item goes, up to 2 px: thin limbs are measured at their own colour.
-                let deep = (1..=2).take_while(|&k| shows(x - k * dx, y - k * dy)).count() as i64;
+                let deep = (1..=2)
+                    .take_while(|&k| shows(x - k * dx, y - k * dy))
+                    .count() as i64;
                 all += 1;
                 behind += i64::from(lum(ox, oy));
-                weak += i64::from(lum(x - deep * dx, y - deep * dy).abs_diff(lum(ox, oy)) < EDGE_LUMA);
+                weak +=
+                    i64::from(lum(x - deep * dx, y - deep * dy).abs_diff(lum(ox, oy)) < EDGE_LUMA);
             }
         }
     }
-    if all == 0 { (0, 0) } else { (weak * 100 / all, behind / all) }
+    if all == 0 {
+        (0, 0)
+    } else {
+        (weak * 100 / all, behind / all)
+    }
 }
 
 /// `small` for a character or creature, `merged` for those and props. `visible_h` is the height of what shows,
 /// `painted_h` that of all of it on the canvas, and `behind` the mean luma around it.
-pub(crate) fn presence(item: &SceneItem, (visible_h, painted_h): (u32, u32), canvas_h: u32, (weak, behind): (i64, i64)) -> Vec<Value> {
+pub(crate) fn presence(
+    item: &SceneItem,
+    (visible_h, painted_h): (u32, u32),
+    canvas_h: u32,
+    (weak, behind): (i64, i64),
+) -> Vec<Value> {
     let div = match item.role {
         // Far scenery may hold a tiny figure. The main subject has `no_focal`.
         Role::Character | Role::Creature if far_plane(item) => None,
@@ -428,12 +558,21 @@ pub(crate) fn presence(item: &SceneItem, (visible_h, painted_h): (u32, u32), can
         Role::Backdrop => return Vec::new(),
     };
     let mut out = Vec::new();
-    if let Some((div, need)) = div.map(|d| (d, canvas_h.div_ceil(d))).filter(|&(_, need)| visible_h < need) {
+    if let Some((div, need)) = div
+        .map(|d| (d, canvas_h.div_ceil(d)))
+        .filter(|&(_, need)| visible_h < need)
+    {
         let whole = visible_h * 10 >= painted_h * 9;
-        let h = body(item).map(|b| (b.h * least_height(item.role, canvas_h.into())).div_euclid(i64::from(visible_h.max(1))) + 1);
+        let h = body(item).map(|b| {
+            (b.h * least_height(item.role, canvas_h.into())).div_euclid(i64::from(visible_h.max(1)))
+                + 1
+        });
         let (fix, value) = match h.filter(|_| whole) {
             Some(h) => (format!("set h to {h}"), json!(h)),
-            None => ("most of it is hidden: move it out from behind what covers it".into(), Value::Null),
+            None => (
+                "most of it is hidden: move it out from behind what covers it".into(),
+                Value::Null,
+            ),
         };
         let p = problem(
             "small",
@@ -441,7 +580,9 @@ pub(crate) fn presence(item: &SceneItem, (visible_h, painted_h): (u32, u32), can
             "visible_h",
             visible_h.into(),
             need.into(),
-            format!("only {visible_h} px of its height shows, it needs {need} px (1/{div} of the {canvas_h} px canvas): {fix}"),
+            format!(
+                "only {visible_h} px of its height shows, it needs {need} px (1/{div} of the {canvas_h} px canvas): {fix}"
+            ),
         );
         out.push(with_set(p, &item.id, "h", value));
     }
@@ -502,11 +643,19 @@ pub(crate) fn flat_tones(item: &SceneItem, behind: bool, mut lumas: Vec<u32>) ->
 }
 
 /// `opaque_weather`: a solid `lighting_fx` backdrop. `lower` and `hidden` are percentages.
-pub(crate) fn opaque_weather(id: &str, lower: usize, (hidden, subject): (usize, &str)) -> Option<Value> {
+pub(crate) fn opaque_weather(
+    id: &str,
+    lower: usize,
+    (hidden, subject): (usize, &str),
+) -> Option<Value> {
     let (got, limit, what) = if hidden > MAX_WEATHER_ON_SUBJECT {
         (hidden, MAX_WEATHER_ON_SUBJECT, subject.to_string())
     } else if lower > MAX_WEATHER {
-        (lower, MAX_WEATHER, "the lower half of the canvas".to_string())
+        (
+            lower,
+            MAX_WEATHER,
+            "the lower half of the canvas".to_string(),
+        )
     } else {
         return None;
     };
@@ -516,17 +665,34 @@ pub(crate) fn opaque_weather(id: &str, lower: usize, (hidden, subject): (usize, 
         "percent",
         got as i64,
         limit as i64,
-        format!("{id} is solid and covers {got}% of {what}, limit {limit}%: give its parts `cover` (30..=60) so it reads as dust or mist"),
+        format!(
+            "{id} is solid and covers {got}% of {what}, limit {limit}%: give its parts `cover` (30..=60) so it reads as dust or mist"
+        ),
     ))
 }
 
 /// The largest 4-connected area of one exact colour, leaving out the pixels `skip` accepts:
 /// `(pixels, colour, [x0, y0, x1, y1], one of its pixels)`.
-fn flattest(image: &PixelBuffer, skip: impl Fn(u32, u32) -> bool) -> (usize, Rgba8, [usize; 4], usize) {
+fn flattest(
+    image: &PixelBuffer,
+    skip: impl Fn(u32, u32) -> bool,
+) -> (usize, Rgba8, [usize; 4], usize) {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let color = |i: usize| image.get((i % w) as u32, (i / w) as u32).expect("inside");
-    let mut seen: Vec<bool> = (0..w * h).map(|i| skip((i % w) as u32, (i / w) as u32)).collect();
-    let mut best = (0, Rgba8 { r: 0, g: 0, b: 0, a: 0 }, [0; 4], 0);
+    let mut seen: Vec<bool> = (0..w * h)
+        .map(|i| skip((i % w) as u32, (i / w) as u32))
+        .collect();
+    let mut best = (
+        0,
+        Rgba8 {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        },
+        [0; 4],
+        0,
+    );
     for start in 0..w * h {
         if seen[start] {
             continue;
@@ -561,10 +727,16 @@ fn flattest(image: &PixelBuffer, skip: impl Fn(u32, u32) -> bool) -> (usize, Rgb
 
 /// `uncovered`: canvas pixels that nothing paints, as edge strips and the three largest other holes, each with
 /// the backdrop that borders it most. `owner` gives the top layer of a pixel and whether it is a backdrop.
-fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a str, bool)>) -> Option<Value> {
+fn uncovered<'a>(
+    image: &PixelBuffer,
+    owner: &impl Fn(u32, u32) -> Option<(&'a str, bool)>,
+) -> Option<Value> {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let open = |x: usize, y: usize| image.get(x as u32, y as u32).is_some_and(|p| p.a < 255);
-    let total = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|&(x, y)| open(x, y)).count();
+    let total = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| open(x, y))
+        .count();
     if total == 0 {
         return None;
     }
@@ -584,7 +756,10 @@ fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a s
             }
         }
         let id = n.into_iter().max_by_key(|&(_, n)| n).map(|(id, _)| id);
-        id.map_or_else(|| "add a backdrop behind it".into(), |id| format!("widen {id}"))
+        id.map_or_else(
+            || "add a backdrop behind it".into(),
+            |id| format!("widen {id}"),
+        )
     };
     let mut places = Vec::new();
     if left > 0 {
@@ -593,7 +768,12 @@ fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a s
     }
     if right > 0 {
         let line: Vec<_> = (0..h).map(|y| (w - 1 - right, y)).collect();
-        places.push(format!("right edge, x {}..{}: {}", w - right, w - 1, widen(&line)));
+        places.push(format!(
+            "right edge, x {}..{}: {}",
+            w - right,
+            w - 1,
+            widen(&line)
+        ));
     }
     if top > 0 {
         let line: Vec<_> = (0..w).map(|x| (x, top.min(h - 1))).collect();
@@ -601,7 +781,12 @@ fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a s
     }
     if bottom > 0 && top < h {
         let line: Vec<_> = (0..w).map(|x| (x, h - 1 - bottom)).collect();
-        places.push(format!("bottom edge, y {}..{}: {}", h - bottom, h - 1, widen(&line)));
+        places.push(format!(
+            "bottom edge, y {}..{}: {}",
+            h - bottom,
+            h - 1,
+            widen(&line)
+        ));
     }
     // What the strips do not cover: the three largest holes.
     let mut seen = vec![false; w * h];
@@ -636,7 +821,12 @@ fn uncovered<'a>(image: &PixelBuffer, owner: &impl Fn(u32, u32) -> Option<(&'a s
         holes.push((n, b, widen(&beside)));
     }
     holes.sort_by_key(|h| std::cmp::Reverse(h.0));
-    places.extend(holes.into_iter().take(3).map(|(_, [x0, y0, x1, y1], fix)| format!("x {x0}..{x1}, y {y0}..{y1}: {fix}")));
+    places.extend(
+        holes
+            .into_iter()
+            .take(3)
+            .map(|(_, [x0, y0, x1, y1], fix)| format!("x {x0}..{x1}, y {y0}..{y1}: {fix}")),
+    );
     Some(problem(
         "uncovered",
         "scene",
@@ -678,7 +868,9 @@ pub(crate) fn composition<'a>(
         problems.push(with_set(p, id, "h", want.into()));
     }
     // Unpainted pixels are `uncovered`, not a flat area.
-    let (n, c, [x0, y0, x1, y1], at) = flattest(image, |x, y| sky(x, y) || image.get(x, y).is_some_and(|p| p.a == 0));
+    let (n, c, [x0, y0, x1, y1], at) = flattest(image, |x, y| {
+        sky(x, y) || image.get(x, y).is_some_and(|p| p.a == 0)
+    });
     let total = image.width() as usize * canvas_h as usize;
     let flat = (n * 100 / total) as i64;
     if n * 100 > total * MAX_FLAT as usize {
@@ -709,12 +901,17 @@ pub(crate) fn held(items: &[SceneItem]) -> Vec<Value> {
     let mut out = Vec::new();
     for prop in items.iter().filter(|i| i.role == Role::Prop) {
         let Some(holder) = items.iter().find(|c| {
-            c.role == Role::Character && (c.touches.contains(&prop.id) || prop.touches.contains(&c.id))
+            c.role == Role::Character && (c.touches_item(&prop.id) || prop.touches_item(&c.id))
         }) else {
             continue;
         };
-        let resting = prop.on.as_deref().is_some_and(|on| on != holder.id && find(on).is_some());
-        let carries = items.iter().any(|i| i.on.as_deref() == Some(prop.id.as_str()));
+        let resting = prop
+            .on
+            .as_deref()
+            .is_some_and(|on| on != holder.id && find(on).is_some());
+        let carries = items
+            .iter()
+            .any(|i| i.on.as_deref() == Some(prop.id.as_str()));
         if resting || carries || prop.id.ends_with("-front") || prop.id.ends_with("-back") {
             continue;
         }
@@ -733,11 +930,14 @@ pub(crate) fn repeats(items: &[SceneItem]) -> Vec<Value> {
     // What the copy looks like and its row -> where each copy stands and whose it is.
     let mut rows: BTreeMap<(String, i64), Vec<(i64, &str)>> = BTreeMap::new();
     for item in items {
-        let Some(Source::Drawing(d)) = &item.source else { continue };
+        let Some(Source::Drawing(d)) = &item.source else {
+            continue;
+        };
         if d.grid == 0 {
             continue;
         }
-        let px = |v: i64| (v * i64::from(d.h) + i64::from(d.grid) / 2).div_euclid(i64::from(d.grid));
+        let px =
+            |v: i64| (v * i64::from(d.h) + i64::from(d.grid) / 2).div_euclid(i64::from(d.grid));
         for part in &d.parts {
             let (shape, u, v, w, h) = normalised(&part.shape);
             if px(w).max(px(h)) <= REPEAT_SIZE {
@@ -748,7 +948,9 @@ pub(crate) fn repeats(items: &[SceneItem]) -> Vec<Value> {
                 let flip = if d.flip { -1 } else { 1 };
                 let x = i64::from(d.x) + flip * px(u + du * n);
                 let y = i64::from(d.y) - px(i64::from(d.grid) - (v + dv * n));
-                rows.entry((format!("{shape} {} {} {:?}", d.h, d.grid, part.ramp), y)).or_default().push((x, item.id.as_str()));
+                rows.entry((format!("{shape} {} {} {:?}", d.h, d.grid, part.ramp), y))
+                    .or_default()
+                    .push((x, item.id.as_str()));
             }
         }
     }
@@ -776,9 +978,19 @@ pub(crate) fn repeats(items: &[SceneItem]) -> Vec<Value> {
 /// The shape moved to start at the origin (as text), where it started, and its width and height.
 fn normalised(shape: &Shape) -> (String, i64, i64, i64, i64) {
     if let Shape::Ellipse([u, v, ru, rv]) = *shape {
-        return (format!("e {ru} {rv}"), u.into(), v.into(), 2 * i64::from(ru), 2 * i64::from(rv));
+        return (
+            format!("e {ru} {rv}"),
+            u.into(),
+            v.into(),
+            2 * i64::from(ru),
+            2 * i64::from(rv),
+        );
     }
-    let pts: Vec<(i64, i64)> = shape.points().iter().map(|p| (p[0].into(), p[1].into())).collect();
+    let pts: Vec<(i64, i64)> = shape
+        .points()
+        .iter()
+        .map(|p| (p[0].into(), p[1].into()))
+        .collect();
     let low = |f: fn(&(i64, i64)) -> i64| pts.iter().map(f).min().unwrap_or(0);
     let high = |f: fn(&(i64, i64)) -> i64| pts.iter().map(f).max().unwrap_or(0);
     let (u, v) = (low(|p| p.0), low(|p| p.1));
@@ -791,7 +1003,13 @@ fn normalised(shape: &Shape) -> (String, i64, i64, i64, i64) {
         Shape::Ellipse(_) => unreachable!("handled above"),
     };
     let thick = i64::from(width[0].max(width[1]));
-    (format!("{kind} {moved:?} {width:?}"), u, v, high(|p| p.0) - u + thick, high(|p| p.1) - v + thick)
+    (
+        format!("{kind} {moved:?} {width:?}"),
+        u,
+        v,
+        high(|p| p.0) - u + thick,
+        high(|p| p.1) - v + thick,
+    )
 }
 
 /// Indices of the longest run of equally spaced positions (a pixel of rounding allowed). `at` is sorted.

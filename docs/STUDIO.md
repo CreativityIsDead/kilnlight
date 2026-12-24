@@ -60,6 +60,9 @@ Scenes and blueprints without a `look` are unaffected by all of these.
 
 - **Contact shadows** are one `ground_shadow` layer under the standing items. Length and direction follow the key light.
 - **Lights.** The scene sets two opt-in `lighting` fields, both default false. `soft_pools` (set when there are point lights) takes point lights out of the `bands` and spreads them over the ramp with 8 by 8 ordered dither along the whole radius, up to one ramp step beyond the painted tone at the heart. On shadow-casting layers the dither is narrow, so faces stay clean. `shade_floor` keeps shadow-casting layers from dropping far down their ramp on the dark side, and scales their tone contrast with the key strength against ambient, so key intensity stays visible.
+- **Lamp colours.** Each lamp colour gives the ramps it reaches up to two companion colour lists in `lights.tints`: `near` leans to the lamp's colour, `far` lies between. Near the lamp a pixel takes the `near` ramp, then `far`, then its own, so a warm lamp warms a cold surface and the ambient colour returns with distance. They are added when the document is built, most lit pixels first, while the palette has room (256): a full palette keeps the plain ramps. Glowing materials show as painted.
+- **Lit sides.** Drawn subjects carry `painted_form`: the key light uses their painted tones, and point lights use the round form of each part, so the side towards a lamp is lit and the far side stays ambient. Subjects are not dithered.
+- **Far scenery.** `sky`, `skyline` and backdrops with "window" in their `subject` get `no_point_light: true` and `receives_shadow: false` unless their `flags` say otherwise.
 - **Glows.** Ramp snapping follows the light factor, so a bloom that only tints would vanish. With `shade_floor`, bloom never darkens, and where its weight is 64 or more a pixel goes one ramp step up, on top of any light pool.
 - **Narrow ramps.** A material of 2 to 4 given colours whose luma span is under 64, used by no backdrop, gets up to two darker tones.
 - **Backdrop drawings** are built `quiet`, so wall textures do not compete with the subjects.
@@ -101,11 +104,13 @@ A drawing `source` may name a body instead of listing parts:
 |---|---|
 | `ramps` | plan ramp name to scene material |
 | `variant` | slot to a named form, such as `{"head": "long", "tail": "tuft"}` |
-| `pose` | joint name to `{turn, scale, stretch, move, to, bend}`. `turn` is degrees clockwise; `to` `[u, v]` places the wrist, sole or paw of a limb's top joint, and elbow and knee bend to suit |
+| `pose` | joint name to `{turn, scale, stretch, move, to, at, on, tip, bend}`. `turn` is degrees clockwise; `to` `[u, v]` places the wrist, sole or paw of a limb's top joint, and elbow and knee bend to suit. `at`, `on`, `tip`: below |
 | `parts` | parts added, or replaced by id. `on` names the joint a part follows, `behind` sets paint order, `level: true` keeps a carried thing upright |
 | `remove` | part ids, or joint names (that joint's own parts only) |
 
 Added parts are written in the plan's rest coordinates. The lowest point of the posed figure is put on the ground, and `to` points are read in that final frame. The result is an ordinary drawing: the blueprint and the renderer never see a joint. Sizes in `research.proportions` are compared with the unposed height, turned or reached parts are not measured, and `aspect` is not checked. A `to` out of range is a `reach` problem that names a point that works. `kilnlight-studio scene bodies` lists every body's joints, part ids, ramps and variants.
+
+**Canvas targets.** `at` `[x, y]` is `to` in canvas pixels: the item's `at`, `h`, `flip` and pose are taken into account. `on` `"item.part"` (or `"item"`) aims at the nearest spot of another element. While that element is not drawn, `at` counts if given; otherwise the sheet reports a `reach` problem that asks for `at`. The target is found again on every load, so moving the other element moves the hand. An unknown item or part is an error that lists the valid names. `tip` names a part held `on` the hand: its far end is put on the target, and arm and tool turn to suit. The limb's own `at` or `to` may then say where the hand should be. The lowest aimed foot stands on the ground line; over 3 px of difference is a `reach` problem. `scene sheet --item` and `scene check` print `ends`: the canvas pixel of every hand, foot and aimed tool.
 
 A form is a small patch in the body file, `rig.variants.<slot>.<form>: {pose?, parts?, remove?}`, in the same terms an element uses, so a new form needs no Rust. Forms are applied in slot order with `rest` last, then the element's own `remove`, `parts` and `pose`. Sizes multiply and shifts add up. The last form that sets a joint's angle decides it, and the element's `turn` is added to that; the element's `to` replaces a form's angles on that limb. Names describe shapes, never species. `quadruped` has slots for head, ears, horns, neck, back, tail, build, legs, feet and rest (`lying`, `curled`, `sitting`); `biped` and `seated-biped` have build, hair and beard. Hair and beard forms use the ramp `hair`. Biped builds scale the torso joint, so clothes added `on` it fit every build.
 
@@ -131,6 +136,8 @@ Base templates: `blueprint new --template dusk-coast` is a 320 by 180 coast back
 `passed` is true only when every item is `ok`, `tone.status` is `ok` and `missing_subjects` is empty. Exit code 3 otherwise.
 
 In a scene with a `look`, each item also has `problems`: `{check, name, measure, got, want, message, set?}`, where `message` says what to change. The first one sets the status of an otherwise `ok` item. `set` is the same fix for a program: `{item, <field>: value}`, a field of that item in `scene.json`. `tests/fixes.rs` applies such fixes, one check at a time, and asserts that the problem goes and no other comes.
+
+An entry of `touches` is `item`, `item.part`, `own-part on item` or `own-part on item.part`. Named parts are measured alone, whole silhouettes otherwise, and over 1 px between them is an `apart` problem. When a limb carries the named part, the message gives the pose that closes the gap, also as `pose`: `{item, <joint>: entry}` for `elements/<id>.json`. If the limb is too short, `set` moves the item first.
 
 `missing_traits` tells for each lost part how many pixels are drawn, visible and needed, what covers it (a part or an item), or that it is too small, clipped away or off the canvas, and one change.
 

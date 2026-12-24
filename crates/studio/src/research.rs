@@ -1,8 +1,10 @@
 //! Element files and research records (plan 0019). A researcher states what a subject looks like, an artist
 //! draws it, and the checks compare the two.
 
+use crate::aim::{Place, Spot};
 use crate::blueprint::{Source, is_slug};
 use crate::error::StudioError;
+use crate::generators::drawing;
 use crate::rig;
 use crate::scene::{Role, SceneItem, SceneSpec, Trait};
 use schemars::JsonSchema;
@@ -16,13 +18,28 @@ pub const ELEMENT_MAX_BYTES: u64 = 64 * 1024;
 /// Body plans a `research.plan` may name, with their skeleton element files.
 pub const PLANS: &[(&str, &str)] = &[
     ("biped", include_str!("../../../studio/bodies/biped.json")),
-    ("seated-biped", include_str!("../../../studio/bodies/seated-biped.json")),
-    ("quadruped", include_str!("../../../studio/bodies/quadruped.json")),
+    (
+        "seated-biped",
+        include_str!("../../../studio/bodies/seated-biped.json"),
+    ),
+    (
+        "quadruped",
+        include_str!("../../../studio/bodies/quadruped.json"),
+    ),
     ("bird", include_str!("../../../studio/bodies/bird.json")),
     ("fish", include_str!("../../../studio/bodies/fish.json")),
-    ("many-legged", include_str!("../../../studio/bodies/many-legged.json")),
-    ("wheeled-vehicle", include_str!("../../../studio/bodies/wheeled-vehicle.json")),
-    ("building", include_str!("../../../studio/bodies/building.json")),
+    (
+        "many-legged",
+        include_str!("../../../studio/bodies/many-legged.json"),
+    ),
+    (
+        "wheeled-vehicle",
+        include_str!("../../../studio/bodies/wheeled-vehicle.json"),
+    ),
+    (
+        "building",
+        include_str!("../../../studio/bodies/building.json"),
+    ),
     ("tree", include_str!("../../../studio/bodies/tree.json")),
     ("room", include_str!("../../../studio/bodies/room.json")),
 ];
@@ -98,17 +115,40 @@ pub(crate) struct Element {
 /// assert_eq!(spec, before);
 /// ```
 pub fn load_elements(spec: &mut SceneSpec, dir: &Path) -> Result<(), Vec<StudioError>> {
-    let materials: Option<Vec<&str>> = spec.look.as_ref().map(|l| l.materials.keys().map(String::as_str).collect());
+    let all = spec.clone();
+    load_among(spec, &all, dir)
+}
+
+/// [`load_elements`] for some of the items of a scene: `all` holds the others too, which poses may aim at.
+pub(crate) fn load_among(
+    spec: &mut SceneSpec,
+    all: &SceneSpec,
+    dir: &Path,
+) -> Result<(), Vec<StudioError>> {
+    let materials: Option<Vec<&str>> = spec
+        .look
+        .as_ref()
+        .map(|l| l.materials.keys().map(String::as_str).collect());
+    let spot = |name: &str| spot(&all.items, dir, materials.as_deref(), name);
     let errors: Vec<_> = spec
         .items
         .iter_mut()
         .filter(|item| item.source.is_none() && is_slug(&item.id))
-        .filter_map(|item| load(item, dir, materials.as_deref()).err())
+        .filter_map(|item| load(item, dir, materials.as_deref(), &spot).err())
         .collect();
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }
 
-fn load(item: &mut SceneItem, dir: &Path, materials: Option<&[&str]>) -> Result<(), StudioError> {
+fn load(
+    item: &mut SceneItem,
+    dir: &Path,
+    materials: Option<&[&str]>,
+    spot: &dyn Fn(&str) -> Spot,
+) -> Result<(), StudioError> {
     let name = format!("elements/{}.json", item.id);
     let path = dir.join(&name);
     if !path.exists() {
@@ -121,14 +161,70 @@ fn load(item: &mut SceneItem, dir: &Path, materials: Option<&[&str]>) -> Result<
             let message = format!("item {:?}: cannot read {name}: {e}", item.id);
             StudioError::new("E_SCENE_ELEMENT", &name, message, "check the file")
         })?;
-    merge(item, &bytes, materials)
+    merge(item, &bytes, materials, spot)
+}
+
+/// The canvas pixels of `item.part` (or of a whole `item`), for a pose that aims there. The other element is read
+/// with its own `at` targets only, so two elements may aim at each other.
+pub(crate) fn spot(
+    items: &[SceneItem],
+    dir: &Path,
+    materials: Option<&[&str]>,
+    name: &str,
+) -> Spot {
+    let (id, part) = name
+        .split_once('.')
+        .map_or((name, None), |(i, p)| (i, Some(p)));
+    let Some(mut item) = items.iter().find(|i| i.id == id).cloned() else {
+        let ids: Vec<_> = items.iter().map(|i| i.id.as_str()).collect();
+        return Spot::Wrong(format!(
+            "on {name:?}: there is no item {id:?}; write \"item.part\" with one of: {}",
+            ids.join(", ")
+        ));
+    };
+    let file = format!("elements/{id}.json");
+    if item.source.is_none() {
+        let later = |_: &str| Spot::Waiting("it aims elsewhere itself".into());
+        if !dir.join(&file).exists() {
+            return Spot::Waiting(format!("{file} is not written"));
+        }
+        if load(&mut item, dir, materials, &later).is_err() {
+            return Spot::Waiting(format!("{file} has faults"));
+        }
+    }
+    match &item.source {
+        Some(Source::Drawing(d)) => match part {
+            Some(p) if !d.parts.iter().any(|q| q.id == p) => {
+                let ids: Vec<_> = d.parts.iter().map(|q| q.id.as_str()).collect();
+                Spot::Wrong(format!(
+                    "on {name:?}: {id} has no part {p:?}; use one of: {}",
+                    ids.join(", ")
+                ))
+            }
+            _ => Spot::Here(drawing::pixels(d, part)),
+        },
+        None | Some(Source::Empty) => Spot::Waiting(format!("{file} has no `source`")),
+        Some(_) => Spot::Wrong(format!(
+            "on {name:?}: {id} is not a drawing; give `at` [x, y] instead"
+        )),
+    }
 }
 
 /// Puts the contents of an element file into its item.
-pub(crate) fn merge(item: &mut SceneItem, bytes: &[u8], materials: Option<&[&str]>) -> Result<(), StudioError> {
+pub(crate) fn merge(
+    item: &mut SceneItem,
+    bytes: &[u8],
+    materials: Option<&[&str]>,
+    spot: &dyn Fn(&str) -> Spot,
+) -> Result<(), StudioError> {
     let name = format!("elements/{}.json", item.id);
     let fail = |message: String, hint: &'static str| {
-        StudioError::new("E_SCENE_ELEMENT", &name, format!("item {:?}: {message}", item.id), hint)
+        StudioError::new(
+            "E_SCENE_ELEMENT",
+            &name,
+            format!("item {:?}: {message}", item.id),
+            hint,
+        )
     };
     if !item.traits.is_empty() || item.research.is_some() {
         return Err(fail(
@@ -143,13 +239,19 @@ pub(crate) fn merge(item: &mut SceneItem, bytes: &[u8], materials: Option<&[&str
         ));
     }
     let parse = |e: serde_json::Error| {
-        fail(format!("{name}: {e}"), "fix the JSON: an object with `research`, `traits` and `source`")
+        fail(
+            format!("{name}: {e}"),
+            "fix the JSON: an object with `research`, `traits` and `source`",
+        )
     };
     let element: Element = serde_json::from_slice(bytes).map_err(parse)?;
     // A file without a drawing yet leaves the item missing; the catalog must not stand in for it.
     let mut source = Source::Empty;
     if let Some(mut value) = element.source {
-        if let Some(map) = value.as_object_mut().filter(|m| m.get("kind").is_some_and(|k| k == "drawing")) {
+        if let Some(map) = value
+            .as_object_mut()
+            .filter(|m| m.get("kind").is_some_and(|k| k == "drawing"))
+        {
             if let Some([x, y]) = item.at {
                 map.insert("x".into(), x.into());
                 map.insert("y".into(), y.into());
@@ -166,9 +268,21 @@ pub(crate) fn merge(item: &mut SceneItem, bytes: &[u8], materials: Option<&[&str
         }
         source = if value.get("body").is_some() {
             if value.get("kind").is_none_or(|k| k != "drawing") {
-                return Err(fail("a source with `body` needs kind drawing".into(), "set \"kind\": \"drawing\""));
+                return Err(fail(
+                    "a source with `body` needs kind drawing".into(),
+                    "set \"kind\": \"drawing\"",
+                ));
             }
-            let (drawing, rigged) = rig::expand(value, materials)
+            let number = |k: &str| value[k].as_f64().unwrap_or(0.0).round();
+            let place = Place {
+                id: &item.id,
+                x: number("x") as i32,
+                y: number("y") as i32,
+                h: number("h") as u16,
+                flip: item.flip ^ (value["flip"] == true),
+                spot,
+            };
+            let (drawing, rigged) = rig::expand(value.clone(), materials, &place)
                 .map_err(|m| fail(m, "change `source` as the message says; `kilnlight-studio scene bodies` lists joints, parts and ramps"))?;
             item.rigged = Some(rigged);
             Source::Drawing(drawing)
@@ -192,7 +306,9 @@ pub(crate) fn research_errors(spec: &SceneSpec) -> Vec<StudioError> {
     }
     let mut errors = Vec::new();
     for (i, item) in spec.items.iter().enumerate() {
-        let Some(Source::Drawing(d)) = &item.source else { continue };
+        let Some(Source::Drawing(d)) = &item.source else {
+            continue;
+        };
         let mut bad = Vec::new();
         match &item.research {
             None => bad.push("`research` is missing".to_string()),
@@ -201,17 +317,30 @@ pub(crate) fn research_errors(spec: &SceneSpec) -> Vec<StudioError> {
                 let min = if living { 2 } else { 1 };
                 if r.plan != "none" && !PLANS.iter().any(|(n, _)| *n == r.plan) {
                     let names: Vec<_> = PLANS.iter().map(|(n, _)| *n).collect();
-                    bad.push(format!("research.plan {:?} is unknown; use none or one of: {}", r.plan, names.join(", ")));
+                    bad.push(format!(
+                        "research.plan {:?} is unknown; use none or one of: {}",
+                        r.plan,
+                        names.join(", ")
+                    ));
                 }
                 if !(1..=2000).contains(&r.aspect) {
-                    bad.push(format!("research.aspect is {}; want 1..=2000 (width as a percent of height)", r.aspect));
+                    bad.push(format!(
+                        "research.aspect is {}; want 1..=2000 (width as a percent of height)",
+                        r.aspect
+                    ));
                 }
                 if !(min..=8).contains(&r.proportions.len()) {
-                    bad.push(format!("research.proportions has {} entries; want {min} to 8", r.proportions.len()));
+                    bad.push(format!(
+                        "research.proportions has {} entries; want {min} to 8",
+                        r.proportions.len()
+                    ));
                 }
                 for p in &r.proportions {
                     if !(1..=2000).contains(&p.h) || !(1..=2000).contains(&p.w) {
-                        bad.push(format!("research.proportions {:?}: h and w must be 1..=2000", p.name));
+                        bad.push(format!(
+                            "research.proportions {:?}: h and w must be 1..=2000",
+                            p.name
+                        ));
                     }
                     let unknown: Vec<&str> = p
                         .parts
@@ -230,10 +359,16 @@ pub(crate) fn research_errors(spec: &SceneSpec) -> Vec<StudioError> {
                     }
                 }
                 if !(min..=12).contains(&r.facts.len()) {
-                    bad.push(format!("research.facts has {} entries; want {min} to 12", r.facts.len()));
+                    bad.push(format!(
+                        "research.facts has {} entries; want {min} to 12",
+                        r.facts.len()
+                    ));
                 }
                 for (n, f) in r.facts.iter().enumerate() {
-                    let web = f.source.strip_prefix("https://").is_some_and(|rest| !rest.is_empty());
+                    let web = f
+                        .source
+                        .strip_prefix("https://")
+                        .is_some_and(|rest| !rest.is_empty());
                     if f.fact.trim().is_empty() || !(web || f.source == "own knowledge") {
                         bad.push(format!("research.facts[{n}] needs a fact and a source that is \"own knowledge\" or an https:// address"));
                     }

@@ -2,11 +2,7 @@ use crate::{
     dither::threshold,
     normals::{FLAT, decode, div_round, unit127},
 };
-use kilnlight_core::{
-    color::Rgba8,
-    lights::Lights,
-    pixels::PixelBuffer,
-};
+use kilnlight_core::{color::Rgba8, lights::Lights, pixels::PixelBuffer};
 
 /// Full light: a factor of `FULL` leaves a channel unchanged. Factors never exceed it (lighting only darkens).
 pub const FULL: i64 = 255 * 255;
@@ -71,18 +67,20 @@ pub fn shade_factors_masked(
     frame_width: u32,
     shadow: Option<&[u8]>,
 ) -> (PixelBuffer, Vec<u32>) {
-    let (out, factors, _) = shade_pools(base, normals, lights, frame_width, shadow);
+    let (out, factors, _) = shade_pools(base, normals, lights, frame_width, shadow, false);
     (out, factors)
 }
 
 /// As [`shade_factors_masked`]. With `soft_pools` the point lights are left out of the factors and returned on
 /// their own, one [`Pool`] per pixel, so that ramp snapping can spread them without bands; else that list is empty.
+/// `painted`: the pixels already show the form in the key light, so `normals` turn towards the point lights only.
 pub(crate) fn shade_pools(
     base: &PixelBuffer,
     normals: &PixelBuffer,
     lights: &Lights,
     frame_width: u32,
     shadow: Option<&[u8]>,
+    painted: bool,
 ) -> (PixelBuffer, Vec<u32>, Vec<Pool>) {
     let soft = lights.soft_pools && !lights.points.is_empty();
     assert_eq!(
@@ -112,13 +110,14 @@ pub(crate) fn shade_pools(
                 .unwrap_or(decode(FLAT).expect("opaque"));
             let mut direct = [0i64; 3];
             if let Some((l, w)) = &key {
+                let n = if painted { [0, 0, 127] } else { n };
                 add(&mut direct, w, lambert(n, *l), 1, 1);
             }
             // Doubled coordinates keep the pixel centre (x + ½, y + ½) on the integer grid.
             let (fx, fy) = (i64::from(x % frame_width) * 2 + 1, i64::from(y) * 2 + 1);
             let without = direct;
-            let mut heart = 0;
-            for p in &lights.points {
+            let (mut heart, mut lamp) = (0, 0);
+            for (index, p) in lights.points.iter().enumerate() {
                 let reach = i64::from(p.radius) * 2;
                 let (dx, dy) = (i64::from(p.x) * 2 - fx, i64::from(p.y) * 2 - fy);
                 let d = (dx * dx + dy * dy).isqrt();
@@ -128,7 +127,16 @@ pub(crate) fn shade_pools(
                 // Inside the radius every component is at most 2 · 65 535, so the i32 vector cannot overflow.
                 let l = to_light([dx, -dy, i64::from(p.height) * 2]);
                 let t = reach - d;
-                heart = heart.max(t * t / reach * i64::from(p.intensity) / reach);
+                let mut near = t * t / reach * i64::from(p.intensity) / reach;
+                if painted {
+                    // The side away from the lamp stays in the ambient light. The lamp counts as half as high, so
+                    // that its light comes from the side and shows the form.
+                    let side = to_light([dx, -dy, i64::from(p.height)]);
+                    near = near * lambert(n, side).min(UNIT2) / UNIT2;
+                }
+                if near > heart {
+                    (heart, lamp) = (near, index);
+                }
                 add(
                     &mut direct,
                     &weights(p.color, p.intensity),
@@ -149,8 +157,15 @@ pub(crate) fn shade_pools(
                 };
             }
             if soft {
-                let added: i64 = (0..3).map(|i| (direct[i] - without[i]) * m / 255).map(|v| v.min(FULL)).sum();
-                pools[at] = Pool { gain: div_round(added, 3) as u32, heart: (heart * m / 255) as u8 };
+                let added: i64 = (0..3)
+                    .map(|i| (direct[i] - without[i]) * m / 255)
+                    .map(|v| v.min(FULL))
+                    .sum();
+                pools[at] = Pool {
+                    gain: div_round(added, 3) as u32,
+                    heart: (heart * m / 255) as u8,
+                    lamp: lamp.min(255) as u8,
+                };
                 for i in 0..3 {
                     factor[i] = i64::from(lights.ambient) * 255 + without[i] * m / 255;
                 }
@@ -196,8 +211,10 @@ pub(crate) fn shade_pools(
 pub(crate) struct Pool {
     /// Mean channel factor, 0..=[`FULL`].
     pub gain: u32,
-    /// Closeness to the nearest lamp times its intensity, 0..=255, squared falloff.
+    /// Closeness to the strongest lamp times its intensity, 0..=255, squared falloff.
     pub heart: u8,
+    /// Index of that lamp in `lights.points`.
+    pub lamp: u8,
 }
 
 /// `intensity · color[c]` per channel, so `weight · lambert / 127²` is in factor units.

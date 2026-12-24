@@ -1,5 +1,6 @@
 //! Kilnlight studio: deterministic blueprint → layered `.kiln` scene tooling. No model, network or clock.
 
+mod aim;
 pub mod blueprint;
 pub mod build;
 mod checks;
@@ -17,5 +18,6 @@ pub mod rig;
 pub mod run;
 pub mod scene;
 mod staging;
+mod tint;
 pub mod validate;
 pub mod validate_scene;

@@ -3,7 +3,7 @@
 use kilnlight_core::{
     color::Rgba8,
     document::Document,
-    lights::{KeyLight, Lights, PointLight, SnapMode},
+    lights::{KeyLight, Lights, PointLight, RampTint, SnapMode},
     palette::Palette,
     pixels::PixelBuffer,
 };
@@ -14,13 +14,33 @@ const TONES: [u8; 5] = [30, 70, 110, 170, 230];
 /// Five columns, one per ramp tone, `width` pixels each, on one layer.
 fn doc(width: u32, lights: Lights) -> Document {
     let mut doc = Document::new(width * 5, 32).unwrap();
-    doc.palette = Palette::new(TONES.map(|v| Rgba8 { r: v, g: v, b: v, a: 255 }).to_vec()).unwrap();
+    doc.palette = Palette::new(
+        TONES
+            .map(|v| Rgba8 {
+                r: v,
+                g: v,
+                b: v,
+                a: 255,
+            })
+            .to_vec(),
+    )
+    .unwrap();
     doc.ramps.insert("grey".into(), vec![0, 1, 2, 3, 4]);
     let mut px = PixelBuffer::new(width * 5, 32).unwrap();
     for y in 0..32 {
         for x in 0..width * 5 {
             let v = TONES[(x / width) as usize];
-            px.set(x, y, Rgba8 { r: v, g: v, b: v, a: 255 }).unwrap();
+            px.set(
+                x,
+                y,
+                Rgba8 {
+                    r: v,
+                    g: v,
+                    b: v,
+                    a: 255,
+                },
+            )
+            .unwrap();
         }
     }
     let mut layer = kilnlight_core::document::Layer::new("a".into(), "layers/a.png".into(), px);
@@ -42,10 +62,19 @@ fn flat(w: u32, h: u32) -> PixelBuffer {
 }
 
 fn lights(ambient: u8, key: Option<u8>) -> Lights {
-    let white = Rgba8 { r: 255, g: 255, b: 255, a: 255 };
+    let white = Rgba8 {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
     Lights {
         ambient,
-        key: key.map(|intensity| KeyLight { direction: [0, 0, 1], color: white, intensity }),
+        key: key.map(|intensity| KeyLight {
+            direction: [0, 0, 1],
+            color: white,
+            intensity,
+        }),
         snap: SnapMode::Ramp,
         ..Lights::default()
     }
@@ -54,46 +83,244 @@ fn lights(ambient: u8, key: Option<u8>) -> Lights {
 /// The lit tone of each column in row 0.
 fn columns(width: u32, lights: Lights) -> Vec<u8> {
     let lit = render_lit(&doc(width, lights));
-    (0..5).map(|i| lit[0].get(i * width + width / 2, 0).unwrap().r).collect()
+    (0..5)
+        .map(|i| lit[0].get(i * width + width / 2, 0).unwrap().r)
+        .collect()
 }
 
 #[test]
 fn shade_floor_keeps_three_tones_in_the_dark() {
     let off = columns(4, lights(40, None));
     assert_eq!(off, [30, 30, 30, 30, 70]);
-    let on = columns(4, Lights { shade_floor: true, ..lights(40, None) });
+    let on = columns(
+        4,
+        Lights {
+            shade_floor: true,
+            ..lights(40, None)
+        },
+    );
     assert_eq!(on, [30, 70, 70, 110, 110]);
 }
 
 #[test]
 fn with_shade_floor_the_key_sets_the_highlights() {
-    let at = |key| columns(4, Lights { shade_floor: true, ..lights(255 - key, Some(key)) });
+    let at = |key| {
+        columns(
+            4,
+            Lights {
+                shade_floor: true,
+                ..lights(255 - key, Some(key))
+            },
+        )
+    };
     let (weak, strong) = (at(40), at(200));
     assert!(weak[4] < strong[4], "{weak:?} {strong:?}");
 }
 
 #[test]
 fn a_soft_pool_fades_without_a_ring() {
-    let pool = PointLight { x: 128, y: 16, height: 40, radius: 120, color: Rgba8 { r: 255, g: 255, b: 255, a: 255 }, intensity: 255 };
+    let pool = PointLight {
+        x: 128,
+        y: 16,
+        height: 40,
+        radius: 120,
+        color: Rgba8 {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        },
+        intensity: 255,
+    };
     // One tone, 256 wide, in the dark: every change of tone is the light's.
-    let mut wall = doc(52, Lights { points: vec![pool], bands: 2, soft_pools: true, ..lights(100, None) });
+    let mut wall = doc(
+        52,
+        Lights {
+            points: vec![pool],
+            bands: 2,
+            soft_pools: true,
+            ..lights(100, None)
+        },
+    );
     let (w, h) = (wall.layers[0].pixels.width(), 32);
     for y in 0..h {
         for x in 0..w {
-            wall.layers[0].pixels.set(x, y, Rgba8 { r: 110, g: 110, b: 110, a: 255 }).unwrap();
+            wall.layers[0]
+                .pixels
+                .set(
+                    x,
+                    y,
+                    Rgba8 {
+                        r: 110,
+                        g: 110,
+                        b: 110,
+                        a: 255,
+                    },
+                )
+                .unwrap();
         }
     }
     wall.layers[0].casts_shadow = false;
     let lit = render_lit(&wall);
-    let mean = |x0: u32| (0..8).flat_map(|y| (0..8).map(move |x| (x0 + x, 12 + y))).map(|(x, y)| u32::from(lit[0].get(x, y).unwrap().r)).sum::<u32>() / 64;
+    let mean = |x0: u32| {
+        (0..8)
+            .flat_map(|y| (0..8).map(move |x| (x0 + x, 12 + y)))
+            .map(|(x, y)| u32::from(lit[0].get(x, y).unwrap().r))
+            .sum::<u32>()
+            / 64
+    };
     let fall: Vec<u32> = (16..=31).map(|i| mean(i * 8)).collect();
     // Brighter at the heart than painted, never brighter further out, and no jump of a whole ramp step.
     assert!(fall[0] > 110, "{fall:?}");
-    assert!(fall.windows(2).all(|p| p[1] <= p[0] && p[0] - p[1] < 40), "{fall:?}");
+    assert!(
+        fall.windows(2).all(|p| p[1] <= p[0] && p[0] - p[1] < 40),
+        "{fall:?}"
+    );
     assert!(fall[15] < fall[0] / 2, "{fall:?}");
     // The opt-in only: without it the same light keeps its bands.
     wall.lights.soft_pools = false;
     let hard = render_lit(&wall);
-    let tones: std::collections::BTreeSet<u8> = (128..248).map(|x| hard[0].get(x, 16).unwrap().r).collect();
+    let tones: std::collections::BTreeSet<u8> =
+        (128..248).map(|x| hard[0].get(x, 16).unwrap().r).collect();
     assert!(tones.len() <= 3);
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Rgba8 {
+    Rgba8 { r, g, b, a: 255 }
+}
+
+/// A 256 wide blue wall with a red lamp at the left and a green one at the right, and ramps in their colours.
+fn two_lamps() -> Document {
+    let lamp = |x, color| PointLight {
+        x,
+        y: 16,
+        height: 30,
+        radius: 90,
+        color,
+        intensity: 255,
+    };
+    let (red, green) = (rgb(255, 60, 40), rgb(60, 255, 80));
+    let mut wall = doc(
+        52,
+        Lights {
+            points: vec![lamp(20, red), lamp(236, green)],
+            soft_pools: true,
+            shade_floor: true,
+            ..lights(200, None)
+        },
+    );
+    let tone = |k: usize| {
+        [40u8, 80, 120].map(|v| {
+            [
+                rgb(0, 0, v),
+                rgb(v, 0, 20),
+                rgb(v / 2, 0, 60),
+                rgb(0, v, 20),
+                rgb(0, v / 2, 60),
+            ][k]
+        })
+    };
+    wall.palette = Palette::new((0..5).flat_map(tone).collect()).unwrap();
+    wall.ramps = [("wall".to_string(), vec![0, 1, 2])].into();
+    let tint = |light, n: u8| RampTint {
+        ramp: "wall".into(),
+        light,
+        near: vec![n, n + 1, n + 2],
+        far: vec![n + 3, n + 4, n + 5],
+    };
+    wall.lights.tints = vec![tint(red, 3), tint(green, 9)];
+    for y in 0..32 {
+        for x in 0..wall.width {
+            wall.layers[0].pixels.set(x, y, rgb(0, 0, 80)).unwrap();
+        }
+    }
+    wall.layers[0].casts_shadow = false;
+    wall
+}
+
+#[test]
+fn a_surface_takes_the_colour_of_the_lamp_beside_it() {
+    let wall = two_lamps();
+    let lit = render_lit(&wall);
+    let at = |x| lit[0].get(x, 16).unwrap();
+    assert!(at(20).r > 60 && at(20).b == 20, "{:?}", at(20));
+    assert!(at(236).g > 60 && at(236).b == 20, "{:?}", at(236));
+    assert!(
+        at(128).r == 0 && at(128).g == 0,
+        "between them the wall keeps its own colour: {:?}",
+        at(128)
+    );
+    for x in 0..wall.width {
+        assert!(wall.palette.colors().contains(&at(x)));
+    }
+}
+
+#[test]
+fn a_subject_is_lit_on_the_side_of_the_lamp_without_dither() {
+    let mut wall = two_lamps();
+    wall.lights.points.truncate(1);
+    wall.lights.points[0].x = 128;
+    let (w, layer) = (wall.width, &mut wall.layers[0]);
+    layer.casts_shadow = true;
+    layer.painted_form = true;
+    // A post right of the lamp: its left half faces left, its right half faces right.
+    let mut normals = flat(w, 32);
+    for y in 0..32 {
+        for x in 0..w {
+            let on = (150..170).contains(&x);
+            if !on {
+                layer
+                    .pixels
+                    .set(
+                        x,
+                        y,
+                        Rgba8 {
+                            r: 0,
+                            g: 0,
+                            b: 0,
+                            a: 0,
+                        },
+                    )
+                    .unwrap();
+            }
+            normals
+                .set(
+                    x,
+                    y,
+                    Rgba8 {
+                        r: if x < 160 { 20 } else { 235 },
+                        g: 128,
+                        b: 170,
+                        a: 255,
+                    },
+                )
+                .unwrap();
+        }
+    }
+    layer.normal_pixels = Some(normals);
+    let lit = render_lit(&wall);
+    let row = |y| {
+        (150..170)
+            .map(|x| lit[0].get(x, y).unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert!(row(16)[..10].iter().all(|c| c.r > 0), "{:?}", row(16));
+    assert_eq!(
+        row(16)[10..],
+        [rgb(0, 0, 80); 10],
+        "the far side stays as painted"
+    );
+    assert!(
+        row(16).windows(2).filter(|p| p[0] != p[1]).count() <= 3,
+        "no dither: {:?}",
+        row(16)
+    );
+}
+
+#[test]
+fn fire_shows_as_painted() {
+    let mut wall = two_lamps();
+    wall.layers[0].is_emissive = true;
+    let lit = render_lit(&wall);
+    assert!((0..wall.width).all(|x| lit[0].get(x, 16) == Some(rgb(0, 0, 80))));
 }

@@ -4,7 +4,12 @@ use crate::{
     normals::div_round,
     shade::{FULL, Pool},
 };
-use kilnlight_core::{color::Rgba8, palette::Palette, pixels::PixelBuffer};
+use kilnlight_core::{
+    color::Rgba8,
+    lights::{PointLight, RampTint},
+    palette::Palette,
+    pixels::PixelBuffer,
+};
 use std::collections::BTreeMap;
 
 /// Replaces the RGB of every non-transparent pixel with the nearest palette colour (`Palette::nearest`); alpha is
@@ -72,7 +77,24 @@ pub fn snap_to_ramps(
     palette: &Palette,
     ramps: &BTreeMap<String, Vec<u8>>,
 ) {
-    snap_to_ramps_tweaked(img, base, factors, palette, ramps, Tweaks { floor: false, lift: &[], contrast: 100, pools: &[], frame_width: 1 });
+    snap_to_ramps_tweaked(
+        img,
+        base,
+        factors,
+        palette,
+        ramps,
+        Tweaks {
+            floor: false,
+            lift: &[],
+            contrast: 100,
+            pools: &[],
+            points: &[],
+            tints: &[],
+            glowing: &[],
+            emissive: false,
+            frame_width: 1,
+        },
+    );
 }
 
 /// The opt-in changes of ramp snapping.
@@ -87,6 +109,13 @@ pub(crate) struct Tweaks<'a> {
     pub contrast: i64,
     /// What soft point lights add per pixel (row-major, or none).
     pub pools: &'a [Pool],
+    /// The lamps that `pools` name, and the ramps in their colours.
+    pub points: &'a [PointLight],
+    pub tints: &'a [RampTint],
+    /// Among soft pools, what gives light itself shows as painted: the whole layer (`emissive`), or the ramps
+    /// that hold one of these palette indices.
+    pub glowing: &'a [u8],
+    pub emissive: bool,
     pub frame_width: u32,
 }
 
@@ -100,6 +129,34 @@ fn pool_steps(p: Pool, last: i64, at: (u32, u32), calm: bool) -> i64 {
     // Not the full range: lone dots far apart read as dirt, not as light.
     let threshold = 64 + if calm { 0 } else { (rank - 64) * 45 / 64 };
     (gain + FULL - threshold * FULL / 128).div_euclid(FULL)
+}
+
+/// Light of a lamp (0..=255, as [`Pool::heart`]) from which a surface takes its colour fully, and partly: on
+/// scenery, and on a subject, where a weaker light still has to show which side it comes from.
+const TINT: [i64; 2] = [112, 40];
+const TINT_CALM: [i64; 2] = [90, 22];
+
+/// The ramp of `tint` for a pool and the step it adds to the painted tone, if the lamp is close enough. Colour and
+/// brightness change at the same border, so one dither carries both; on a subject the border is clean.
+fn tinted<'a>(tint: &'a RampTint, p: Pool, at: (u32, u32), calm: bool) -> Option<(&'a [u8], i64)> {
+    let ([near, far], nudge) = if calm {
+        (TINT_CALM, 0)
+    } else {
+        (TINT, i64::from(rank8(at.0, at.1)) * 2 - 63)
+    };
+    let v = i64::from(p.heart);
+    if v + nudge * 28 / 64 >= near {
+        Some((&tint.near, 1))
+    } else if v + nudge * 14 / 64 >= far {
+        // No room in the palette for the way there: the full colour, from halfway.
+        if tint.far.is_empty() {
+            (v * 2 >= near + far).then_some((&tint.near, 0))
+        } else {
+            Some((&tint.far, 0))
+        }
+    } else {
+        None
+    }
 }
 
 /// [`snap_to_ramps`] with [`Tweaks`].
@@ -116,12 +173,25 @@ pub(crate) fn snap_to_ramps_tweaked(
     assert_eq!(factors.len(), width * img.height() as usize);
     let lab = LabPalette::new(palette);
     // palette index -> (its ramp, position in it); the first ramp in name order wins.
-    let mut home: [Option<(&[u8], usize)>; 256] = [None; 256];
-    for ramp in ramps.values() {
+    let mut home: [Option<(&str, &[u8], usize)>; 256] = [None; 256];
+    for (name, ramp) in ramps {
         for (pos, &i) in ramp.iter().enumerate() {
-            home[usize::from(i)].get_or_insert((ramp.as_slice(), pos));
+            home[usize::from(i)].get_or_insert((name.as_str(), ramp.as_slice(), pos));
         }
     }
+    let tints: BTreeMap<(&str, u8), &RampTint> = tweaks
+        .points
+        .iter()
+        .enumerate()
+        .take(256)
+        .flat_map(|(n, p)| {
+            tweaks
+                .tints
+                .iter()
+                .filter(move |t| t.light == p.color)
+                .map(move |t| ((t.ramp.as_str(), n as u8), t))
+        })
+        .collect();
     for y in 0..img.height() {
         for x in 0..img.width() {
             let lit = img.get(x, y).expect("in bounds");
@@ -130,28 +200,55 @@ pub(crate) fn snap_to_ramps_tweaked(
             }
             let base_px = base.get(x, y).expect("in bounds");
             let picked = match lab.nearest(base_px).and_then(|b| home[usize::from(b)]) {
-                Some((ramp, pos)) => {
+                Some((_, ramp, pos))
+                    if !tweaks.pools.is_empty()
+                        && (tweaks.emissive || ramp.iter().any(|i| tweaks.glowing.contains(i))) =>
+                {
+                    Some(ramp[pos])
+                }
+                Some((name, ramp, pos)) => {
                     let f = i64::from(factors[y as usize * width + x as usize]);
                     let last = ramp.len() as i64 - 1;
                     let shift = -div_round((FULL - f) * last, FULL);
                     // Held up: the upper positions, dark colours and two-colour ramps, which would collapse. A light
                     // tone low in a longer ramp is one the artist dimmed (night glass in a snow ramp): it goes down.
                     let c = palette.colors()[usize::from(ramp[pos])];
-                    let dark = u32::from(c.r) * 54 + u32::from(c.g) * 183 + u32::from(c.b) * 19 < 96 * 256;
+                    let dark =
+                        u32::from(c.r) * 54 + u32::from(c.g) * 183 + u32::from(c.b) * 19 < 96 * 256;
                     let held = tweaks.floor && (pos >= 2 || dark || last <= 1);
                     let low = if held { (pos as i64 + 1) / 2 } else { 0 };
                     // Doubled, so the middle of an even-length ramp stays exact.
                     // A weak key takes away highlights only; the shadow side never gets lighter.
                     let from_mid = pos as i64 * 2 - last;
-                    let percent = if from_mid > 0 { tweaks.contrast } else { tweaks.contrast.max(100) };
+                    let percent = if from_mid > 0 {
+                        tweaks.contrast
+                    } else {
+                        tweaks.contrast.max(100)
+                    };
                     let spread = div_round(from_mid * percent, 100);
                     let at = ((last + spread + 1).div_euclid(2) + shift).max(low);
                     let i = y as usize * width + x as usize;
                     let glow = i64::from(tweaks.lift.get(i) == Some(&true));
-                    let pool = tweaks.pools.get(i).map_or(0, |&p| pool_steps(p, last, (x % tweaks.frame_width, y), tweaks.floor));
+                    let pool = tweaks.pools.get(i).map_or(0, |&p| {
+                        pool_steps(p, last, (x % tweaks.frame_width, y), tweaks.floor)
+                    });
                     // A pool at most restores the painted tone and goes one step beyond; a glow comes on top.
                     let pooled = (at + pool).min((at - shift + 1).max(at));
-                    Some(ramp[(pooled + glow).clamp(0, last) as usize])
+                    let lamp = tweaks.pools.get(i).and_then(|&p| {
+                        tinted(
+                            tints.get(&(name, p.lamp))?,
+                            p,
+                            (x % tweaks.frame_width, y),
+                            tweaks.floor,
+                        )
+                    });
+                    let warm = lamp.and_then(|(t, up)| {
+                        t.get((at - shift + up + glow).max(pooled + glow).clamp(0, last) as usize)
+                    });
+                    Some(
+                        warm.copied()
+                            .unwrap_or(ramp[(pooled + glow).clamp(0, last) as usize]),
+                    )
                 }
                 None => lab.nearest(lit),
             };

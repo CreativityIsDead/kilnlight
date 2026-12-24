@@ -336,6 +336,10 @@
           "maximum": 255,
           "minimum": 0
         },
+        "painted_form": {
+          "description": "The pixels already show the form in the key light: `normals` serve the point lights only. Default false.",
+          "type": "boolean"
+        },
         "receives_shadow": {
           "description": "Default true; false exempts the layer from occluder shadows.",
           "type": "boolean"
@@ -560,6 +564,13 @@
         "soft_pools": {
           "description": "Point lights skip `bands` and spread over the ramp with ordered dither along their whole radius, and the\nheart of each pool lifts ramp colours one step (scenes with a `look`).",
           "type": "boolean"
+        },
+        "tints": {
+          "description": "Ramps in the colour of a lamp. With `soft_pools`, a ramp colour near a point light of that colour is taken\nfrom here instead, at the same position; without an entry it stays in its own ramp (scenes with a `look`).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RampTint"
+          }
         }
       }
     },
@@ -614,6 +625,46 @@
         "radius",
         "color",
         "intensity"
+      ]
+    },
+    "RampTint": {
+      "description": "What one ramp looks like in the light of one lamp colour. Palette indices, as many as the ramp has.",
+      "type": "object",
+      "properties": {
+        "far": {
+          "description": "Between `near` and the plain ramp; may be empty.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "light": {
+          "description": "`color` of the point lights it is for.",
+          "$ref": "#/$defs/Rgba8"
+        },
+        "near": {
+          "description": "Near the lamp.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "ramp": {
+          "description": "Ramp name.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ramp",
+        "light",
+        "near"
       ]
     },
     "Rgba8": {

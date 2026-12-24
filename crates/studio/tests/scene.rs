@@ -257,3 +257,69 @@ fn trim_on_a_non_figure_names_the_field() {
             .any(|e| e.code == "E_SCENE_ITEM" && e.path.ends_with("/trim"))
     );
 }
+
+#[test]
+fn lamp_colours_fit_the_palette_and_leave_the_sky_alone() {
+    let hue = [
+        "#ff8030", "#30ff80", "#8030ff", "#ffff40", "#40ffff", "#ff40c0",
+    ];
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    let build = |lamps: usize| {
+        let points: Vec<_> = hue[..lamps]
+            .iter()
+            .enumerate()
+            .map(|(n, c)| {
+                json!({"x": if lamps == 1 { 160 } else { 30 + 50 * n }, "y": 120, "height": 30,
+                "radius": if lamps == 1 { 240 } else { 150 }, "color": c, "intensity": 220})
+            })
+            .collect();
+        let mut materials = json!({"night": {"colors": ["#1a2050", "#252f68", "#324080"]}});
+        for (n, name) in names.iter().enumerate() {
+            materials[*name] = json!({"colors": [format!("#{:02x}7060", 40 + n * 20)]});
+        }
+        let block = |n: usize| {
+            json!({"id": names[n], "subject": "block", "role": "prop", "plane": "mid_props", "at": [20 + 30 * n, 170], "h": 60,
+            "real_cm": 60, "on": "air", "traits": [{"name": "t", "parts": ["body"]}],
+            "research": {"view": "front", "plan": "none", "aspect": 45,
+                "proportions": [{"name": "body", "parts": ["body"], "h": 100, "w": 45}],
+                "facts": [{"fact": "an upright elliptical block", "source": "own knowledge"}]},
+            "source": {"kind": "drawing", "x": 20 + 30 * n, "y": 170, "h": 60, "grid": 40, "parts": [
+                {"id": "body", "ramp": names[n], "shape": {"ellipse": [0, 20, 9, 20]}}]}})
+        };
+        let mut items = vec![
+            json!({"id": "sky", "subject": "sky", "role": "backdrop", "plane": "sky_backdrop",
+            "source": {"kind": "sky", "ramp": "night", "bands": 3, "horizon": 180}}),
+        ];
+        items.extend((0..names.len()).map(block));
+        let scene = json!({"schema": 1, "title": "t", "brief": "blocks", "beat": "b", "items": items,
+            "look": {"canvas": [320, 180], "light": "#ffe0b0", "shade": "#101030", "materials": materials, "ground_shadows": false,
+                "lighting": {"ambient": 120, "points": points}}});
+        let spec = kilnlight_studio::scene::parse_scene(scene.to_string().as_bytes()).unwrap();
+        let bp = kilnlight_studio::scene::plan_scene(
+            &spec,
+            &kilnlight_studio::scene::base_from_look(&spec).unwrap(),
+            None,
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        kilnlight_studio::build::build_document(&bp, None).unwrap()
+    };
+    let one = build(1);
+    assert_eq!(one.lights.tints.len(), names.len());
+    assert!(
+        one.lights
+            .tints
+            .iter()
+            .all(|t| t.near.len() == one.ramps[&t.ramp].len()
+                && !t.far.is_empty()
+                && t.ramp != "night")
+    );
+    let sky = &one.layers.iter().find(|l| l.name == "sky").unwrap();
+    assert!(sky.no_point_light && !sky.receives_shadow);
+    // Six kinds of lamp do not fit: what is left out keeps its plain ramps.
+    let six = build(6);
+    assert!(six.palette.colors().len() <= 256 && !six.lights.tints.is_empty());
+    assert!(
+        six.lights.tints.len() < 6 * names.len()
+            || six.lights.tints.iter().any(|t| t.far.is_empty())
+    );
+}

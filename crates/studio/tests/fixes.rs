@@ -44,28 +44,49 @@ fn scene(floor: &str, items: &[Value]) -> Value {
 
 fn check(v: &Value) -> Value {
     let spec = parse_scene(v.to_string().as_bytes()).unwrap();
-    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None).unwrap_or_else(|e| panic!("{e:?}"));
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None)
+        .unwrap_or_else(|e| panic!("{e:?}"));
     check_scene(&spec, &bp, None).unwrap()
 }
 
 fn kinds(report: &Value) -> BTreeSet<(String, String)> {
     let s = |v: &Value| v.as_str().unwrap().to_string();
-    report["problems"].as_array().unwrap().iter().map(|p| (s(&p["check"]), s(&p["item"]))).collect()
+    report["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (s(&p["check"]), s(&p["item"])))
+        .collect()
 }
 
 fn find<'a>(report: &'a Value, kind: &str) -> &'a Value {
     let all = report["problems"].as_array().unwrap();
-    all.iter().find(|p| p["check"] == kind).unwrap_or_else(|| panic!("no {kind}: {:?}", report["problems"]))
+    all.iter()
+        .find(|p| p["check"] == kind)
+        .unwrap_or_else(|| panic!("no {kind}: {:?}", report["problems"]))
 }
 
 fn apply(v: &mut Value, set: &Value) {
     let id = &set["item"];
-    let item = v["items"].as_array_mut().unwrap().iter_mut().find(|i| i["id"] == *id).unwrap();
-    for (field, value) in set.as_object().unwrap().iter().filter(|(k, _)| *k != "item") {
+    let item = v["items"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|i| i["id"] == *id)
+        .unwrap();
+    for (field, value) in set
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(k, _)| *k != "item")
+    {
         item[field] = value.clone();
         if item["source"].is_object() && item["source"]["kind"] == "drawing" {
             match field.as_str() {
-                "at" => (item["source"]["x"], item["source"]["y"]) = (value[0].clone(), value[1].clone()),
+                "at" => {
+                    (item["source"]["x"], item["source"]["y"]) =
+                        (value[0].clone(), value[1].clone())
+                }
                 "h" => item["source"]["h"] = value.clone(),
                 _ => {}
             }
@@ -83,14 +104,25 @@ fn fixed(name: &str, mut v: Value, kind: &str, field: &str) -> Value {
         Value::String(s) => s.clone(),
         n => n.to_string(),
     };
-    assert!(p["message"].as_str().unwrap().contains(&told), "{name}: the text says the same: {p}");
+    assert!(
+        p["message"].as_str().unwrap().contains(&told),
+        "{name}: the text says the same: {p}"
+    );
     apply(&mut v, &p["set"]);
     let after = check(&v);
     let (old, new) = (kinds(&before), kinds(&after));
     let same = (kind.to_string(), p["item"].as_str().unwrap().to_string());
-    assert!(!new.contains(&same), "{name}: still there: {p}\n{:?}", after["problems"]);
+    assert!(
+        !new.contains(&same),
+        "{name}: still there: {p}\n{:?}",
+        after["problems"]
+    );
     let extra: Vec<_> = new.difference(&old).collect();
-    assert!(extra.is_empty(), "{name}: {p} made {extra:?}: {:?}", after["problems"]);
+    assert!(
+        extra.is_empty(),
+        "{name}: {p} made {extra:?}: {:?}",
+        after["problems"]
+    );
     v
 }
 
@@ -109,19 +141,57 @@ fn a_plain_hero_scene_is_clean() {
 #[test]
 fn scale_fixes_change_the_other_thing() {
     let with = |other: Value| scene("plain", &[hero(), other]);
-    fixed("a crate too big", with(item("crate", "prop", [60, 160], 90, 60)), "scale", "h");
-    fixed("a crate too small", with(item("crate", "prop", [60, 160], 20, 100)), "scale", "h");
-    fixed("a far thing too big", with(item("crate", "prop", [60, 120], 60, 50)), "scale", "h");
-    fixed("a small animal too big", with(item("pet", "creature", [60, 160], 70, 25)), "scale", "h");
+    fixed(
+        "a crate too big",
+        with(item("crate", "prop", [60, 160], 90, 60)),
+        "scale",
+        "h",
+    );
+    fixed(
+        "a crate too small",
+        with(item("crate", "prop", [60, 160], 20, 100)),
+        "scale",
+        "h",
+    );
+    fixed(
+        "a far thing too big",
+        with(item("crate", "prop", [60, 120], 60, 50)),
+        "scale",
+        "h",
+    );
+    fixed(
+        "a small animal too big",
+        with(item("pet", "creature", [60, 160], 70, 25)),
+        "scale",
+        "h",
+    );
     // 9 m beside a figure of 100 px would be 514 px: it goes to where its size is right.
-    let v = fixed("a tree too small", with(item("tree", "prop", [60, 158], 40, 900)), "scale", "at");
-    assert!(v["items"][3]["at"][1].as_u64().unwrap() < 110, "{}", v["items"][3]["at"]);
+    let v = fixed(
+        "a tree too small",
+        with(item("tree", "prop", [60, 158], 40, 900)),
+        "scale",
+        "at",
+    );
+    assert!(
+        v["items"][3]["at"][1].as_u64().unwrap() < 110,
+        "{}",
+        v["items"][3]["at"]
+    );
     // In a room there is no horizon to move it to.
-    let v = scene("boards", &[hero(), item("tree", "prop", [60, 158], 40, 900)]);
+    let v = scene(
+        "boards",
+        &[hero(), item("tree", "prop", [60, 158], 40, 900)],
+    );
     fixed("a tree in a room", v, "scale", "plane");
     // The other way out: large, and cropped by the canvas.
     let v = with(item("tree", "prop", [60, 158], 514, 900));
-    assert!(kinds(&check(&v)).iter().all(|(k, _)| k != "scale" && k != "off_canvas"), "{:?}", check(&v)["problems"]);
+    assert!(
+        kinds(&check(&v))
+            .iter()
+            .all(|(k, _)| k != "scale" && k != "off_canvas"),
+        "{:?}",
+        check(&v)["problems"]
+    );
 }
 
 #[test]
@@ -134,7 +204,8 @@ fn the_main_subject_never_shrinks_and_far_things_pass() {
         {"id": "body", "ramp": "pale", "shape": {"poly": [[-30, 30], [30, 30], [30, 35], [-30, 35]]}},
         {"id": "side", "ramp": "clay", "tone": 2, "shape": {"poly": [[-30, 35], [30, 35], [30, 40], [-30, 40]]}}]);
     near["research"]["aspect"] = 600.into();
-    near["research"]["proportions"] = json!([{"name": "body", "parts": ["body"], "h": 50, "w": 600}]);
+    near["research"]["proportions"] =
+        json!([{"name": "body", "parts": ["body"], "h": 50, "w": 600}]);
     let far = |id: &str, x, y, h| {
         let mut t = item(id, "prop", [x, y], h, 900);
         t["depth"] = 180.into();
@@ -142,17 +213,45 @@ fn the_main_subject_never_shrinks_and_far_things_pass() {
     };
     let mut pet = item("pet", "creature", [230, 160], 24, 25);
     pet["depth"] = 41.into();
-    let r = check(&scene("plain", &[hero(), near, far("tree-a", 30, 104, 40), far("tree-b", 280, 103, 32), pet]));
-    assert!(kinds(&r).iter().all(|(k, _)| k != "scale" && k != "small"), "{:?}", r["problems"]);
+    let r = check(&scene(
+        "plain",
+        &[
+            hero(),
+            near,
+            far("tree-a", 30, 104, 40),
+            far("tree-b", 280, 103, 32),
+            pet,
+        ],
+    ));
+    assert!(
+        kinds(&r).iter().all(|(k, _)| k != "scale" && k != "small"),
+        "{:?}",
+        r["problems"]
+    );
     // Far by depth but standing beside the subject: may be meant, so it is advice.
     let r = check(&scene("plain", &[hero(), far("tree", 60, 158, 40)]));
     assert!(kinds(&r).iter().all(|(k, _)| k != "scale"));
-    assert!(r["advice"].as_array().unwrap().iter().any(|a| a["check"] == "scale" && a["item"] == "tree"), "{}", r["advice"]);
+    assert!(
+        r["advice"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["check"] == "scale" && a["item"] == "tree"),
+        "{}",
+        r["advice"]
+    );
     // On the far plane any size passes without a word.
     let mut t = far("tree", 60, 158, 40);
     t["plane"] = "far_silhouette".into();
     let r = check(&scene("plain", &[hero(), t]));
-    assert!(r["advice"].as_array().unwrap().iter().all(|a| a["check"] != "scale") && kinds(&r).iter().all(|(k, _)| k != "scale"));
+    assert!(
+        r["advice"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["check"] != "scale")
+            && kinds(&r).iter().all(|(k, _)| k != "scale")
+    );
 }
 
 #[test]
@@ -178,25 +277,53 @@ fn placement_fixes() {
     stack["touches"] = json!(["box"]);
     let mut front = item("box", "prop", [60, 162], 40, 60);
     front["depth"] = 50.into();
-    fixed("behind a box it touches", scene("plain", &[hero(), stack.clone(), front]), "hidden", "at");
+    fixed(
+        "behind a box it touches",
+        scene("plain", &[hero(), stack.clone(), front]),
+        "hidden",
+        "at",
+    );
     // On a shelf it cannot step aside, so it comes forward.
     let mut shelf = item("shelf", "prop", [60, 160], 40, 70);
     shelf["depth"] = 80.into();
-    (stack["on"], stack["touches"], stack["at"], stack["source"]["y"]) = ("shelf".into(), json!([]), json!([60, 122]), 122.into());
+    (
+        stack["on"],
+        stack["touches"],
+        stack["at"],
+        stack["source"]["y"],
+    ) = ("shelf".into(), json!([]), json!([60, 122]), 122.into());
     (stack["h"], stack["source"]["h"], stack["real_cm"]) = (20.into(), 20.into(), 35.into());
     let mut sheet = item("sheet", "prop", [60, 124], 70, 122);
     (sheet["depth"], sheet["on"]) = (50.into(), "air".into());
-    (sheet["source"]["parts"][0]["ramp"], sheet["source"]["parts"][1]["ramp"]) = ("soil".into(), "soil".into());
-    fixed("behind a sheet, on a shelf", scene("plain", &[hero(), shelf, stack, sheet]), "hidden", "depth");
+    (
+        sheet["source"]["parts"][0]["ramp"],
+        sheet["source"]["parts"][1]["ramp"],
+    ) = ("soil".into(), "soil".into());
+    fixed(
+        "behind a sheet, on a shelf",
+        scene("plain", &[hero(), shelf, stack, sheet]),
+        "hidden",
+        "depth",
+    );
 
-    fixed("past the left edge", with(crate_at([2, 160], 34)), "off_canvas", "at");
+    fixed(
+        "past the left edge",
+        with(crate_at([2, 160], 34)),
+        "off_canvas",
+        "at",
+    );
     let mut wide = item("beast", "creature", [160, 170], 100, 60);
     wide["source"]["grid"] = 40.into();
     wide["source"]["parts"][0]["shape"] = json!({"poly": [[-80, 0], [80, 0], [80, 40], [-80, 40]]});
     wide["research"]["aspect"] = 400.into();
     wide["research"]["proportions"][0]["w"] = 400.into();
     wide["research"]["proportions"][1]["w"] = 400.into();
-    fixed("wider than the canvas", scene("plain", &[wide]), "off_canvas", "h");
+    fixed(
+        "wider than the canvas",
+        scene("plain", &[wide]),
+        "off_canvas",
+        "h",
+    );
 
     let mut sky = with(crate_at([60, 160], 34));
     sky["items"][0]["depth"] = 200.into();
@@ -209,25 +336,50 @@ fn placement_fixes() {
 #[test]
 fn size_and_tone_fixes() {
     let beast = |h| item("beast", "creature", [80, 160], h, 60);
-    fixed("no main subject", scene("plain", &[beast(40)]), "no_focal", "h");
+    fixed(
+        "no main subject",
+        scene("plain", &[beast(40)]),
+        "no_focal",
+        "h",
+    );
     let mut child = item("child", "character", [80, 160], 36, 63);
     child["depth"] = 45.into();
-    fixed("a second figure too small", scene("plain", &[hero(), child]), "small", "h");
+    fixed(
+        "a second figure too small",
+        scene("plain", &[hero(), child]),
+        "small",
+        "h",
+    );
     let mut pet = item("pet", "creature", [80, 160], 16, 28);
     pet["depth"] = 45.into();
-    fixed("a pet at true size", scene("plain", &[hero(), pet]), "small", "h");
+    fixed(
+        "a pet at true size",
+        scene("plain", &[hero(), pet]),
+        "small",
+        "h",
+    );
     let mut cup = item("cup", "prop", [80, 160], 8, 14);
     cup["source"]["outline"] = false.into();
     cup["source"]["parts"][0]["shape"] = json!({"poly": [[-10, 8], [10, 8], [10, 40], [-10, 40]]});
     cup["source"]["parts"][1]["shape"] = json!({"poly": [[2, 8], [10, 8], [10, 40], [2, 40]]});
-    fixed("a cup of a few pixels", scene("plain", &[hero(), cup]), "too_small", "h");
+    fixed(
+        "a cup of a few pixels",
+        scene("plain", &[hero(), cup]),
+        "too_small",
+        "h",
+    );
 
     let mut tree = item("tree", "prop", [60, 104], 40, 900);
     tree["depth"] = 180.into();
     tree["source"]["parts"] = json!([
         {"id": "body", "ramp": "clay", "tone": 1, "shape": {"poly": [[-10, 0], [10, 0], [10, 40], [-10, 40]]}},
         {"id": "side", "ramp": "clay", "tone": 1, "shape": {"poly": [[2, 0], [10, 0], [10, 40], [2, 40]]}}]);
-    fixed("a far tree of one tone", scene("plain", &[hero(), tree]), "flat_tones", "plane");
+    fixed(
+        "a far tree of one tone",
+        scene("plain", &[hero(), tree]),
+        "flat_tones",
+        "plane",
+    );
 }
 
 /// `blank` says how many shapes break up the flat area: that many are enough.
@@ -241,20 +393,42 @@ fn the_number_of_shapes_that_blank_asks_for_is_enough() {
         "source": {"kind": "drawing", "x": 160, "y": 179, "h": 180, "grid": 180, "outline": false,
             "parts": [{"id": "wall", "ramp": "clay", "tone": 2, "shape": {"poly": [[-165, -5], [165, -5], [165, 185], [-165, 185]]}}]}}]);
     let report = check(&v);
-    let m = find(&report, "blank")["message"].as_str().unwrap().to_string();
-    let n: i32 = m.split("Draw ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+    let m = find(&report, "blank")["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let n: i32 = m
+        .split("Draw ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
     for k in 1..=n {
         let u = -160 + 320 * k / (n + 1);
         let post = json!({"id": format!("post-{k}"), "ramp": "pale", "tone": 2, "shape": {"poly": [[u - 3, -5], [u + 3, -5], [u + 3, 185], [u - 3, 185]]}});
-        v["items"][0]["source"]["parts"].as_array_mut().unwrap().push(post);
+        v["items"][0]["source"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .push(post);
     }
     let after = check(&v);
-    assert!(kinds(&after).iter().all(|(k, _)| k != "blank"), "{:?}", after["problems"]);
+    assert!(
+        kinds(&after).iter().all(|(k, _)| k != "blank"),
+        "{:?}",
+        after["problems"]
+    );
 }
 
 fn trait_message(v: &Value) -> Option<String> {
     let report = check(v);
-    let p = report["problems"].as_array().unwrap().iter().find(|p| p["check"] == "missing_traits")?;
+    let p = report["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["check"] == "missing_traits")?;
     Some(p["message"].as_str().unwrap().to_string())
 }
 
@@ -268,47 +442,90 @@ fn a_lost_trait_says_why_and_the_change_shows_it() {
         }
         h
     };
-    let square = |id: &str, ramp: &str, [u, v, s]: [i32; 3]| {
-        json!({"id": id, "ramp": ramp, "tone": 1, "shape": {"poly": [[u, v], [u + s, v], [u + s, v + s], [u, v + s]]}})
-    };
+    let square = |id: &str, ramp: &str, [u, v, s]: [i32; 3]| json!({"id": id, "ramp": ramp, "tone": 1, "shape": {"poly": [[u, v], [u + s, v], [u + s, v + s], [u, v + s]]}});
     let one = |parts: Value| scene("plain", &[marked(parts)]);
 
     // Covered by another part of the same drawing.
-    let (badge, cloth) = (square("badge", "clay", [-6, 10, 4]), square("cloth", "pale", [-8, 8, 8]));
+    let (badge, cloth) = (
+        square("badge", "clay", [-6, 10, 4]),
+        square("cloth", "pale", [-8, 8, 8]),
+    );
     let m = trait_message(&one(json!([badge, cloth]))).unwrap();
-    assert!(m.contains("trait \"badge\" does not show: part badge: ") && m.contains(" px drawn, 0 visible, 3 needed"), "{m}");
-    assert!(m.contains("Part cloth is painted over it") && m.contains("move badge after cloth in `parts`"), "{m}");
+    assert!(
+        m.contains("trait \"badge\" does not show: part badge: ")
+            && m.contains(" px drawn, 0 visible, 3 needed"),
+        "{m}"
+    );
+    assert!(
+        m.contains("Part cloth is painted over it")
+            && m.contains("move badge after cloth in `parts`"),
+        "{m}"
+    );
     assert_eq!(trait_message(&one(json!([cloth, badge]))), None);
 
     // Too small at this height.
     let small = |side: i32| {
         let mut cup = item("cup", "prop", [60, 160], 20, 35);
         cup["traits"][0] = json!({"name": "badge", "parts": ["badge"]});
-        cup["source"]["parts"].as_array_mut().unwrap().push(square("badge", "clay", [-8, 10, side]));
+        cup["source"]["parts"].as_array_mut().unwrap().push(square(
+            "badge",
+            "clay",
+            [-8, 10, side],
+        ));
         trait_message(&scene("plain", &[hero(), cup]))
     };
     let m = small(2).unwrap();
-    assert!(m.contains("too small at h 20: make it at least 6 x 6 grid units"), "{m}");
+    assert!(
+        m.contains("too small at h 20: make it at least 6 x 6 grid units"),
+        "{m}"
+    );
     assert_eq!(small(6), None);
 
     // Cut away by its own clip.
     let mut cut = square("badge", "clay", [-9, 10, 4]);
     cut["clip"] = "side".into();
     let m = trait_message(&one(json!([cut]))).unwrap();
-    assert!(m.contains("Its `clip` cuts it away") && m.contains("move its points onto side"), "{m}");
+    assert!(
+        m.contains("Its `clip` cuts it away") && m.contains("move its points onto side"),
+        "{m}"
+    );
     cut["shape"] = square("badge", "clay", [4, 10, 4])["shape"].clone();
     assert_eq!(trait_message(&one(json!([cut]))), None);
 
     // Behind another item: it moves by the units the message gives.
     let mut front = item("box", "prop", [148, 164], 34, 60);
     front["depth"] = 20.into();
-    let behind = |v: i32| scene("plain", &[marked(json!([square("badge", "clay", [-6, v, 4])])), front.clone()]);
+    let behind = |v: i32| {
+        scene(
+            "plain",
+            &[
+                marked(json!([square("badge", "clay", [-6, v, 4])])),
+                front.clone(),
+            ],
+        )
+    };
     let m = trait_message(&behind(32)).unwrap();
     assert!(m.contains("Item box is in front of it"), "{m}");
-    let number = |after: &str, before: &str| -> i32 { m.split(after).nth(1).unwrap().split(before).next().unwrap().parse().unwrap() };
-    let (du, dv) = (number("carries it, by ", " in u"), number("in u and ", " in v"));
+    let number = |after: &str, before: &str| -> i32 {
+        m.split(after)
+            .nth(1)
+            .unwrap()
+            .split(before)
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let (du, dv) = (
+        number("carries it, by ", " in u"),
+        number("in u and ", " in v"),
+    );
     let mut moved = behind(32 + dv);
-    let part = moved["items"][2]["source"]["parts"].as_array_mut().unwrap().last_mut().unwrap();
+    let part = moved["items"][2]["source"]["parts"]
+        .as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap();
     *part = square("badge", "clay", [-6 + du, 32 + dv, 4]);
     assert_eq!(trait_message(&moved), None, "{m}");
 }
@@ -319,21 +536,136 @@ fn a_coat_under_its_markings_and_most_of_a_flock_count_as_shown() {
     let mut h = hero();
     h["traits"][0] = json!({"name": "coat", "parts": ["body"]});
     let cover = json!({"id": "nap", "ramp": "clay", "tone": 3, "clip": "body", "shape": {"poly": [[-12, -2], [12, -2], [12, 42], [-12, 42]]}});
-    h["source"]["parts"].as_array_mut().unwrap().insert(1, cover);
+    h["source"]["parts"]
+        .as_array_mut()
+        .unwrap()
+        .insert(1, cover);
     assert_eq!(trait_message(&scene("plain", &[h.clone()])), None);
     // The same cover, not clipped and of another material, is a thing on top.
-    h["source"]["parts"][1].as_object_mut().unwrap().remove("clip");
+    h["source"]["parts"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("clip");
     assert!(trait_message(&scene("plain", &[h])).is_some());
 
     let mut flock = hero();
     let spot = |n: i32| json!({"id": format!("bird-{n}"), "ramp": "clay", "tone": 1, "shape": {"ellipse": [-6, 6 + n * 5, 2, 2]}});
-    flock["traits"][0] = json!({"name": "flock", "parts": ["bird-0", "bird-1", "bird-2", "bird-3"]});
+    flock["traits"][0] =
+        json!({"name": "flock", "parts": ["bird-0", "bird-1", "bird-2", "bird-3"]});
     let parts = flock["source"]["parts"].as_array_mut().unwrap();
     parts.extend((0..4).map(spot));
     let hide = |rows: i32| json!({"id": "lid", "ramp": "pale", "shape": {"poly": [[-10, 0], [0, 0], [0, rows], [-10, rows]]}});
     parts.push(hide(14));
     assert_eq!(trait_message(&scene("plain", &[flock.clone()])), None);
-    *flock["source"]["parts"].as_array_mut().unwrap().last_mut().unwrap() = hide(19);
+    *flock["source"]["parts"]
+        .as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap() = hide(19);
     let m = trait_message(&scene("plain", &[flock]));
     assert!(m.is_some_and(|m| m.contains("bird-0") && m.contains("bird-2")));
+}
+
+/// A posed figure beside a block, both with element files, in `dir`.
+fn with_files(name: &str, pose: Value, touches: Value, block: bool) -> (Value, std::path::PathBuf) {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("fixes")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("elements")).unwrap();
+    let file = |id: &str, plan: &str, part: &str, source: Value| {
+        let element = json!({
+            "research": {"view": "side", "plan": plan, "aspect": 50,
+                "proportions": [{"name": "a", "parts": [part], "h": 50, "w": 50}, {"name": "b", "parts": [part], "h": 50, "w": 50}],
+                "facts": [{"fact": "a", "source": "own knowledge"}, {"fact": "b", "source": "own knowledge"}]},
+            "traits": [{"name": "a", "parts": [part]}, {"name": "b", "parts": [part]}, {"name": "c", "parts": [part]}],
+            "source": source});
+        std::fs::write(dir.join(format!("elements/{id}.json")), element.to_string()).unwrap();
+    };
+    file(
+        "hero",
+        "biped",
+        "torso",
+        json!({"kind": "drawing", "body": "biped",
+        "ramps": {"main": "clay", "accent": "pale", "dark": "clay", "skin": "pale"}, "pose": pose}),
+    );
+    if block {
+        file(
+            "block",
+            "none",
+            "body",
+            json!({"kind": "drawing", "grid": 40, "parts": [
+            {"id": "body", "ramp": "pale", "shape": {"poly": [[-10, 6], [10, 6], [10, 40], [-10, 40]]}},
+            {"id": "top", "ramp": "clay", "shape": {"poly": [[-12, 0], [12, 0], [12, 6], [-12, 6]]}}]}),
+        );
+    }
+    let row = |id: &str, role: &str, x: i32, h: i32| {
+        json!({"id": id, "subject": id, "role": role, "plane": "mid_props",
+        "depth": 90, "real_cm": h, "on": "ground", "at": [x, 170], "h": h})
+    };
+    let mut hero = row("hero", "character", 130, 110);
+    hero["touches"] = touches;
+    (scene("plain", &[hero, row("block", "prop", 186, 60)]), dir)
+}
+
+#[test]
+fn a_hand_that_misses_a_named_part_gets_the_pose_that_reaches_it() {
+    let run = |pose: Value, touches: &str| {
+        let (v, dir) = with_files("contact", pose, json!([touches]), true);
+        let mut spec = parse_scene(v.to_string().as_bytes()).unwrap();
+        kilnlight_studio::research::load_elements(&mut spec, &dir)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None)
+            .map_err(|e| e[0].message.clone())?;
+        Ok::<Value, String>(check_scene(&spec, &bp, None).unwrap())
+    };
+    let part = "hand-far on block.top";
+    let before = run(json!({"arm-far": {"at": [160, 90]}}), part).unwrap();
+    let p = find(&before, "apart");
+    assert!(
+        p["message"].as_str().unwrap().contains("part hand-far") && p["got"].as_i64().unwrap() > 1
+    );
+    let entry = p["pose"]["arm-far"].clone();
+    assert!(entry["at"].is_array(), "{p}");
+    let after = run(json!({"arm-far": entry}), part).unwrap();
+    assert!(
+        !kinds(&after)
+            .iter()
+            .any(|(k, _)| k == "apart" || k == "reach"),
+        "{:?}",
+        after["problems"]
+    );
+    let e = run(json!({}), "hand-far on block.lid").unwrap_err();
+    assert!(e.contains("lid") && e.contains("top"), "{e}");
+}
+
+#[test]
+fn a_target_on_another_element_follows_it() {
+    let sheet = |pose: Value, block: bool| {
+        let (v, dir) = with_files("on", pose, json!([]), block);
+        let mut spec = parse_scene(v.to_string().as_bytes()).unwrap();
+        spec.items.retain(|i| i.id != "sky" && i.id != "ground");
+        kilnlight_studio::research::load_elements(&mut spec, &dir)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        spec.items.retain(|i| i.id == "hero");
+        kilnlight_studio::scene::check_item(&spec).unwrap().1
+    };
+    let drawn = sheet(json!({"arm-far": {"on": "block.top"}}), true);
+    let y = drawn["ends"]["hand-far"][1].as_i64().unwrap();
+    assert!((109..=121).contains(&y), "{drawn}");
+    // Not drawn yet: `at` counts, and without it the sheet asks for one.
+    let waits = sheet(
+        json!({"arm-far": {"on": "block.top", "at": [166, 112]}}),
+        false,
+    );
+    assert_eq!(waits["ends"]["hand-far"], json!([166, 112]));
+    let asks = sheet(json!({"arm-far": {"on": "block.top"}}), false);
+    assert!(
+        asks["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["message"].as_str().unwrap().contains("add `at`")),
+        "{asks}"
+    );
 }

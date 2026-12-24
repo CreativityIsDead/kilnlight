@@ -1,6 +1,6 @@
 use kilnlight_studio::blueprint::{Drawing, Shape, Source};
-use kilnlight_studio::scene::{SceneSpec, check_item, parse_scene};
 use kilnlight_studio::research::load_elements;
+use kilnlight_studio::scene::{SceneSpec, check_item, parse_scene};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -30,7 +30,9 @@ fn load(name: &str, source: &Value) -> Result<SceneSpec, String> {
             "facts": [{"fact": "f", "source": "own knowledge"}]},
         "traits": [{"name": "t", "parts": [part]}],
         "source": source});
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rig").join(name);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("rig")
+        .join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(dir.join("elements")).unwrap();
     fs::write(dir.join("elements/a.json"), element.to_string()).unwrap();
@@ -63,41 +65,71 @@ fn mark(joint: &str, at: [i64; 2]) -> Value {
 fn marked(spec: &SceneSpec) -> (i64, i64) {
     let d = drawing(spec);
     let p = d.parts.iter().find(|p| p.id == "mark").unwrap();
-    let Shape::Line { pts, .. } = &p.shape else { panic!("a line") };
+    let Shape::Line { pts, .. } = &p.shape else {
+        panic!("a line")
+    };
     let round = |v: i64| (v + FINE / 2).div_euclid(FINE);
-    (round(i64::from(pts[0][0])), 64 - round(i64::from(d.grid) - i64::from(pts[0][1])))
+    (
+        round(i64::from(pts[0][0])),
+        64 - round(i64::from(d.grid) - i64::from(pts[0][1])),
+    )
 }
 
 fn problems(spec: &SceneSpec) -> Vec<Value> {
     let (_, row) = check_item(spec).unwrap();
     let all = row["problems"].as_array().unwrap().clone();
     // The stub research has no real sizes.
-    all.into_iter().filter(|p| p["check"] != "proportions").collect()
+    all.into_iter()
+        .filter(|p| p["check"] != "proportions")
+        .collect()
 }
 
 fn near((u, v): (i64, i64), want: (i64, i64)) {
-    assert!((u - want.0).abs() <= 2 && (v - want.1).abs() <= 2, "got {:?}, want {want:?}", (u, v));
+    assert!(
+        (u - want.0).abs() <= 2 && (v - want.1).abs() <= 2,
+        "got {:?}, want {want:?}",
+        (u, v)
+    );
 }
 
 #[test]
 fn a_posed_body_gets_proportion_misses_as_advice_only() {
-    let spec = load("advice", &biped(json!({"arm-near": {"turn": 5}}), json!([]))).unwrap();
+    let spec = load(
+        "advice",
+        &biped(json!({"arm-near": {"turn": 5}}), json!([])),
+    )
+    .unwrap();
     let (_, row) = check_item(&spec).unwrap();
-    let is = |list: &str| row[list].as_array().unwrap().iter().any(|p| p["check"] == "proportions");
+    let is = |list: &str| {
+        row[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["check"] == "proportions")
+    };
     assert!(is("advice") && !is("problems"), "{row}");
 }
 
 #[test]
 fn a_pose_is_deterministic() {
-    let source = biped(json!({"torso": {"turn": 12}, "arm-near": {"to": [10, 30]}}), json!([]));
-    let (a, b) = (load("same-a", &source).unwrap(), load("same-b", &source).unwrap());
+    let source = biped(
+        json!({"torso": {"turn": 12}, "arm-near": {"to": [10, 30]}}),
+        json!([]),
+    );
+    let (a, b) = (
+        load("same-a", &source).unwrap(),
+        load("same-b", &source).unwrap(),
+    );
     assert_eq!(drawing(&a), drawing(&b));
     assert_eq!(check_item(&a).unwrap().0, check_item(&b).unwrap().0);
 }
 
 #[test]
 fn a_reach_target_is_reached() {
-    let hand = biped(json!({"arm-near": {"to": [10, 30]}}), json!([mark("forearm-near", [-11, 41])]));
+    let hand = biped(
+        json!({"arm-near": {"to": [10, 30]}}),
+        json!([mark("forearm-near", [-11, 41])]),
+    );
     let spec = load("reach-hand", &hand).unwrap();
     near(marked(&spec), (10, 30));
     assert!(problems(&spec).is_empty(), "{:?}", problems(&spec));
@@ -114,17 +146,30 @@ fn a_reach_target_is_reached() {
 
 #[test]
 fn an_unreachable_target_is_reported() {
-    let spec = load("too-far", &biped(json!({"arm-near": {"to": [60, 20]}}), json!([]))).unwrap();
+    let spec = load(
+        "too-far",
+        &biped(json!({"arm-near": {"to": [60, 20]}}), json!([])),
+    )
+    .unwrap();
     let found = problems(&spec);
-    let reach = found.iter().find(|p| p["check"] == "reach").expect("a reach problem");
+    let reach = found
+        .iter()
+        .find(|p| p["check"] == "reach")
+        .expect("a reach problem");
     assert_eq!(reach["name"], "arm-near");
-    assert!(reach["message"].as_str().unwrap().contains("use to ["), "{reach}");
+    assert!(
+        reach["message"].as_str().unwrap().contains("use to ["),
+        "{reach}"
+    );
 }
 
 #[test]
 fn added_clothes_follow_a_joint() {
     let at = |name: &str, joint: &str, to: [i64; 2]| {
-        let source = biped(json!({"arm-near": {"to": to}}), json!([mark(joint, [-11, 41])]));
+        let source = biped(
+            json!({"arm-near": {"to": to}}),
+            json!([mark(joint, [-11, 41])]),
+        );
         marked(&load(name, &source).unwrap())
     };
     let low = at("cuff-low", "forearm-near", [-10, 40]);
@@ -132,7 +177,10 @@ fn added_clothes_follow_a_joint() {
     near(high, (12, 24));
     assert_ne!(low, high);
     // A part on a joint that does not move stays.
-    assert_eq!(at("still-low", "torso", [-10, 40]), at("still-high", "torso", [12, 24]));
+    assert_eq!(
+        at("still-low", "torso", [-10, 40]),
+        at("still-high", "torso", [12, 24])
+    );
 }
 
 #[test]
@@ -140,8 +188,20 @@ fn a_level_part_is_carried_without_turning() {
     let pail = |level: bool| {
         let part = json!({"id": "pail", "on": "hand-near", "level": level, "ramp": "brass",
             "shape": {"poly": [[-14, 42], [-8, 42], [-8, 52], [-14, 52]]}});
-        let spec = load(&format!("level-{level}"), &biped(json!({"arm-near": {"to": [16, 24]}}), json!([part]))).unwrap();
-        let Shape::Poly(v) = &drawing(&spec).parts.iter().find(|p| p.id == "pail").unwrap().shape else { panic!("a poly") };
+        let spec = load(
+            &format!("level-{level}"),
+            &biped(json!({"arm-near": {"to": [16, 24]}}), json!([part])),
+        )
+        .unwrap();
+        let Shape::Poly(v) = &drawing(&spec)
+            .parts
+            .iter()
+            .find(|p| p.id == "pail")
+            .unwrap()
+            .shape
+        else {
+            panic!("a poly")
+        };
         (v[0], v[1])
     };
     let (a, b) = pail(true);
@@ -158,13 +218,29 @@ fn bad_names_list_the_valid_ones() {
             assert!(message.contains(n), "{name}: {message}");
         }
     };
-    fails("body", json!({"kind": "drawing", "body": "horse"}), &["\"horse\"", "biped", "quadruped"]);
-    fails("joint", biped(json!({"elbow": {"turn": 5}}), json!([])), &["\"elbow\"", "forearm-near"]);
-    fails("on", biped(json!({}), json!([mark("wrist", [0, 0])])), &["\"wrist\"", "hand-near"]);
+    fails(
+        "body",
+        json!({"kind": "drawing", "body": "horse"}),
+        &["\"horse\"", "biped", "quadruped"],
+    );
+    fails(
+        "joint",
+        biped(json!({"elbow": {"turn": 5}}), json!([])),
+        &["\"elbow\"", "forearm-near"],
+    );
+    fails(
+        "on",
+        biped(json!({}), json!([mark("wrist", [0, 0])])),
+        &["\"wrist\"", "hand-near"],
+    );
     let mut gone = biped(json!({}), json!([]));
     gone["remove"] = json!(["cape"]);
     fails("remove", gone, &["\"cape\"", "torso", "arm-near"]);
-    fails("limb", biped(json!({"head": {"to": [0, 0]}}), json!([])), &["arm-near", "leg-far"]);
+    fails(
+        "limb",
+        biped(json!({"head": {"to": [0, 0]}}), json!([])),
+        &["arm-near", "leg-far"],
+    );
     let mut ramp = biped(json!({}), json!([]));
     ramp["ramps"] = json!({"main": "velvet"});
     fails("ramp", ramp, &["\"velvet\"", "coat"]);
@@ -176,11 +252,20 @@ fn every_variant_works_with_every_build_and_rest() {
     let catalog = kilnlight_studio::rig::catalog();
     let mut seen = 0;
     for name in ["quadruped", "biped", "seated-biped"] {
-        let row = catalog["bodies"].as_array().unwrap().iter().find(|b| b["body"] == name).unwrap();
+        let row = catalog["bodies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["body"] == name)
+            .unwrap();
         let slots = row["variants"].as_object().unwrap();
         let names = |slot: &str| -> Vec<String> {
             let forms = slots.get(slot).and_then(Value::as_array);
-            forms.into_iter().flatten().map(|v| v.as_str().unwrap().to_string()).collect()
+            forms
+                .into_iter()
+                .flatten()
+                .map(|v| v.as_str().unwrap().to_string())
+                .collect()
         };
         let mut ramps = json!({"main": "fur", "accent": "cream", "dark": "leather"});
         if name != "quadruped" {
@@ -188,13 +273,22 @@ fn every_variant_works_with_every_build_and_rest() {
         }
         let mut check = |variant: Value| {
             let mut ramps = ramps.clone();
-            if variant.get("hair").or(variant.get("beard")).is_some_and(|v| v != "none") {
+            if variant
+                .get("hair")
+                .or(variant.get("beard"))
+                .is_some_and(|v| v != "none")
+            {
                 ramps["hair"] = "iron".into();
             }
-            let source = json!({"kind": "drawing", "body": name, "ramps": ramps, "variant": variant});
+            let source =
+                json!({"kind": "drawing", "body": name, "ramps": ramps, "variant": variant});
             let spec = load("variant", &source).unwrap_or_else(|e| panic!("{name} {variant}: {e}"));
             let rigged = spec.items[0].rigged.as_ref().unwrap();
-            assert!(rigged.problems.is_empty() && rigged.posed, "{name} {variant}: {:?}", rigged.problems);
+            assert!(
+                rigged.problems.is_empty() && rigged.posed,
+                "{name} {variant}: {:?}",
+                rigged.problems
+            );
             seen += 1;
         };
         for slot in slots.keys() {
@@ -218,12 +312,25 @@ fn a_variant_is_a_starting_point() {
         json!({"kind": "drawing", "body": "quadruped", "ramps": {"main": "fur", "accent": "cream", "dark": "leather"},
             "variant": variant, "pose": pose, "parts": [mark("tail", [-16, 28])]})
     };
-    let height = |name: &str, variant: Value| load(name, &animal(variant, json!({}))).unwrap().items[0].rigged.as_ref().unwrap().height;
+    let height = |name: &str, variant: Value| {
+        load(name, &animal(variant, json!({}))).unwrap().items[0]
+            .rigged
+            .as_ref()
+            .unwrap()
+            .height
+    };
     let plain = height("v-plain", json!({}));
     assert!(height("v-tall", json!({"build": "tall", "neck": "long"})) > plain * 5 / 4);
     assert!(height("v-lying", json!({"rest": "lying"})) < plain * 9 / 10);
     // The element's reach wins over the form's legs.
-    let spec = load("v-reach", &animal(json!({"legs": "long"}), json!({"leg-near-front": {"to": [20, 64]}}))).unwrap();
+    let spec = load(
+        "v-reach",
+        &animal(
+            json!({"legs": "long"}),
+            json!({"leg-near-front": {"to": [20, 64]}}),
+        ),
+    )
+    .unwrap();
     assert!(spec.items[0].rigged.as_ref().unwrap().problems.is_empty());
     let fails = |name: &str, variant: Value, needles: &[&str]| {
         let message = load(name, &animal(variant, json!({}))).expect_err(name);
@@ -231,21 +338,150 @@ fn a_variant_is_a_starting_point() {
             assert!(message.contains(n), "{name}: {message}");
         }
     };
-    fails("v-slot", json!({"beak": "long"}), &["\"beak\"", "head", "tail"]);
-    fails("v-form", json!({"tail": "fox"}), &["\"fox\"", "brush", "tuft"]);
+    fails(
+        "v-slot",
+        json!({"beak": "long"}),
+        &["\"beak\"", "head", "tail"],
+    );
+    fails(
+        "v-form",
+        json!({"tail": "fox"}),
+        &["\"fox\"", "brush", "tuft"],
+    );
 }
 
 /// Every `json` block of the element-artist skill is a `source` that loads and passes as written.
 #[test]
 fn the_skill_examples_pass() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../studio/skills/element-artist/SKILL.md");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../studio/skills/element-artist/SKILL.md");
     let text = fs::read_to_string(path).unwrap();
-    let blocks: Vec<&str> = text.split("```json\n").skip(1).map(|b| b.split("```").next().unwrap()).collect();
-    assert!(blocks.len() >= 4, "smallest source, two worked examples and cover");
+    let blocks: Vec<&str> = text
+        .split("```json\n")
+        .skip(1)
+        .map(|b| b.split("```").next().unwrap())
+        .collect();
+    assert!(
+        blocks.len() >= 4,
+        "smallest source, two worked examples and cover"
+    );
     for (i, block) in blocks.iter().enumerate() {
-        let source: Value = serde_json::from_str(block).unwrap_or_else(|e| panic!("block {i}: {e}"));
-        let spec = load(&format!("skill-{i}"), &source).unwrap_or_else(|e| panic!("block {i}: {e}"));
+        let source: Value =
+            serde_json::from_str(block).unwrap_or_else(|e| panic!("block {i}: {e}"));
+        let spec =
+            load(&format!("skill-{i}"), &source).unwrap_or_else(|e| panic!("block {i}: {e}"));
         let found = problems(&spec);
         assert!(found.is_empty(), "block {i}: {found:?}");
     }
+}
+
+/// Where the sheet says a hand, foot or tool is on the canvas.
+fn end(spec: &SceneSpec, name: &str) -> (i64, i64) {
+    let (_, row) = check_item(spec).unwrap();
+    let p = &row["ends"][name];
+    (
+        p[0].as_i64().unwrap_or_else(|| panic!("{name}: {row}")),
+        p[1].as_i64().unwrap(),
+    )
+}
+
+fn close((x, y): (i64, i64), want: (i64, i64)) {
+    assert!(
+        (x - want.0).abs() <= 1 && (y - want.1).abs() <= 1,
+        "got {:?}, want {want:?}",
+        (x, y)
+    );
+}
+
+fn flipped(mut source: Value) -> Value {
+    source["flip"] = json!(true);
+    source
+}
+
+#[test]
+fn canvas_targets_are_reached_whatever_the_flip_and_the_lean() {
+    let pose = |x: i64| json!({"torso": {"turn": 10}, "arm-far": {"at": [x, 110]}, "leg-near": {"at": [150, 176]}, "leg-far": {"at": [170, 176]}});
+    let right = load("at", &biped(pose(192), json!([]))).unwrap();
+    close(end(&right, "hand-far"), (192, 110));
+    close(end(&right, "foot-near"), (150, 176));
+    assert_eq!(problems(&right), Vec::<Value>::new());
+    let left = load("at-flip", &flipped(biped(pose(128), json!([])))).unwrap();
+    close(end(&left, "hand-far"), (128, 110));
+    close(end(&left, "foot-near"), (150, 176));
+}
+
+#[test]
+fn feet_aimed_a_little_high_do_not_pull_the_body_down() {
+    let at = |y| {
+        biped(
+            json!({"leg-near": {"at": [152, y]}, "leg-far": {"at": [170, y]}}),
+            json!([]),
+        )
+    };
+    let (high, level) = (
+        load("feet-high", &at(174)).unwrap(),
+        load("feet-level", &at(176)).unwrap(),
+    );
+    let size = |s: &SceneSpec| i64::from(drawing(s).grid);
+    assert!(
+        (size(&high) - size(&level)).abs() <= FINE,
+        "{} {}",
+        size(&high),
+        size(&level)
+    );
+    // Far off the ground is a mistake to report.
+    let off = load("feet-off", &at(160)).unwrap();
+    assert!(
+        problems(&off)
+            .iter()
+            .any(|p| p["message"].as_str().unwrap().contains("ground line"))
+    );
+}
+
+#[test]
+fn the_end_of_a_held_tool_goes_to_its_target() {
+    let tool = json!([{"id": "rod", "on": "hand-far", "ramp": "brass", "shape": {"line": {"pts": [[7, 34], [22, 34]], "width": [2, 2]}}}]);
+    let pose = json!({"hand-far": {"tip": "rod", "at": [214, 130]}});
+    let spec = load("tip", &biped(pose, tool.clone())).unwrap();
+    close(end(&spec, "rod"), (214, 130));
+    assert_eq!(problems(&spec), Vec::<Value>::new());
+    let e = load(
+        "tip-wrong",
+        &biped(json!({"hand-far": {"tip": "rood", "at": [214, 130]}}), tool),
+    )
+    .unwrap_err();
+    assert!(e.contains("rood") && e.contains("rod"), "{e}");
+}
+
+#[test]
+fn a_target_out_of_reach_names_a_fix_that_works() {
+    let spec = load(
+        "far",
+        &biped(json!({"arm-far": {"at": [230, 100]}}), json!([])),
+    )
+    .unwrap();
+    let all = problems(&spec);
+    let p = all.iter().find(|p| p["check"] == "reach").unwrap();
+    let mut moved = spec.clone();
+    let x = p["set"]["at"][0].as_i64().unwrap();
+    assert!(x > 160 && p["got"].as_i64().unwrap() > 1);
+    // The same pose from there: shift the target back by as much.
+    moved = load(
+        "far-fixed",
+        &biped(
+            json!({"arm-far": {"at": [230 - (x - 160), 100]}}),
+            json!([]),
+        ),
+    )
+    .unwrap_or(moved);
+    assert_eq!(problems(&moved), Vec::<Value>::new());
+}
+
+#[test]
+fn a_target_on_an_element_that_is_not_there_yet() {
+    let on = |v: Value| biped(json!({"arm-far": v}), json!([]));
+    let e = load("on-wrong", &on(json!({"on": "pot.rim"}))).unwrap_err();
+    assert!(e.contains("no item") && e.contains("pot"), "{e}");
+    let e = load("on-both", &on(json!({"to": [20, 30], "at": [190, 110]}))).unwrap_err();
+    assert!(e.contains("not both"), "{e}");
 }

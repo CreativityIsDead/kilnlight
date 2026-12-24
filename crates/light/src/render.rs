@@ -52,8 +52,17 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
         );
     }
     // Layers out of reach of the lamps are shaded as if there were none.
-    let unlamped = Lights { points: Vec::new(), ..doc.lights.clone() };
-    let lights_of = |layer: &Layer| if layer.no_point_light { &unlamped } else { &doc.lights };
+    let unlamped = Lights {
+        points: Vec::new(),
+        ..doc.lights.clone()
+    };
+    let lights_of = |layer: &Layer| {
+        if layer.no_point_light {
+            &unlamped
+        } else {
+            &doc.lights
+        }
+    };
     let mut pools: Vec<Vec<Pool>> = Vec::with_capacity(doc.layers.len());
     let mut shaded: Vec<Shaded> = doc
         .layers
@@ -69,8 +78,14 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                 }
             };
             let mask = masks.as_ref().and_then(|m| m[i].as_deref());
-            let (lit, factors, pool) =
-                shade_pools(&layer.pixels, normals, lights_of(layer), doc.width, mask);
+            let (lit, factors, pool) = shade_pools(
+                &layer.pixels,
+                normals,
+                lights_of(layer),
+                doc.width,
+                mask,
+                layer.painted_form,
+            );
             pools.push(pool);
             Shaded {
                 bytes: lit.into_bytes(),
@@ -109,6 +124,10 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                         },
                         lift: if layer.is_emissive { &[] } else { &s.lift },
                         pools: &pools,
+                        points: &doc.lights.points,
+                        tints: &doc.lights.tints,
+                        glowing: &doc.lights.bloom.emissive_indices,
+                        emissive: layer.is_emissive,
                         frame_width: doc.width,
                     },
                 ),

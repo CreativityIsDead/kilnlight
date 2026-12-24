@@ -105,6 +105,9 @@ pub struct Layer {
     /// Point lights and glows pass this layer by: scenery that is physically elsewhere. Default false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub no_point_light: bool,
+    /// The pixels already show the form in the key light: `normals` serve the point lights only. Default false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub painted_form: bool,
     /// Not serialised; filled by the loader from `source`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -165,6 +168,7 @@ impl Layer {
             is_aperture_mask: false,
             is_emissive: false,
             no_point_light: false,
+            painted_form: false,
             pixels,
             normal_pixels: None,
             extra: Map::new(),
@@ -280,6 +284,7 @@ impl Document {
         }
         self.lights.validate()?;
         check_emissive(&self.lights, &self.palette, "")?;
+        check_tints(&self.lights, &self.palette, "")?;
         check_ramps(&self.ramps, &self.palette, "")?;
         for (name, p) in &self.presets {
             if !valid_preset_name(name) {
@@ -292,6 +297,7 @@ impl Document {
                 .map_err(|e| Error::InvalidDocument(format!("preset {name:?}: {e}")))?;
             let palette = p.palette.as_ref().unwrap_or(&self.palette);
             check_emissive(&p.lights, palette, &format!("preset {name:?}: "))?;
+            check_tints(&p.lights, palette, &format!("preset {name:?}: "))?;
             if let Some(ramps) = &p.ramps {
                 check_ramps(ramps, palette, &format!("preset {name:?}: "))?;
             }
@@ -317,6 +323,25 @@ fn check_emissive(lights: &Lights, palette: &Palette, ctx: &str) -> Result<()> {
                 )));
             }
             Some(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// `lights.tints` must address real, opaque palette entries; `ctx` prefixes the message.
+fn check_tints(lights: &Lights, palette: &Palette, ctx: &str) -> Result<()> {
+    for t in &lights.tints {
+        let known = |i: &u8| {
+            palette
+                .colors()
+                .get(usize::from(*i))
+                .is_some_and(|c| c.a != 0)
+        };
+        if let Some(i) = t.near.iter().chain(&t.far).find(|i| !known(i)) {
+            return Err(Error::InvalidDocument(format!(
+                "{ctx}lights.tints for ramp {:?} uses palette index {i}, which is not an opaque colour; remove that tint",
+                t.ramp
+            )));
         }
     }
     Ok(())

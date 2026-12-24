@@ -31,6 +31,10 @@ pub struct Lights {
     /// shaded ramp positions are (scenes with a `look`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub shade_floor: bool,
+    /// Ramps in the colour of a lamp. With `soft_pools`, a ramp colour near a point light of that colour is taken
+    /// from here instead, at the same position; without an entry it stays in its own ramp (scenes with a `look`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tints: Vec<RampTint>,
     /// 0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).
     #[serde(default)]
     pub bands: u8,
@@ -91,6 +95,21 @@ fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
 
+/// What one ramp looks like in the light of one lamp colour. Palette indices, as many as the ramp has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RampTint {
+    /// Ramp name.
+    pub ramp: String,
+    /// `color` of the point lights it is for.
+    pub light: Rgba8,
+    /// Near the lamp.
+    pub near: Vec<u8>,
+    /// Between `near` and the plain ramp; may be empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub far: Vec<u8>,
+}
+
 /// A directional light.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct KeyLight {
@@ -122,6 +141,7 @@ impl Default for Lights {
             points: Vec::new(),
             soft_pools: false,
             shade_floor: false,
+            tints: Vec::new(),
             bands: 0,
             snap: SnapMode::default(),
             dither: Dither::default(),

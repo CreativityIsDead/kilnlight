@@ -42,8 +42,11 @@ Hair and beard forms use the ramp `hair`: map it.
 
 | move | meaning |
 |---|---|
-| `to` `[u, v]` | put the wrist, sole or paw there. Only on the top joint of a limb. Elbows and knees bend by themselves |
-| `bend` `"other"` | with `to`: bend the other way |
+| `at` `[x, y]` | put the wrist, sole or paw on this **canvas pixel**. Top joint of a limb only; elbows and knees bend to suit |
+| `on` `"item.part"` | as `at`, on another element. Add `at` for while that is not drawn |
+| `tip` `"part"` | on a hand, with `at` or `on`: the far end of this held part goes there |
+| `to` `[u, v]` | as `at`, in body units |
+| `bend` `"other"` | elbow or knee the other way |
 | `turn` degrees | clockwise: `torso` 10 leans forward, -10 leans back |
 | `stretch` percent | longer or shorter along the bone (neck, legs, body) |
 | `scale` percent | bigger or smaller, children too (head, muzzle) |
@@ -61,9 +64,11 @@ Hair and beard forms use the ramp `hair`: map it.
 | hips | [0, 35] | | hind paws near, far | [-14, 64], [-6, 63] |
 | soles near, far | [-4, 64], [11, 63] | | tail base | [-16, 28] |
 
-Arms reach about 21 units from the shoulder, biped legs 24 from the hip. A `reach` problem tells you the `to` to use. `to` is in the finished picture.
+Arms reach about 21 units, biped legs 24. The sheet prints `ends`: hands, feet, tips on the canvas.
 
-Joints with `to`: `arm-near`, `arm-far`, `leg-near`, `leg-far` (biped); `leg-near-front`, `leg-far-front`, `leg-near-hind`, `leg-far-hind` (quadruped).
+Example `pose`: `{"pose": {"hand-far": {"tip": "ladle", "on": "pot.rim", "at": [212, 118]}}}`
+
+Joints with `at` and `to`: `arm-near`, `arm-far`, `leg-near`, `leg-far` (biped); `leg-near-front`, `leg-far-front`, `leg-near-hind`, `leg-far-hind` (quadruped).
 
 ## Adding clothes and objects
 
@@ -135,7 +140,7 @@ These fields also work under `body`.
 Answer each with yes before you stop:
 
 - Complete? Head on a neck, two arms with hands, two legs with feet, unless hidden by something in front. Seated: bent knees and a seat.
-- Action clear? The hand touches the tool, the tool touches its target, and both stick out past the body in the white shape. Tools are at least 2 units wide.
+- Action clear? The tool's `tip` is on its target, and both stick out past the body in the white shape. Tools are at least 2 units wide.
 - Face clear? Eyes, nose, mouth or their covering are separate shapes, darker or lighter than the skin.
 - Main materials clearly lighter or darker than the colour behind it?
 - Built up? Every prop has at least 4 parts in 2 materials: body, rim or edge, what holds it (legs, string, hook), what is in or on it. No plain box or lump.

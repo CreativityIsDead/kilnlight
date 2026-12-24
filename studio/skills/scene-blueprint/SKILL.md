@@ -127,7 +127,7 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 
 ## `scene.json` rules
 
-- Every item except a `backdrop` needs `real_cm` (true height in centimetres, as posed) and `on` (the `id` of an item in this file, or `"air"` if it flies or hangs). `"touches": ["id"]` lists what it must touch. The main subject sets the scale; things near the horizon are smaller.
+- Every item except a `backdrop` needs `real_cm` (true height in centimetres, as posed) and `on` (the `id` of an item in this file, or `"air"` if it flies or hangs). `"touches": ["hand-near on table.top"]` lists contacts: `own-part on item.part`, or just `item`. The main subject sets the scale; things near the horizon are smaller.
 - Shadows are automatic under each thing that is `on` a backdrop. Never draw them.
 - `brief`: the user's exact words. Each meaningful word is in an item's `subject` (at most 40 characters) or a key of `expressed`.
 - `role`: `character`, `creature`, `prop`, `backdrop`. `plane`: `sky_backdrop`, `far_silhouette`, `mid_architecture`, `mid_props`, `lighting_fx`, `foreground_frame`.
@@ -143,7 +143,7 @@ Drawn things have `at` (ground point) and `h` (pixels), no `source`.
 - `key` `direction` is `[right, up, towards viewer]`. A point light's `x`, `y` are canvas pixels.
 - `"haze": {"enabled": true, "color": "#8090a8", "near": 60, "far": 240, "max_strength": 140}` fades far layers.
 - `"shadows": {"enabled": true}`: near things shade what is behind them.
-- Scenery seen through a window: `"flags": {"no_point_light": true}` keeps lamps off it.
+- Lamps skip the sky and backdrops with "window" in `subject`.
 
 ## `scene check`
 

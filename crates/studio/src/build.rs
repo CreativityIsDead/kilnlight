@@ -1,13 +1,15 @@
 use crate::blueprint::{Blueprint, Source};
 use crate::error::StudioError;
-use crate::generators::{generate, veil};
+use crate::generators::{drawing, generate, veil};
 use crate::hash::fnv1a64;
+use crate::tint;
 use crate::validate::validate;
 use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::{Document, Layer};
-use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_core::palette::{MAX_COLORS, Palette};
+use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_io::project::{MANIFEST, project_files, save_project};
+use kilnlight_light::normals::derive_normals;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -63,6 +65,25 @@ pub fn build_document_warnings(
         built.is_aperture_mask = aperture;
         built.is_emissive = emissive;
         built.no_point_light = layer.flags.no_point_light.unwrap_or(false);
+        // Lamps model a subject by its form; the key light is already painted into it.
+        if bp.lighting.soft_pools && casts {
+            match &layer.source {
+                Source::Drawing(d) => {
+                    out.normals = Some(drawing::forms(bp.canvas.width, bp.canvas.height, d))
+                }
+                Source::Figure { .. } | Source::Creature { .. } | Source::Prop { .. } => {
+                    out.normals = Some(derive_normals(&built.pixels, bp.canvas.width));
+                }
+                _ => {}
+            }
+            built.painted_form = matches!(
+                layer.source,
+                Source::Drawing(_)
+                    | Source::Figure { .. }
+                    | Source::Creature { .. }
+                    | Source::Prop { .. }
+            );
+        }
         if let Some(normals) = out.normals {
             built.normals = Some(format!("normals/{}.png", layer.id));
             built.normal_pixels = Some(normals);
@@ -71,6 +92,7 @@ pub fn build_document_warnings(
     }
     doc.lights = bp.lighting.clone();
     doc.presets = bp.variants.clone();
+    tint::add_tints(&mut doc)?;
     doc.validate().map_err(core_err)?;
     Ok((doc, warnings))
 }
@@ -79,7 +101,12 @@ pub fn build_document_warnings(
 /// solid parts of the same drawing, which lie under its see-through ones. Each ramp of a tinted surface gets a
 /// matching tinted ramp, so the light moves surface and tint by the same steps. Over nothing a see-through part
 /// (`own` given) stays plain ink and a shadow vanishes.
-fn tint_beneath(doc: &mut Document, ink: &mut PixelBuffer, own: Option<&PixelBuffer>, shares: &[u8]) -> Result<(), StudioError> {
+fn tint_beneath(
+    doc: &mut Document,
+    ink: &mut PixelBuffer,
+    own: Option<&PixelBuffer>,
+    shares: &[u8],
+) -> Result<(), StudioError> {
     let mut colors = doc.palette.colors().to_vec();
     let mut ramps = doc.ramps.clone();
     let key = |c: Rgba8| [c.r, c.g, c.b, c.a];
@@ -87,9 +114,13 @@ fn tint_beneath(doc: &mut Document, ink: &mut PixelBuffer, own: Option<&PixelBuf
     for y in 0..ink.height() {
         for x in 0..ink.width() {
             let share = shares[(y * ink.width() + x) as usize];
-            let Some(over) = ink.get(x, y).filter(|p| p.a != 0 && share != 0) else { continue };
+            let Some(over) = ink.get(x, y).filter(|p| p.a != 0 && share != 0) else {
+                continue;
+            };
             let shows = |b: &PixelBuffer| b.get(x, y).filter(|p| p.a != 0);
-            let under = own.and_then(shows).or_else(|| doc.layers.iter().rev().find_map(|l| shows(&l.pixels)));
+            let under = own
+                .and_then(shows)
+                .or_else(|| doc.layers.iter().rev().find_map(|l| shows(&l.pixels)));
             let Some(under) = under else {
                 if own.is_none() {
                     let _ = ink.set(x, y, Rgba8 { a: 0, ..over });
@@ -99,22 +130,44 @@ fn tint_beneath(doc: &mut Document, ink: &mut PixelBuffer, own: Option<&PixelBuf
             let look = |c: Rgba8| (key(c), key(over), share);
             if !tinted.contains_key(&look(under)) {
                 let mix = |tone: Rgba8| {
-                    let part = |a: u8, b: u8| ((u16::from(a) * u16::from(100 - share) + u16::from(b) * u16::from(share)) / 100) as u8;
-                    Rgba8 { r: part(tone.r, over.r), g: part(tone.g, over.g), b: part(tone.b, over.b), a: 255 }
+                    let part = |a: u8, b: u8| {
+                        ((u16::from(a) * u16::from(100 - share) + u16::from(b) * u16::from(share))
+                            / 100) as u8
+                    };
+                    Rgba8 {
+                        r: part(tone.r, over.r),
+                        g: part(tone.g, over.g),
+                        b: part(tone.b, over.b),
+                        a: 255,
+                    }
                 };
                 // The ramp `under` belongs to, as ramp snapping picks it, else the colour alone.
-                let home = ramps.values().find(|r| r.iter().any(|&i| colors.get(usize::from(i)) == Some(&under)));
+                let home = ramps.values().find(|r| {
+                    r.iter()
+                        .any(|&i| colors.get(usize::from(i)) == Some(&under))
+                });
                 let tones: Vec<Rgba8> = match home {
-                    Some(r) => r.iter().filter_map(|&i| colors.get(usize::from(i)).copied()).collect(),
+                    Some(r) => r
+                        .iter()
+                        .filter_map(|&i| colors.get(usize::from(i)).copied())
+                        .collect(),
                     None => vec![under, under],
                 };
                 if colors.len() + tones.len() > MAX_COLORS {
                     // The palette is full: the nearest colour there is.
                     let want = mix(under);
                     let off = |c: &Rgba8| {
-                        [(c.r, want.r), (c.g, want.g), (c.b, want.b)].iter().map(|&(a, b)| u32::from(a.abs_diff(b)).pow(2)).sum::<u32>()
+                        [(c.r, want.r), (c.g, want.g), (c.b, want.b)]
+                            .iter()
+                            .map(|&(a, b)| u32::from(a.abs_diff(b)).pow(2))
+                            .sum::<u32>()
                     };
-                    let near = colors.iter().copied().filter(|c| c.a != 0).min_by_key(off).unwrap_or(over);
+                    let near = colors
+                        .iter()
+                        .copied()
+                        .filter(|c| c.a != 0)
+                        .min_by_key(off)
+                        .unwrap_or(over);
                     tinted.insert(look(under), near);
                 } else {
                     let mut idx = Vec::new();
@@ -216,7 +269,7 @@ fn refuse_out(out: &Path, force: bool) -> Result<(), StudioError> {
     ))
 }
 
-fn core_err(e: kilnlight_core::error::Error) -> StudioError {
+pub(crate) fn core_err(e: kilnlight_core::error::Error) -> StudioError {
     StudioError::new(
         "E_BP_LIMIT",
         "",

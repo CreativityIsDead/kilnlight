@@ -129,8 +129,14 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "critic" => critic_cmd(&args[1..]),
         "scene" => scene_cmd(&args[1..]),
         "next" => {
-            let tool = env::args().next().unwrap_or_else(|| "kilnlight-studio".into());
-            Ok(next::next(Path::new(need(args, "--scene")?), flag(args, "--assets").map(Path::new), &tool))
+            let tool = env::args()
+                .next()
+                .unwrap_or_else(|| "kilnlight-studio".into());
+            Ok(next::next(
+                Path::new(need(args, "--scene")?),
+                flag(args, "--assets").map(Path::new),
+                &tool,
+            ))
         }
         other => Err(Fail::Usage(format!("unknown command {other:?}"))),
     }
@@ -138,34 +144,114 @@ fn run(args: &[String]) -> Result<Value, Fail> {
 
 /// Two-line examples for `<command> --help`.
 const EXAMPLES: &[(&str, &str)] = &[
-    ("blueprint validate", "kilnlight-studio blueprint validate --in bp.json\nkilnlight-studio --json blueprint validate --in bp.json"),
-    ("blueprint schema", "kilnlight-studio blueprint schema\nkilnlight-studio --json blueprint schema > blueprint.schema.json"),
-    ("blueprint new", "kilnlight-studio blueprint new --template blank --seed 1 --prompt \"a pond\" --out bp.json\nkilnlight-studio blueprint validate --in bp.json"),
-    ("blueprint patch", "kilnlight-studio blueprint patch --in bp.json --patch ops.json --out next.json\nkilnlight-studio blueprint validate --in next.json"),
-    ("build", "kilnlight-studio build --blueprint bp.json --out out/project\nkilnlight lint --project out/project"),
-    ("quantize", "kilnlight-studio quantize --in art.png --palette p.gpl --size 320x180 --out art-q.png\nkilnlight-studio quantize --in art.png --blueprint bp.json --layer hero --out hero.png"),
-    ("run", "kilnlight-studio run --blueprint bp.json --out out --stage preview\nkilnlight-studio run --blueprint bp.json --out out --stage export"),
-    ("next", "kilnlight-studio next --scene scene.json\nkilnlight-studio --json next --scene work/scene.json"),
-    ("scene plan", "kilnlight-studio scene plan --scene scene.json --out bp.json\nkilnlight-studio scene check --scene scene.json --blueprint bp.json"),
-    ("scene sheet", "kilnlight-studio scene sheet --scene scene.json --item crate --out crate.png\nkilnlight-studio scene sheet --scene scene.json --blueprint bp.json --out sheet.png"),
-    ("scene check", "kilnlight-studio scene check --scene scene.json --blueprint bp.json\nkilnlight-studio --json scene check --scene scene.json --blueprint bp.json"),
-    ("scene validate", "kilnlight-studio scene validate --scene scene.json\nkilnlight-studio scene validate --scene scene.json --item crate"),
-    ("scene schema", "kilnlight-studio scene schema\nkilnlight-studio --json scene schema > scene.schema.json"),
-    ("scene bodies", "kilnlight-studio scene bodies\nkilnlight-studio --json scene bodies"),
-    ("critic gate", "kilnlight-studio critic gate --project out/project --blueprint bp.json --report critic-report.json --state state.json\nkilnlight-studio critic restore --snapshots snapshots --iter 1 --project out/project --blueprint bp.json"),
-    ("critic repair", "kilnlight-studio critic repair --project out/project\nkilnlight lint --project out/project"),
-    ("critic diff", "kilnlight-studio critic diff --a snapshots/iter_1 --b snapshots/iter_2\nkilnlight-studio --json critic diff --a snapshots/iter_1 --b snapshots/iter_2"),
-    ("critic restore", "kilnlight-studio critic restore --snapshots snapshots --iter 1 --project out/project --blueprint bp.json\nkilnlight-studio run --blueprint bp.json --out out --stage preview"),
+    (
+        "blueprint validate",
+        "kilnlight-studio blueprint validate --in bp.json\nkilnlight-studio --json blueprint validate --in bp.json",
+    ),
+    (
+        "blueprint schema",
+        "kilnlight-studio blueprint schema\nkilnlight-studio --json blueprint schema > blueprint.schema.json",
+    ),
+    (
+        "blueprint new",
+        "kilnlight-studio blueprint new --template blank --seed 1 --prompt \"a pond\" --out bp.json\nkilnlight-studio blueprint validate --in bp.json",
+    ),
+    (
+        "blueprint patch",
+        "kilnlight-studio blueprint patch --in bp.json --patch ops.json --out next.json\nkilnlight-studio blueprint validate --in next.json",
+    ),
+    (
+        "build",
+        "kilnlight-studio build --blueprint bp.json --out out/project\nkilnlight lint --project out/project",
+    ),
+    (
+        "quantize",
+        "kilnlight-studio quantize --in art.png --palette p.gpl --size 320x180 --out art-q.png\nkilnlight-studio quantize --in art.png --blueprint bp.json --layer hero --out hero.png",
+    ),
+    (
+        "run",
+        "kilnlight-studio run --blueprint bp.json --out out --stage preview\nkilnlight-studio run --blueprint bp.json --out out --stage export",
+    ),
+    (
+        "next",
+        "kilnlight-studio next --scene scene.json\nkilnlight-studio --json next --scene work/scene.json",
+    ),
+    (
+        "scene plan",
+        "kilnlight-studio scene plan --scene scene.json --out bp.json\nkilnlight-studio scene check --scene scene.json --blueprint bp.json",
+    ),
+    (
+        "scene sheet",
+        "kilnlight-studio scene sheet --scene scene.json --item crate --out crate.png\nkilnlight-studio scene sheet --scene scene.json --blueprint bp.json --out sheet.png",
+    ),
+    (
+        "scene check",
+        "kilnlight-studio scene check --scene scene.json --blueprint bp.json\nkilnlight-studio --json scene check --scene scene.json --blueprint bp.json",
+    ),
+    (
+        "scene validate",
+        "kilnlight-studio scene validate --scene scene.json\nkilnlight-studio scene validate --scene scene.json --item crate",
+    ),
+    (
+        "scene schema",
+        "kilnlight-studio scene schema\nkilnlight-studio --json scene schema > scene.schema.json",
+    ),
+    (
+        "scene bodies",
+        "kilnlight-studio scene bodies\nkilnlight-studio --json scene bodies",
+    ),
+    (
+        "critic gate",
+        "kilnlight-studio critic gate --project out/project --blueprint bp.json --report critic-report.json --state state.json\nkilnlight-studio critic restore --snapshots snapshots --iter 1 --project out/project --blueprint bp.json",
+    ),
+    (
+        "critic repair",
+        "kilnlight-studio critic repair --project out/project\nkilnlight lint --project out/project",
+    ),
+    (
+        "critic diff",
+        "kilnlight-studio critic diff --a snapshots/iter_1 --b snapshots/iter_2\nkilnlight-studio --json critic diff --a snapshots/iter_1 --b snapshots/iter_2",
+    ),
+    (
+        "critic restore",
+        "kilnlight-studio critic restore --snapshots snapshots --iter 1 --project out/project --blueprint bp.json\nkilnlight-studio run --blueprint bp.json --out out --stage preview",
+    ),
 ];
 
 /// The usage lines and examples of the command in `args`; a group such as `scene` lists all of its commands.
 fn command_help(args: &[String]) -> Option<String> {
-    let words: Vec<&str> = args.iter().take_while(|a| !a.starts_with('-')).map(String::as_str).take(2).collect();
-    let named = |line: &str, words: &[&str]| line.split_whitespace().take(words.len()).eq(words.iter().copied());
-    let words = if EXAMPLES.iter().any(|(c, _)| named(c, &words)) { &words[..] } else { &words[..words.len().min(1)] };
-    let usage: Vec<&str> = USAGE.lines().filter(|l| !words.is_empty() && named(l, words)).collect();
-    let examples: Vec<&str> = EXAMPLES.iter().filter(|(c, _)| named(c, words)).flat_map(|(_, e)| e.lines()).collect();
-    (!usage.is_empty()).then(|| format!("usage:\n{}\nexample:\n  {}", usage.join("\n"), examples.join("\n  ")))
+    let words: Vec<&str> = args
+        .iter()
+        .take_while(|a| !a.starts_with('-'))
+        .map(String::as_str)
+        .take(2)
+        .collect();
+    let named = |line: &str, words: &[&str]| {
+        line.split_whitespace()
+            .take(words.len())
+            .eq(words.iter().copied())
+    };
+    let words = if EXAMPLES.iter().any(|(c, _)| named(c, &words)) {
+        &words[..]
+    } else {
+        &words[..words.len().min(1)]
+    };
+    let usage: Vec<&str> = USAGE
+        .lines()
+        .filter(|l| !words.is_empty() && named(l, words))
+        .collect();
+    let examples: Vec<&str> = EXAMPLES
+        .iter()
+        .filter(|(c, _)| named(c, words))
+        .flat_map(|(_, e)| e.lines())
+        .collect();
+    (!usage.is_empty()).then(|| {
+        format!(
+            "usage:\n{}\nexample:\n  {}",
+            usage.join("\n"),
+            examples.join("\n  ")
+        )
+    })
 }
 
 fn blueprint(args: &[String]) -> Result<Value, Fail> {
@@ -412,7 +498,8 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
                 &snapshots,
             )
             .map_err(|e| Fail::Studio(vec![e]))?;
-            next::note_gate(Path::new(state), Path::new(project), &value).map_err(|e| Fail::Studio(vec![e]))?;
+            next::note_gate(Path::new(state), Path::new(project), &value)
+                .map_err(|e| Fail::Studio(vec![e]))?;
             Ok(value)
         }
         "repair" => {
@@ -438,7 +525,9 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
 
 fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
     let Some(cmd) = args.first().map(String::as_str) else {
-        return Err(Fail::Usage("scene needs plan, sheet, check, validate, bodies or schema".into()));
+        return Err(Fail::Usage(
+            "scene needs plan, sheet, check, validate, bodies or schema".into(),
+        ));
     };
     match cmd {
         "plan" => {
@@ -450,7 +539,9 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
                     base_from_look(&spec).expect("the look was just checked")
                 }
                 (None, None) => {
-                    return Err(Fail::Usage("scene plan needs --base when the scene has no look".into()));
+                    return Err(Fail::Usage(
+                        "scene plan needs --base when the scene has no look".into(),
+                    ));
                 }
             };
             let out = need(args, "--out")?;
@@ -471,8 +562,13 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
             let bp = parse_and_validate(&read(file)?).map_err(Fail::Studio)?;
             let assets = flag(args, "--assets").map(Path::new);
             let report = check_scene(&spec, &bp, assets).map_err(Fail::Studio)?;
-            next::note_check(Path::new(need(args, "--scene")?), Path::new(file), &bp, &report)
-                .map_err(|e| Fail::Studio(vec![e]))?;
+            next::note_check(
+                Path::new(need(args, "--scene")?),
+                Path::new(file),
+                &bp,
+                &report,
+            )
+            .map_err(|e| Fail::Studio(vec![e]))?;
             Ok(report)
         }
         "sheet" => {
@@ -483,8 +579,9 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
                 let out = need(args, "--out")?;
                 let (sheet, row) = check_item(&spec).map_err(Fail::Studio)?;
                 write_png(out, &sheet)?;
-                next::note_sheet(path, id, element, Path::new(out)).map_err(|e| Fail::Studio(vec![e]))?;
-                return Ok(json!({
+                next::note_sheet(path, id, element, Path::new(out))
+                    .map_err(|e| Fail::Studio(vec![e]))?;
+                let mut value = json!({
                     "ok": true,
                     "passed": row["status"] == "ok",
                     "command": "scene sheet",
@@ -492,7 +589,12 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
                     "id": id,
                     "status": row["status"],
                     "problems": row["problems"]
-                }));
+                });
+                // Canvas pixels of hands, feet and aimed tools.
+                if !row["ends"].is_null() {
+                    value["ends"] = row["ends"].clone();
+                }
+                return Ok(value);
             }
             let spec = scene(args, None)?;
             let bp =
@@ -508,7 +610,9 @@ fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
                 "E_CLI_USAGE" => Fail::Usage(e.message),
                 _ => Fail::Studio(vec![e]),
             })?;
-            Ok(json!({"ok": true, "passed": faults.is_empty(), "command": "scene validate", "faults": faults}))
+            Ok(
+                json!({"ok": true, "passed": faults.is_empty(), "command": "scene validate", "faults": faults}),
+            )
         }
         "bodies" => Ok(kilnlight_studio::rig::catalog()),
         "schema" => Ok(json!({
@@ -530,7 +634,12 @@ fn scene(args: &[String], item: Option<&str>) -> Result<SceneSpec, Fail> {
 
 fn write_png(out: &str, image: &kilnlight_core::pixels::PixelBuffer) -> Result<(), Fail> {
     let png = encode_png(image).map_err(|e| {
-        Fail::Studio(vec![StudioError::new("E_BUILD_IO", "", e.to_string(), "use fewer items")])
+        Fail::Studio(vec![StudioError::new(
+            "E_BUILD_IO",
+            "",
+            e.to_string(),
+            "use fewer items",
+        )])
     })?;
     fs::write(out, png).map_err(|e| Fail::Studio(vec![io_err(e)]))
 }
@@ -614,7 +723,9 @@ fn report_usage(json: bool, message: String) -> u8 {
 }
 
 fn next_line(v: &Value) -> String {
-    v["next"].as_str().map_or_else(String::new, |n| format!("\nnext: {n}"))
+    v["next"]
+        .as_str()
+        .map_or_else(String::new, |n| format!("\nnext: {n}"))
 }
 
 fn text(v: &Value) -> String {
@@ -627,10 +738,24 @@ fn text(v: &Value) -> String {
     if let Some(faults) = v["faults"].as_array() {
         let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
         let rows = faults.iter().enumerate().map(|(i, f)| {
-            let allowed = f["allowed"].as_str().map_or_else(String::new, |a| format!("\n   allowed: {a}"));
-            format!("\n{}. {} {}: {}{allowed}\n   fix: {}", i + 1, s(&f["file"]), s(&f["path"]), s(&f["message"]), s(&f["fix"]))
+            let allowed = f["allowed"]
+                .as_str()
+                .map_or_else(String::new, |a| format!("\n   allowed: {a}"));
+            format!(
+                "\n{}. {} {}: {}{allowed}\n   fix: {}",
+                i + 1,
+                s(&f["file"]),
+                s(&f["path"]),
+                s(&f["message"]),
+                s(&f["fix"])
+            )
         });
-        return format!("passed: {}\n{} faults{}", faults.is_empty(), faults.len(), rows.collect::<String>());
+        return format!(
+            "passed: {}\n{} faults{}",
+            faults.is_empty(),
+            faults.len(),
+            rows.collect::<String>()
+        );
     }
     // A scene check with problems reads better as a list; `--json` gives the whole report.
     if let (Some(summary), Some(problems)) = (v["summary"].as_str(), v["problems"].as_array()) {
@@ -644,7 +769,11 @@ fn text(v: &Value) -> String {
                     p["message"].as_str().unwrap_or_default()
                 )
             });
-            return format!("passed: false\n{summary}{}{}", rows.collect::<String>(), next_line(v));
+            return format!(
+                "passed: false\n{summary}{}{}",
+                rows.collect::<String>(),
+                next_line(v)
+            );
         }
     }
     format!("{v}{}", next_line(v))
