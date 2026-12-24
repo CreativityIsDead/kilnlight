@@ -274,6 +274,10 @@ fn every_body_plan_draws_and_passes_geometry_but_fails_as_a_plain_copy() {
             v["look"]["materials"][ramp] = json!({"colors": ["#b08060"]});
         }
         let report = check(&v);
+        assert!(
+            report["items"][0]["opaque_px"].as_u64().unwrap_or_default() > 0,
+            "{name} drew no pixels: {report}"
+        );
         let got: Vec<&str> = report["items"][0]["problems"]
             .as_array()
             .unwrap()
@@ -282,6 +286,209 @@ fn every_body_plan_draws_and_passes_geometry_but_fails_as_a_plain_copy() {
             .filter(|c| ["floating", "off_canvas", "proportions", "unchanged_plan"].contains(c))
             .collect();
         assert_eq!(got, ["unchanged_plan"], "{name}: {report}");
+    }
+}
+
+#[test]
+fn body_plan_proportions_follow_construction_facts() {
+    let size = |plan: &str, part: &str| -> (f64, f64) {
+        let (_, text) = PLANS.iter().find(|(name, _)| *name == plan).unwrap();
+        let body: Value = serde_json::from_str(text).unwrap();
+        let measures = body["research"]["proportions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == part)
+            .unwrap();
+        (
+            measures["h"].as_f64().unwrap(),
+            measures["w"].as_f64().unwrap(),
+        )
+    };
+    // Approximate numeric relationships in Plan 0019's construction-facts.md.
+    let (adult_head, _) = size("biped", "head");
+    let (adult_legs, _) = size("biped", "legs");
+    let (seated_head, _) = size("seated-biped", "head");
+    assert!((20.0..=25.0).contains(&adult_head), "{adult_head}");
+    assert!((45.0..=55.0).contains(&adult_legs), "{adult_legs}");
+    assert!((20.0..=25.0).contains(&seated_head), "{seated_head}");
+
+    // The full leg silhouette includes the upper segment above the elbow-to-ground measure.
+    let quadruped_front = size("quadruped", "front-leg").0;
+    let quadruped_hind = size("quadruped", "hind-leg").0;
+    assert!(
+        (55.0..=60.0).contains(&quadruped_front),
+        "{quadruped_front}"
+    );
+    assert!((55.0..=60.0).contains(&quadruped_hind), "{quadruped_hind}");
+
+    let seated: Value = serde_json::from_str(
+        PLANS
+            .iter()
+            .find(|(name, _)| *name == "seated-biped")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    let joints = seated["rig"]["joints"].as_array().unwrap();
+    let joint = |name| joints.iter().find(|joint| joint["name"] == name).unwrap();
+    let near_leg = joint("leg-near");
+    let grid = seated["source"]["grid"].as_f64().unwrap();
+    let hip = near_leg["at"].as_array().unwrap();
+    let knee = near_leg["end"].as_array().unwrap();
+    let dx = knee[0].as_f64().unwrap() - hip[0].as_f64().unwrap();
+    let dy = knee[1].as_f64().unwrap() - hip[1].as_f64().unwrap();
+    let thigh_percent = dx.hypot(dy) / grid * 100.0;
+    let thigh_angle = dy.atan2(dx).to_degrees().abs();
+    let far_leg = joint("leg-far");
+    let far_hip = far_leg["at"].as_array().unwrap();
+    let far_knee = far_leg["end"].as_array().unwrap();
+    let far_dx = far_knee[0].as_f64().unwrap() - far_hip[0].as_f64().unwrap();
+    let far_dy = far_knee[1].as_f64().unwrap() - far_hip[1].as_f64().unwrap();
+    let far_thigh_percent = far_dx.hypot(far_dy) / grid * 100.0;
+    let far_thigh_angle = far_dy.atan2(far_dx).to_degrees().abs();
+    let sitting_height_percent = (joint("chair")["end"][1].as_f64().unwrap()
+        - joint("head")["end"][1].as_f64().unwrap())
+        / grid
+        * 100.0;
+    let knee_height_percent = (grid - knee[1].as_f64().unwrap()) / grid * 100.0;
+    let shin = joint("shin-near");
+    let shin_start = shin["at"].as_array().unwrap();
+    let shin_end = shin["end"].as_array().unwrap();
+    let shin_dx = shin_end[0].as_f64().unwrap() - shin_start[0].as_f64().unwrap();
+    let shin_dy = shin_end[1].as_f64().unwrap() - shin_start[1].as_f64().unwrap();
+    let knee_angle = (dx * shin_dy - dy * shin_dx)
+        .abs()
+        .atan2(dx * shin_dx + dy * shin_dy)
+        .to_degrees();
+    assert!(
+        (52.0..=55.0).contains(&sitting_height_percent),
+        "{sitting_height_percent}"
+    );
+    assert!((28.0..=33.0).contains(&thigh_percent), "{thigh_percent}");
+    assert!(thigh_angle <= 5.0, "{thigh_angle} degrees");
+    assert!(
+        (28.0..=33.0).contains(&far_thigh_percent),
+        "{far_thigh_percent}"
+    );
+    assert!(far_thigh_angle <= 5.0, "{far_thigh_angle} degrees");
+    assert!((85.0..=95.0).contains(&knee_angle), "{knee_angle} degrees");
+    assert!(
+        (25.0..=31.0).contains(&knee_height_percent),
+        "{knee_height_percent}"
+    );
+
+    let (bird_head, _) = size("bird", "head");
+    assert!((40.0..=44.0).contains(&bird_head), "{bird_head}");
+    let (fish_depth, fish_length) = size("fish", "body");
+    assert!(
+        (2.0..=3.0).contains(&(fish_length / fish_depth)),
+        "{fish_length}/{fish_depth}"
+    );
+    let (shell_depth, shell_width) = size("many-legged", "body");
+    assert!(
+        (1.5..=2.0).contains(&(shell_width / shell_depth)),
+        "{shell_width}/{shell_depth}"
+    );
+    // This is the cargo-truck choice documented separately from cart and steam-driver ratios.
+    let (wheel, _) = size("wheeled-vehicle", "wheel");
+    assert!((35.0..=45.0).contains(&wheel), "{wheel}");
+
+    let (storey, _) = size("building", "front-wall");
+    let (door_height, _) = size("building", "door");
+    let (window_height, _) = size("building", "window");
+    assert!(
+        (0.65..=0.75).contains(&(door_height / storey)),
+        "{door_height}/{storey}"
+    );
+    assert!(
+        (0.38..=0.52).contains(&(window_height / storey)),
+        "{window_height}/{storey}"
+    );
+    let (_, crown_width) = size("tree", "crown");
+    assert!((90.0..=110.0).contains(&crown_width), "{crown_width}");
+
+    let room = |part| size("room", part);
+    let room_body: Value =
+        serde_json::from_str(PLANS.iter().find(|(name, _)| *name == "room").unwrap().1).unwrap();
+    let frame_width = room_body["research"]["aspect"].as_f64().unwrap();
+    let (_, back_wall_width) = room("back-wall");
+    let (floor_height, _) = room("floor");
+    let (_, window_width) = room("window");
+    let (_, door_width) = room("door");
+    assert!((0.38..=0.42).contains(&(back_wall_width / frame_width)));
+    assert!((29.0..=31.0).contains(&floor_height), "{floor_height}");
+    assert!(
+        (0.25..=0.40).contains(&(window_width / back_wall_width)),
+        "{window_width}/{back_wall_width}"
+    );
+    assert!(
+        (0.45..=0.55).contains(&(door_width / back_wall_width)),
+        "{door_width}/{back_wall_width}"
+    );
+
+    let part = |id: &str| {
+        room_body["source"]["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["id"] == id)
+            .unwrap()
+    };
+    let wall = part("wall-left")["shape"]["poly"].as_array().unwrap();
+    let wall_point = |index: usize| {
+        [
+            wall[index][0].as_f64().unwrap(),
+            wall[index][1].as_f64().unwrap(),
+        ]
+    };
+    let ceiling_line = [wall_point(1), wall_point(2)];
+    let wall_floor = [wall_point(3), wall_point(4)];
+    let (a, b) = (ceiling_line[0], ceiling_line[1]);
+    let (c, d) = (wall_floor[0], wall_floor[1]);
+    let r = [b[0] - a[0], b[1] - a[1]];
+    let s = [d[0] - c[0], d[1] - c[1]];
+    let denominator = r[0] * s[1] - r[1] * s[0];
+    let q = [c[0] - a[0], c[1] - a[1]];
+    let t = (q[0] * s[1] - q[1] * s[0]) / denominator;
+    let vanishing_point = [a[0] + t * r[0], a[1] + t * r[1]];
+    assert!(
+        (0.0..=3.0).contains(&vanishing_point[0]),
+        "{vanishing_point:?}"
+    );
+    assert!(
+        (78.0..=82.0).contains(&vanishing_point[1]),
+        "{vanishing_point:?}"
+    );
+
+    let frame = part("door-frame")["shape"]["poly"].as_array().unwrap();
+    let frame_point = |index: usize| {
+        [
+            frame[index][0].as_f64().unwrap(),
+            frame[index][1].as_f64().unwrap(),
+        ]
+    };
+    for bottom in [frame_point(2), frame_point(3)] {
+        let t = (bottom[0] - wall_floor[0][0]) / (wall_floor[1][0] - wall_floor[0][0]);
+        let line_y = wall_floor[0][1] + t * (wall_floor[1][1] - wall_floor[0][1]);
+        assert!((bottom[1] - line_y).abs() <= 1.0, "{bottom:?} / {line_y}");
+    }
+    for id in ["door-frame", "door", "door-panel-top", "door-panel-low"] {
+        let poly = part(id)["shape"]["poly"].as_array().unwrap();
+        for (a, b) in [(0, 1), (3, 2)] {
+            let p = |i: usize| {
+                [
+                    poly[i][0].as_f64().unwrap() - vanishing_point[0],
+                    poly[i][1].as_f64().unwrap() - vanishing_point[1],
+                ]
+            };
+            let (a, b) = (p(a), p(b));
+            let cross = a[0] * b[1] - a[1] * b[0];
+            assert!(
+                cross.abs() <= 400.0,
+                "{id} edge misses vanishing point: {cross}"
+            );
+        }
     }
 }
 

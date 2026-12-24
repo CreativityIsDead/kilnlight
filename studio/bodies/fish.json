@@ -5,7 +5,7 @@
   "aspect": 156,
   "proportions": [
    {"name": "head", "parts": ["head", "jaw"], "h": 60, "w": 45},
-   {"name": "body", "parts": ["body"], "h": 66, "w": 127},
+   {"name": "body", "parts": ["body"], "h": 66, "w": 132},
    {"name": "tail", "parts": ["fin-tail"], "h": 74, "w": 37},
    {"name": "top-fin", "parts": ["fin-dorsal"], "h": 32, "w": 48}
   ],

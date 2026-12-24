@@ -1,7 +1,9 @@
 use kilnlight_studio::blueprint::{Drawing, Shape, Source};
+use kilnlight_studio::generators::drawing::cells;
 use kilnlight_studio::research::load_elements;
 use kilnlight_studio::scene::{SceneSpec, check_item, parse_scene};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -303,6 +305,136 @@ fn every_variant_works_with_every_build_and_rest() {
         }
     }
     assert!(seen > 400, "{seen}");
+}
+
+#[test]
+fn seated_biped_hair_and_beard_forms_align_with_the_head() {
+    let forms: [(&str, &str, &[(&str, [i64; 4])]); 9] = [
+        (
+            "hair",
+            "short",
+            &[("hair-back", [-9, 5, -7, 3]), ("hair", [-9, 9, -8, 2])],
+        ),
+        (
+            "hair",
+            "long",
+            &[("hair-back", [-12, 6, -8, 18]), ("hair", [-10, 10, -9, 13])],
+        ),
+        (
+            "hair",
+            "bun",
+            &[("hair-back", [-13, -5, -10, -2]), ("hair", [-9, 9, -8, 2])],
+        ),
+        (
+            "hair",
+            "curly",
+            &[("hair-back", [-13, 10, -13, 7]), ("hair", [-10, 9, -12, 3])],
+        ),
+        (
+            "hair",
+            "fringe",
+            &[("hair-back", [-9, -3, -2, 6]), ("hair", [-9, -4, -2, 5])],
+        ),
+        ("hair", "none", &[]),
+        ("beard", "full", &[("beard", [-5, 8, 1, 14])]),
+        ("beard", "long", &[("beard", [-5, 9, 1, 24])]),
+        ("beard", "moustache", &[("beard", [-3, 8, 2, 5])]),
+    ];
+    let bounds = |shape: &Shape| -> [i64; 4] {
+        match shape {
+            Shape::Ellipse([x, y, rx, ry]) => [
+                i64::from(*x - *rx),
+                i64::from(*x + *rx),
+                i64::from(*y - *ry),
+                i64::from(*y + *ry),
+            ],
+            other => {
+                let points = other.points();
+                [
+                    i64::from(points.iter().map(|p| p[0]).min().unwrap()),
+                    i64::from(points.iter().map(|p| p[0]).max().unwrap()),
+                    i64::from(points.iter().map(|p| p[1]).min().unwrap()),
+                    i64::from(points.iter().map(|p| p[1]).max().unwrap()),
+                ]
+            }
+        }
+    };
+    let pixels = |d: &Drawing, ids: &[&str]| -> BTreeSet<(u32, u32)> {
+        let mut part_drawing = d.clone();
+        part_drawing
+            .parts
+            .retain(|part| ids.contains(&part.id.as_str()));
+        cells(320, 180, &part_drawing, (-1, -1))
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, cell)| cell.map(|_| (i as u32 % 320, i as u32 / 320)))
+            .collect()
+    };
+    let touches = |a: &BTreeSet<(u32, u32)>, b: &BTreeSet<(u32, u32)>| {
+        a.iter().any(|&(x, y)| {
+            (-1..=1).any(|dy| {
+                (-1..=1).any(|dx| {
+                    let (x, y) = (x as i32 + dx, y as i32 + dy);
+                    x >= 0 && y >= 0 && x < 320 && y < 180 && b.contains(&(x as u32, y as u32))
+                })
+            })
+        })
+    };
+
+    for (slot, form, parts) in forms {
+        let source = json!({
+            "kind": "drawing",
+            "body": "seated-biped",
+            "ramps": {
+                "main": "coat",
+                "accent": "leather",
+                "dark": "trousers",
+                "skin": "skin",
+                "hair": "iron"
+            },
+            "variant": {slot: form}
+        });
+        let spec = load(&format!("seated-{slot}-{form}"), &source).unwrap();
+        let d = drawing(&spec);
+        let head_part = d.parts.iter().find(|part| part.id == "head").unwrap();
+        let head_bounds = bounds(&head_part.shape);
+        let head_center = [
+            (head_bounds[0] + head_bounds[1]) / 2,
+            (head_bounds[2] + head_bounds[3]) / 2,
+        ];
+        let head = pixels(d, &["head", "face", "ear"]);
+        assert!(!head.is_empty(), "{slot}:{form} has no head pixels");
+        if parts.is_empty() {
+            assert!(
+                !d.parts
+                    .iter()
+                    .any(|part| ["hair", "hair-back"].contains(&part.id.as_str())),
+                "{slot}:{form} left hair behind"
+            );
+            continue;
+        }
+        for (id, expected) in parts {
+            let part = d.parts.iter().find(|part| part.id == *id).unwrap();
+            let part_bounds = bounds(&part.shape);
+            let actual = [
+                part_bounds[0] - head_center[0],
+                part_bounds[1] - head_center[0],
+                part_bounds[2] - head_center[1],
+                part_bounds[3] - head_center[1],
+            ];
+            assert_eq!(
+                actual,
+                expected.map(|offset| offset * FINE),
+                "{slot}:{form}:{id} is misaligned with the head"
+            );
+            let form_pixels = pixels(d, &[id]);
+            assert!(!form_pixels.is_empty(), "{slot}:{form} has no {id} pixels");
+            assert!(
+                touches(&form_pixels, &head),
+                "{slot}:{form} part {id} floats away from the head"
+            );
+        }
+    }
 }
 
 /// The forms change the figure, `rest` decides the angles, and the element's own pose comes on top.
