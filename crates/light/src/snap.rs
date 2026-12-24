@@ -91,14 +91,14 @@ pub(crate) struct Tweaks<'a> {
 }
 
 /// Ramp steps a soft pool lifts a pixel. The exact gain is a fraction; ordered dither rounds it, so the light
-/// falls off evenly over its whole radius and no ring shows. On a subject (`calm`) the dither only softens the
-/// line between two tones, which keeps faces and tools clean.
+/// falls off evenly over its whole radius and no ring shows. A subject (`calm`) gets no dither: at
+/// sprite size it reads as mesh over faces, cloth and tools.
 fn pool_steps(p: Pool, last: i64, at: (u32, u32), calm: bool) -> i64 {
     // The heart goes a step beyond plain light: ramps lean to the light colour at the top, so it also warms.
     let gain = i64::from(p.gain) * last + i64::from(p.heart) * FULL / 255;
     let rank = i64::from(rank8(at.0, at.1)) * 2 + 1;
     // Not the full range: lone dots far apart read as dirt, not as light.
-    let threshold = 64 + if calm { (rank - 64) * 22 / 64 } else { (rank - 64) * 45 / 64 };
+    let threshold = 64 + if calm { 0 } else { (rank - 64) * 45 / 64 };
     (gain + FULL - threshold * FULL / 128).div_euclid(FULL)
 }
 

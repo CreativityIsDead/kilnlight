@@ -539,6 +539,9 @@ fn recolour(spec: &Posed, body: &Body, mut parts: Vec<Placed>, materials: Option
     let mut used: BTreeSet<String> = parts.iter().map(|p| p.part.ramp.clone()).collect();
     let listed = materials.map(|m| m.join(", ")).unwrap_or_default();
     used.extend(body.source.parts.iter().map(|p| p.ramp.clone()));
+    // Ramps of forms that were not chosen are fine too: a list copied from `scene bodies` must load.
+    let forms = body.rig.variants.values().flat_map(BTreeMap::values).flat_map(|v| &v.parts);
+    used.extend(forms.filter_map(|p| p.get("ramp").and_then(Value::as_str)).map(String::from));
     for (from, to) in &spec.ramps {
         if !used.contains(from) {
             let names: Vec<_> = used.iter().map(String::as_str).collect();
