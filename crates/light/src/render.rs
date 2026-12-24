@@ -1,10 +1,15 @@
 use crate::{
     normals::{FLAT, derive_normals},
     passes::{self, Pipeline, Shaded},
-    shade::shade_factors_masked,
-    snap::{snap_to_oklab, snap_to_palette, snap_to_ramps},
+    shade::{pool_jitter, shade_factors_masked},
+    snap::{Tweaks, snap_to_oklab, snap_to_palette, snap_to_ramps_tweaked},
 };
-use kilnlight_core::{compose::NormalY, document::Document, lights::SnapMode, pixels::PixelBuffer};
+use kilnlight_core::{
+    compose::NormalY,
+    document::Document,
+    lights::{Lights, SnapMode},
+    pixels::PixelBuffer,
+};
 
 /// One lit strip per layer, in `doc.layers` order (hidden layers too: visibility is the exporter's job).
 /// Normals: `layer.normal_pixels` when present, else derived from the layer's silhouette. Then shaded with
@@ -71,6 +76,11 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
     if !pipeline.passes.is_empty() {
         passes::run(doc, &pipeline.passes, &mut shaded);
     }
+    let cores = if doc.lights.soft_pools {
+        pool_cores(&doc.lights, doc.width, doc.strip_width(), doc.height)
+    } else {
+        Vec::new()
+    };
     doc.layers
         .iter()
         .zip(shaded)
@@ -82,17 +92,56 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                 SnapMode::Rgb => snap_to_palette(&mut lit, &doc.palette),
                 SnapMode::Oklab => snap_to_oklab(&mut lit, &doc.palette),
                 SnapMode::Ramp if doc.ramps.is_empty() => snap_to_oklab(&mut lit, &doc.palette),
-                SnapMode::Ramp => snap_to_ramps(
+                SnapMode::Ramp => snap_to_ramps_tweaked(
                     &mut lit,
                     &layer.pixels,
                     &s.factors,
                     &doc.palette,
                     &doc.ramps,
+                    Tweaks {
+                        floor: doc.lights.shade_floor && layer.casts_shadow,
+                        contrast: if doc.lights.shade_floor && layer.casts_shadow {
+                            key_contrast(&doc.lights)
+                        } else {
+                            100
+                        },
+                        lift: if layer.is_emissive { &[] } else { &cores },
+                    },
                 ),
             }
             lit
         })
         .collect()
+}
+
+/// Strength (percent of a full light at its centre) from which a soft pool lifts a colour one ramp step.
+const POOL_CORE: i64 = 60;
+
+/// Pixels in the heart of a point light's pool, where ramp snapping goes one step above the usual result. Ramps
+/// lean to the light colour at the top, so the step both brightens and warms. The edge is dithered.
+fn pool_cores(lights: &Lights, frame_width: u32, width: u32, height: u32) -> Vec<bool> {
+    (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x % frame_width, y)))
+        .map(|(x, y)| {
+            lights.points.iter().any(|p| {
+                let reach = i64::from(p.radius) * 2;
+                let dx = i64::from(p.x) * 2 - (i64::from(x) * 2 + 1);
+                let dy = i64::from(p.y) * 2 - (i64::from(y) * 2 + 1);
+                let d = (dx * dx + dy * dy).isqrt();
+                let d = (d + pool_jitter(x, y, reach)).max(0);
+                d < reach && (reach - d) * i64::from(p.intensity) * 100 >= reach * 255 * POOL_CORE
+            })
+        })
+        .collect()
+}
+
+/// How strongly painted light and shade separate on a subject: a strong key over little ambient light spreads
+/// the ramp positions, a weak key flattens them. Without a key they stay as painted.
+fn key_contrast(lights: &Lights) -> i64 {
+    lights.key.as_ref().map_or(100, |k| {
+        let (key, ambient) = (i64::from(k.intensity), i64::from(lights.ambient));
+        (200 * key / (key + ambient).max(1)).clamp(40, 140)
+    })
 }
 
 /// One normal-map strip per layer, in `doc.layers` order (hidden layers too), for engine export. Pixel rules:

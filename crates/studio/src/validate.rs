@@ -616,6 +616,11 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
             }
         }
         Source::Empty => {}
+        Source::GroundShadow { spots, .. } => {
+            if !(1..=24).contains(&spots.len()) || spots.iter().flatten().any(|v| !(-4096..=4096).contains(v)) {
+                bad(e, "spots", "spots must be 1..=24 ellipses with values in -4096..=4096".into());
+            }
+        }
         Source::Foliage { rect, .. }
         | Source::Stairs { rect, .. }
         | Source::Bookshelf { rect, .. }

@@ -294,6 +294,11 @@ pub fn generate(
             normals: None,
             warnings: Vec::new(),
         },
+        Source::GroundShadow { ramp: name, spots } => GenOut {
+            pixels: ground_shadow(w, h, ramp(name)?[0], spots),
+            normals: None,
+            warnings: Vec::new(),
+        },
         Source::Drawing(d) => {
             let mut ramps = std::collections::BTreeMap::new();
             for p in &d.parts {
@@ -355,6 +360,35 @@ pub fn generate(
     Ok(out)
 }
 
+/// Painted in the shadow colour here; `build` then swaps each pixel for a darkened colour of what is beneath.
+/// Each spot is solid inside about three quarters of its radius and checkered outside that. Spots merge: a
+/// pixel is never darkened twice.
+fn ground_shadow(
+    w: u32,
+    h: u32,
+    color: kilnlight_core::color::Rgba8,
+    spots: &[[i32; 4]],
+) -> PixelBuffer {
+    let mut buf = PixelBuffer::new(w, h).expect("canvas");
+    for y in 0..h {
+        for x in 0..w {
+            let paint = spots.iter().any(|&[cx, cy, rx, ry]| {
+                let (rx, ry) = (i128::from(rx.max(1)), i128::from(ry.max(1)));
+                let dx = i128::from(i64::from(x) - i64::from(cx));
+                let dy = i128::from(i64::from(y) - i64::from(cy));
+                // Squared distance in radii, times (rx*ry)^2; the half pixel rounds the outline.
+                let d = (dx * ry).pow(2) + (dy * rx).pow(2);
+                let full = (rx * ry).pow(2) + rx * ry * rx.min(ry);
+                d * 16 <= full * 9 || d <= full && (x + y) % 2 == 0
+            });
+            if paint {
+                let _ = buf.set(x, y, color);
+            }
+        }
+    }
+    buf
+}
+
 /// Screen direction (x right, y down) towards the key light, so painted shading agrees with the engine's light.
 /// Upper left when there is no key or it points straight at the scene.
 pub fn light_side(bp: &Blueprint) -> (i64, i64) {
@@ -381,6 +415,7 @@ fn paints_own_form(source: &Source) -> bool {
             | Source::Creature { .. }
             | Source::Prop { .. }
             | Source::Drawing(_)
+            | Source::GroundShadow { .. }
     )
 }
 

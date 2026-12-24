@@ -9,7 +9,7 @@ use crate::build::build_document;
 use crate::checks::{self, problem};
 use crate::error::StudioError;
 use crate::generators::{drawing, light_side};
-use crate::look::Look;
+use crate::look::{Look, deepen};
 use crate::research::{Research, research_errors};
 use crate::rig::Rigged;
 use crate::staging;
@@ -356,6 +356,9 @@ pub fn plan_scene(
                 // A drawn backdrop is scenery far away: it throws no shadow on the things in front of it.
                 if spec.look.is_some() && item.role == Role::Backdrop && matches!(layer.source, Source::Drawing(_)) {
                     layer.flags.casts_shadow.get_or_insert(false);
+                    if let Source::Drawing(d) = &mut layer.source {
+                        d.quiet = true;
+                    }
                 }
                 match bp.layers.iter().position(|l| l.id == layer.id) {
                     Some(idx) => bp.layers[idx] = layer,
@@ -382,6 +385,25 @@ pub fn plan_scene(
     }
     bp.layers
         .sort_by_key(|l| std::cmp::Reverse(l.effective_depth()));
+    if let Some(look) = &spec.look {
+        let subjects: BTreeSet<String> = spec
+            .items
+            .iter()
+            .filter(|i| i.role != Role::Backdrop)
+            .filter_map(|i| bp.layers.iter().find(|l| l.id == i.id))
+            .flat_map(|l| l.source.ramps().into_iter().map(|(_, n)| n.to_string()))
+            // A ramp that scenery also uses stays as it is: deepening it would darken the scenery.
+            .filter(|name| {
+                !spec
+                    .items
+                    .iter()
+                    .filter(|i| i.role == Role::Backdrop)
+                    .filter_map(|i| bp.layers.iter().find(|l| l.id == i.id))
+                    .any(|l| l.source.ramps().iter().any(|(_, n)| n == name))
+            })
+            .collect();
+        deepen(&mut bp.palette, &subjects, look.shade);
+    }
     staging::add_shadows(spec, &mut bp).map_err(|e| vec![e])?;
     let errs = validate(&bp);
     if errs.is_empty() { Ok(bp) } else { Err(errs) }
@@ -425,7 +447,7 @@ pub fn check_scene(
                 None => ("missing_layer", 0u64, 0u64, 0u32),
                 Some(idx) => {
                     let (opaque, visible, bbox_h) = measure(&doc, &soft, idx);
-                    if spec.look.is_some() && matches!(item.role, Role::Character | Role::Creature) {
+                    if spec.look.is_some() && item.role != Role::Backdrop {
                         visible_h = visible_height(&doc, &soft, idx);
                         weak = checks::weak_edge(
                             &image,
@@ -481,6 +503,15 @@ pub fn check_scene(
             problems.extend(checks::geometry(item, (doc.width, doc.height)));
             if opaque > 0 {
                 problems.extend(checks::presence(item.role, visible_h, doc.height, weak));
+                if let Some(idx) = doc.layers.iter().position(|l| l.name == item.id) {
+                    if item.role == Role::Backdrop {
+                        problems.extend(weather(item, spec, &doc, &soft, idx));
+                    } else if !see_through(item) && !doc.layers[idx].is_emissive {
+                        // Inside the outline only: ink lines are not a tone of the form.
+                        let lumas = inner_lumas(&doc, &soft, idx, &image);
+                        problems.extend(checks::flat_tones(lumas));
+                    }
+                }
                 if matches!(item.role, Role::Character | Role::Creature) {
                     living.push(visible_h);
                 }
@@ -640,6 +671,8 @@ fn soft_pixels(doc: &Document, bp: &Blueprint) -> Vec<Vec<bool>> {
     doc.layers
         .iter()
         .map(|l| match bp.layers.iter().find(|b| b.id == l.name).map(|b| &b.source) {
+            // A shadow is translucent: it hides nothing.
+            Some(Source::GroundShadow { .. }) => vec![true; (doc.width * doc.height) as usize],
             Some(Source::Drawing(d)) if d.parts.iter().any(|p| p.cover.is_some()) => {
                 drawing::cells(doc.width, doc.height, d, light_side(bp)).iter().map(|c| c.is_some_and(|c| c.soft)).collect()
             }
@@ -651,6 +684,44 @@ fn soft_pixels(doc: &Document, bp: &Blueprint) -> Vec<Vec<bool>> {
 /// A drawing made only of `cover` parts.
 fn see_through(item: &SceneItem) -> bool {
     matches!(&item.source, Some(Source::Drawing(d)) if d.all_cover())
+}
+
+/// Luma of the lit picture at every visible pixel of layer `idx` that is not on its silhouette edge.
+fn inner_lumas(doc: &Document, soft: &[Vec<bool>], idx: usize, image: &PixelBuffer) -> Vec<u32> {
+    let own = &doc.layers[idx].pixels;
+    let inner = |x: u32, y: u32| {
+        x > 0 && y > 0 && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].iter().all(|&(x, y)| is_opaque(own, x, y))
+    };
+    (0..doc.height)
+        .flat_map(|y| (0..doc.width).map(move |x| (x, y)))
+        .filter(|&(x, y)| is_visible(doc, soft, idx, x, y) && inner(x, y))
+        .filter_map(|(x, y)| image.get(x, y).map(checks::luma))
+        .collect()
+}
+
+/// A weather or dust backdrop on `lighting_fx` painted solid over much of the picture or of a subject.
+fn weather(item: &SceneItem, spec: &SceneSpec, doc: &Document, soft: &[Vec<bool>], idx: usize) -> Option<Value> {
+    if item.plane != Plane::LightingFx || !matches!(item.source, Some(Source::Drawing(_))) {
+        return None;
+    }
+    let solid = |x: u32, y: u32| {
+        is_opaque(&doc.layers[idx].pixels, x, y) && !soft[idx].get((y * doc.width + x) as usize).is_some_and(|&s| s)
+    };
+    let pixels = || (0..doc.height).flat_map(|y| (0..doc.width).map(move |x| (x, y)));
+    let low = pixels().filter(|&(x, y)| y >= doc.height / 2 && solid(x, y)).count();
+    let lower = low * 100 / (doc.width * (doc.height - doc.height / 2)) as usize;
+    let hidden = spec
+        .items
+        .iter()
+        .filter(|i| i.role != Role::Backdrop)
+        .filter_map(|i| doc.layers.iter().position(|l| l.name == i.id).filter(|&l| l < idx).map(|l| (i, l)))
+        .map(|(i, l)| {
+            let own: Vec<(u32, u32)> = pixels().filter(|&(x, y)| is_opaque(&doc.layers[l].pixels, x, y)).collect();
+            (own.iter().filter(|&&(x, y)| solid(x, y)).count() * 100 / own.len().max(1), i.id.as_str())
+        })
+        .max()
+        .unwrap_or((0, ""));
+    checks::opaque_weather(&item.id, lower, hidden)
 }
 
 fn visible_height(doc: &Document, soft: &[Vec<bool>], idx: usize) -> u32 {

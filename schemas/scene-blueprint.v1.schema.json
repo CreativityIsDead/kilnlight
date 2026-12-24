@@ -633,6 +633,10 @@
           "maximum": 255,
           "minimum": 0
         },
+        "shade_floor": {
+          "description": "On shadow-casting layers, ramp snapping never takes a colour that would collapse below half its ramp position, so a lit subject\nkeeps several tones in dim light, and the key intensity against ambient sets how far apart its lit and\nshaded ramp positions are (scenes with a `look`).",
+          "type": "boolean"
+        },
         "shadows": {
           "description": "Occluder shadows.",
           "$ref": "#/$defs/ShadowConfig"
@@ -647,6 +651,10 @@
         "snap": {
           "description": "How lit colours are matched to the palette. Default `rgb` (v1.0 behaviour).",
           "$ref": "#/$defs/SnapMode"
+        },
+        "soft_pools": {
+          "description": "Point light band edges are ordered-dithered, and the heart of each pool lifts ramp colours one step\n(scenes with a `look`).",
+          "type": "boolean"
         }
       }
     },
@@ -2259,6 +2267,37 @@
           ]
         },
         {
+          "description": "Contact shadows on the floor, added by the planner: each spot is an ellipse `[cx, cy, rx, ry]` in canvas\npixels, a solid core with a dithered rim. Each pixel takes the colour beneath it, half way to the ramp's\nfirst colour, and follows the light the same way that surface does. Nothing is painted over nothing.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ground_shadow"
+            },
+            "ramp": {
+              "type": "string"
+            },
+            "spots": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "maxItems": 4,
+                "minItems": 4
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ramp",
+            "spots"
+          ]
+        },
+        {
           "description": "Any subject, described as shaded parts. Use it for everything the other kinds do not cover.",
           "type": "object",
           "properties": {
@@ -2295,6 +2334,10 @@
               "items": {
                 "$ref": "#/$defs/Part"
               }
+            },
+            "quiet": {
+              "description": "Masonry and board textures mark seams one tone only and do not tint rows or bricks apart. The planner\nsets it on backdrops of scenes with a `look`.",
+              "type": "boolean"
             },
             "x": {
               "description": "Ground contact pixel, bottom centre.",

@@ -1,3 +1,4 @@
+use kilnlight_studio::build::build_document;
 use kilnlight_studio::research::PLANS;
 use kilnlight_studio::scene::{base_from_look, check_scene, parse_scene, plan_scene};
 use serde_json::{Value, json};
@@ -158,7 +159,12 @@ fn an_unchanged_body_plan_fails_and_a_reshaped_one_does_not() {
 
 #[test]
 fn small_depends_on_the_role() {
-    let of = |role, h| failed(&scene(&[item("man", role, [100, 170], h, block("pale"))]));
+    // A plain block is also one tone, which is not this test's subject.
+    let of = |role, h| {
+        let mut got = failed(&scene(&[item("man", role, [100, 170], h, block("pale"))]));
+        got.retain(|c| c != "flat_tones");
+        got
+    };
     assert_eq!(of("character", 30), ["small"]);
     assert_eq!(of("creature", 30), Vec::<String>::new());
     assert_eq!(of("creature", 16), ["small"]);
@@ -272,4 +278,99 @@ fn the_report_is_repeatable_and_a_scene_without_a_look_has_no_new_fields() {
     let report = check_scene(&spec, &plan_scene(&spec, &base, None).unwrap(), None).unwrap();
     assert!(report.get("composition").is_none());
     assert!(report["items"].as_array().unwrap().iter().all(|i| i.get("problems").is_none()));
+}
+
+#[test]
+fn merged_applies_to_props_too() {
+    let of = |ramp| {
+        let mut v = scene(&[item("box", "prop", [100, 170], 80, block(ramp))]);
+        v["items"][1]["source"]["outline"] = false.into();
+        v["items"][0]["source"]["parts"][0].as_object_mut().unwrap().remove("texture");
+        v["items"][1]["source"]["parts"][0]["tone"] = 3.into();
+        failed(&v)
+    };
+    assert!(of("dark").contains(&"merged".to_string()));
+    assert!(!of("pale").contains(&"merged".to_string()));
+}
+
+#[test]
+fn flat_tones_catches_one_dark_and_one_bright_mass() {
+    let flat = |ramp: &str| {
+        let mut v = scene(&[item("man", "creature", [100, 170], 80, block(ramp))]);
+        v["items"][1]["source"]["parts"][0]["tone"] = 2.into();
+        v
+    };
+    assert!(message(&flat("dark"), "flat_tones").contains("dark mass"));
+    assert!(message(&flat("pale"), "flat_tones").contains("bright mass"));
+    // A part two tones away gives the form a second value.
+    let mut two = flat("pale");
+    two["items"][1]["source"]["parts"].as_array_mut().unwrap().push({
+        let mut p = rect("side", "dark", [0, 0, 10, 40]);
+        p["tone"] = 2.into();
+        p
+    });
+    assert!(!failed(&two).contains(&"flat_tones".to_string()), "{}", check(&two));
+}
+
+#[test]
+fn solid_weather_is_reported_and_see_through_weather_is_not() {
+    let weather = |cover: Option<u8>| {
+        let mut dust = item("dust", "backdrop", [160, 179], 80, json!([rect("body", "pale", [-30, 0, 30, 40])]));
+        dust["plane"] = "lighting_fx".into();
+        if let Some(c) = cover {
+            dust["source"]["parts"][0]["cover"] = c.into();
+        }
+        scene(&[dust])
+    };
+    assert!(failed(&weather(None)).contains(&"opaque_weather".to_string()));
+    assert!(!failed(&weather(Some(40))).contains(&"opaque_weather".to_string()));
+}
+
+/// A ground shadow is a darker version of what is under it, in palette colours, and is painted over nothing else.
+#[test]
+fn ground_shadows_darken_the_surface_beneath() {
+    let mut v = scene(&[item("box", "prop", [100, 170], 40, block("pale"))]);
+    v["items"][1]["on"] = "back".into();
+    let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None).unwrap();
+    let doc = build_document(&bp, None).unwrap();
+    let at = |name: &str| doc.layers.iter().find(|l| l.name == name).unwrap();
+    let (shadow, back) = (&at("ground-shadows").pixels, &at("back").pixels);
+    let luma = |c: kilnlight_core::color::Rgba8| u32::from(c.r) + u32::from(c.g) + u32::from(c.b);
+    let mut painted = 0;
+    for y in 0..180 {
+        for x in 0..320 {
+            let s = shadow.get(x, y).unwrap();
+            if s.a != 0 {
+                painted += 1;
+                assert_eq!(s.a, 255);
+                assert!(doc.palette.colors().contains(&s));
+                assert!(luma(s) < luma(back.get(x, y).unwrap()), "{x},{y}");
+            }
+        }
+    }
+    assert!(painted > 40, "{painted}");
+    // Solid under the middle of the box, checkered at the rim.
+    let row: Vec<bool> = (0..320).map(|x| shadow.get(x, 171).unwrap().a != 0).collect();
+    assert!(row[96..105].iter().all(|&p| p));
+    let edge = row.iter().position(|&p| p).unwrap();
+    assert!(!row[edge + 1] && row[edge + 2], "{edge}");
+}
+
+/// Scenery keeps its seams but loses the tint of whole rows; short narrow ramps of subjects gain shadow tones.
+#[test]
+fn a_look_quiets_backdrop_textures_and_deepens_narrow_subject_ramps() {
+    let mut v = scene(&[item("man", "creature", [100, 170], 80, block("white"))]);
+    v["look"]["materials"]["white"] = json!({"colors": ["#c8ccd4", "#dde0e6", "#f0f2f5"]});
+    let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let bp = plan_scene(&spec, &base_from_look(&spec).unwrap(), None).unwrap();
+    assert_eq!(bp.palette.ramps["white"].len(), 5);
+    let back = bp.layers.iter().find(|l| l.id == "back").unwrap();
+    assert!(matches!(&back.source, kilnlight_studio::blueprint::Source::Drawing(d) if d.quiet));
+    let doc = build_document(&bp, None).unwrap();
+    let wall = &doc.layers[0].pixels;
+    let mut colors: Vec<[u8; 3]> = (0..320 * 180).map(|i| wall.get(i % 320, i / 320).unwrap()).map(|c| [c.r, c.g, c.b]).collect();
+    colors.sort_unstable();
+    colors.dedup();
+    assert_eq!(colors.len(), 2, "the face and the seam");
 }

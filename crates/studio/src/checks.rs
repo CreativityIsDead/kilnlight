@@ -21,6 +21,12 @@ const MIN_GROUP: usize = 4;
 const EDGE_LUMA: u32 = 16;
 const MAX_WEAK_EDGE: i64 = 60;
 const MAX_FLAT: i64 = 15;
+/// Luma levels within which pixels read as one value, and the share of a subject that may do so.
+const ONE_VALUE: u32 = 24;
+const MAX_ONE_VALUE: i64 = 75;
+/// Solid weather may cover this much of the lower half of the canvas, or of one subject, percent.
+const MAX_WEATHER: usize = 6;
+const MAX_WEATHER_ON_SUBJECT: usize = 15;
 
 /// `floating`, `off_canvas`, `proportions` and `unchanged_plan` of one drawing. Only the last one applies to
 /// backdrops.
@@ -297,7 +303,7 @@ fn unchanged_body(out: &mut Vec<Value>, g: &Rigged, r: &Research) {
     }
 }
 
-fn luma(p: Rgba8) -> u32 {
+pub(crate) fn luma(p: Rgba8) -> u32 {
     (u32::from(p.r) * 54 + u32::from(p.g) * 183 + u32::from(p.b) * 19) / 256
 }
 
@@ -330,16 +336,16 @@ pub(crate) fn weak_edge(image: &PixelBuffer, own: impl Fn(u32, u32) -> bool, see
     if all == 0 { 0 } else { weak * 100 / all }
 }
 
-/// `small` and `merged` for a character or creature. `visible_h` is the height of what shows of it.
+/// `small` for a character or creature, `merged` for those and props. `visible_h` is the height of what shows.
 pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> Vec<Value> {
     let div = match role {
-        Role::Character => 4,
-        Role::Creature => 8,
-        _ => return Vec::new(),
+        Role::Character => Some(4),
+        Role::Creature => Some(8),
+        Role::Prop => None,
+        Role::Backdrop => return Vec::new(),
     };
     let mut out = Vec::new();
-    let need = canvas_h.div_ceil(div);
-    if visible_h < need {
+    if let Some((div, need)) = div.map(|d| (d, canvas_h.div_ceil(d))).filter(|&(_, need)| visible_h < need) {
         out.push(problem(
             "small",
             "item",
@@ -364,6 +370,58 @@ pub(crate) fn presence(role: Role, visible_h: u32, canvas_h: u32, weak: i64) -> 
         ));
     }
     out
+}
+
+/// `flat_tones`: nearly all of a subject's inner pixels lie in one narrow luma window, dark or bright.
+pub(crate) fn flat_tones(mut lumas: Vec<u32>) -> Option<Value> {
+    if lumas.len() < 40 {
+        return None;
+    }
+    lumas.sort_unstable();
+    let (mut most, mut low, mut from) = (0, 0, 0);
+    for (to, &v) in lumas.iter().enumerate() {
+        while v - lumas[from] > ONE_VALUE {
+            from += 1;
+        }
+        if to + 1 - from > most {
+            (most, low) = (to + 1 - from, lumas[from]);
+        }
+    }
+    let got = (most * 100 / lumas.len()) as i64;
+    (got > MAX_ONE_VALUE).then(|| {
+        let fix = if low < 128 {
+            "it is one dark mass: use a lighter material, add lighter parts (`tone` 3 or 4), or raise look.lighting.ambient or the key intensity"
+        } else {
+            "it is one bright mass: give the material a darker shadow colour (or one local colour), add shaded parts (`tone` 1), or raise the key intensity against ambient"
+        };
+        problem(
+            "flat_tones",
+            "item",
+            "percent",
+            got,
+            MAX_ONE_VALUE,
+            format!("{got}% of it lies between luma {low} and {}, limit {MAX_ONE_VALUE}%: {fix}", low + ONE_VALUE),
+        )
+    })
+}
+
+/// `opaque_weather`: a solid `lighting_fx` backdrop. `lower` and `hidden` are percentages.
+pub(crate) fn opaque_weather(id: &str, lower: usize, (hidden, subject): (usize, &str)) -> Option<Value> {
+    let (got, limit, what) = if hidden > MAX_WEATHER_ON_SUBJECT {
+        (hidden, MAX_WEATHER_ON_SUBJECT, subject.to_string())
+    } else if lower > MAX_WEATHER {
+        (lower, MAX_WEATHER, "the lower half of the canvas".to_string())
+    } else {
+        return None;
+    };
+    Some(problem(
+        "opaque_weather",
+        id,
+        "percent",
+        got as i64,
+        limit as i64,
+        format!("{id} is solid and covers {got}% of {what}, limit {limit}%: give its parts `cover` (30..=60) so it reads as dust or mist"),
+    ))
 }
 
 /// The largest 4-connected area of one exact colour, leaving out the pixels `skip` accepts:

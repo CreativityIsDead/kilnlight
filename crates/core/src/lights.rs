@@ -22,6 +22,15 @@ pub struct Lights {
     pub key: Option<KeyLight>,
     #[serde(default)]
     pub points: Vec<PointLight>,
+    /// Point light band edges are ordered-dithered, and the heart of each pool lifts ramp colours one step
+    /// (scenes with a `look`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub soft_pools: bool,
+    /// On shadow-casting layers, ramp snapping never takes a colour that would collapse below half its ramp position, so a lit subject
+    /// keeps several tones in dim light, and the key intensity against ambient sets how far apart its lit and
+    /// shaded ramp positions are (scenes with a `look`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shade_floor: bool,
     /// 0 = smooth; n > 0 = quantise the light factor to n steps (pixel-art banding).
     #[serde(default)]
     pub bands: u8,
@@ -111,6 +120,8 @@ impl Default for Lights {
             ambient: default_ambient(),
             key: None,
             points: Vec::new(),
+            soft_pools: false,
+            shade_floor: false,
             bands: 0,
             snap: SnapMode::default(),
             dither: Dither::default(),

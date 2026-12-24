@@ -372,6 +372,13 @@ pub enum Source {
         ramp: String,
         rect: [u32; 4],
     },
+    /// Contact shadows on the floor, added by the planner: each spot is an ellipse `[cx, cy, rx, ry]` in canvas
+    /// pixels, a solid core with a dithered rim. Each pixel takes the colour beneath it, half way to the ramp's
+    /// first colour, and follows the light the same way that surface does. Nothing is painted over nothing.
+    GroundShadow {
+        ramp: String,
+        spots: Vec<[i32; 4]>,
+    },
     /// Any subject, described as shaded parts. Use it for everything the other kinds do not cover.
     Drawing(Drawing),
 }
@@ -395,6 +402,10 @@ pub struct Drawing {
     pub outline: bool,
     #[serde(default)]
     pub flip: bool,
+    /// Masonry and board textures mark seams one tone only and do not tint rows or bricks apart. The planner
+    /// sets it on backdrops of scenes with a `look`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 impl Drawing {
@@ -493,6 +504,7 @@ impl Source {
         match self {
             Source::Empty | Source::Raster { .. } | Source::Drawing(_) => None,
             Source::Sky { ramp, .. }
+            | Source::GroundShadow { ramp, .. }
             | Source::Skyline { ramp, .. }
             | Source::Water { ramp, .. }
             | Source::Ground { ramp, .. }
@@ -579,6 +591,7 @@ impl Source {
             | Source::AlleyWalls { .. } => (true, true, false, false),
             Source::ForegroundFrame { .. } => (true, false, false, false),
             Source::Drawing(d) => (!d.all_cover(), true, false, false),
+            Source::GroundShadow { .. } => (false, false, false, false),
             Source::Figure { .. } | Source::Creature { .. } => (true, true, false, false),
             Source::Prop {
                 form: PropForm::Campfire,

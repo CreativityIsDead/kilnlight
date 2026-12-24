@@ -68,7 +68,7 @@ pub fn cells(w: u32, h: u32, d: &Drawing, light: (i64, i64)) -> Vec<Option<Cell>
             .clip
             .as_ref()
             .and_then(|id| d.parts.iter().position(|p| &p.id == id));
-        paint(&mut out, w, h, &polys, part, i as u16, clip, light);
+        paint(&mut out, w, h, &polys, part, i as u16, clip, light, d.quiet);
     });
     if d.outline {
         ring(&mut out, w, h);
@@ -106,7 +106,7 @@ fn each_copy(d: &Drawing, space: &Space, mut f: impl FnMut(usize, &Part, Vec<Vec
 /// Top and bottom of what `parts` paint, in design units times [`SUB`]. Clipped parts stay inside their
 /// target, so they are left out.
 pub(crate) fn extent(parts: &[Part]) -> (i64, i64) {
-    let d = Drawing { x: 0, y: 0, h: 1, grid: 1, parts: parts.iter().filter(|p| p.clip.is_none()).cloned().collect(), outline: false, flip: false };
+    let d = Drawing { x: 0, y: 0, h: 1, grid: 1, parts: parts.iter().filter(|p| p.clip.is_none()).cloned().collect(), outline: false, flip: false, quiet: false };
     // One design unit per pixel, so the positions come out as design units.
     let space = Space { gx: 0, gy: 0, unit: SUB, grid: 0, flip: false };
     let mut b: Option<(i64, i64)> = None;
@@ -257,6 +257,7 @@ fn paint(
     index: u16,
     clip: Option<usize>,
     light: (i64, i64),
+    quiet: bool,
 ) {
     let mut mask = PixelBuffer::new(w, h).expect("canvas");
     for p in polys {
@@ -291,7 +292,7 @@ fn paint(
             None if dark > 0 && !toward(x, y, -dark) => 1,
             None => 2,
         };
-        (base + grain(part.texture, x - x0, y - y0, index)).clamp(0, i64::from(LEVELS) - 1) as u8
+        (base + grain(part.texture, x - x0, y - y0, index, quiet)).clamp(0, i64::from(LEVELS) - 1) as u8
     };
     let mut touched = Vec::new();
     for y in y0..=y1 {
@@ -304,7 +305,7 @@ fn paint(
                     continue;
                 }
             }
-            if part.cover.is_some_and(|c| !dithered(&solid, (x, y), (wi, hi), side, c)) {
+            if part.cover.is_some_and(|c| !veiled(&solid, (x, y), (wi, hi), side, c, index)) {
                 continue;
             }
             touched.push((at(x, y), Cell { part: index, level: level(x, y), body: true, soft: part.cover.is_some() }));
@@ -330,17 +331,35 @@ fn paint(
     }
 }
 
-/// Whether a `cover` part paints this pixel: ordered 4x4 dither, thinner towards the shape's edge.
-fn dithered(solid: &dyn Fn(i64, i64) -> bool, (x, y): (i64, i64), (w, h): (i64, i64), side: i64, cover: u8) -> bool {
-    const BAYER: [i64; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    let fade = (side / 4).clamp(1, 6);
+/// Whether a `cover` part paints this pixel: drifting clumps, thinner towards the shape's edge.
+fn veiled(solid: &dyn Fn(i64, i64) -> bool, (x, y): (i64, i64), (w, h): (i64, i64), side: i64, cover: u8, salt: u16) -> bool {
+    let fade = (side / 3).clamp(1, 8);
     let depth = (1..fade)
         .find(|&d| {
             [(d, 0), (-d, 0), (0, d), (0, -d)].iter().any(|(dx, dy)| !solid_or_edge(solid, x + dx, y + dy, w, h))
         })
         .unwrap_or(fade);
-    let here = i64::from(cover) * depth / fade;
-    BAYER[((y & 3) * 4 + (x & 3)) as usize] * 100 + 50 < here * 16
+    let here = i64::from(cover) * (depth + 1) / (fade + 1);
+    haze(x, y, salt) < here
+}
+
+/// A value in 0..100 that varies smoothly in slanted, stretched clumps with a little grain: two octaves of
+/// integer value noise, stretched back out to fill the range.
+fn haze(x: i64, y: i64, salt: u16) -> i64 {
+    let octave = |x: i64, y: i64, (cw, ch): (i64, i64)| {
+        let lattice = |i: i64, j: i64| {
+            ((fnv1a64(&[&i.to_le_bytes(), &j.to_le_bytes(), &salt.to_le_bytes(), &cw.to_le_bytes()]) >> 24) % 100) as i64
+        };
+        let (i, j) = (x.div_euclid(cw), y.div_euclid(ch));
+        let (fx, fy) = (x.rem_euclid(cw), y.rem_euclid(ch));
+        let top = lattice(i, j) * (cw - fx) + lattice(i + 1, j) * fx;
+        let low = lattice(i, j + 1) * (cw - fx) + lattice(i + 1, j + 1) * fx;
+        (top * (ch - fy) + low * fy) / (cw * ch)
+    };
+    // Rows slide sideways, so the clumps trail instead of standing in a grid.
+    let u = x + y;
+    let v = (octave(u, y, (9, 4)) * 2 + octave(u, y, (3, 2))) / 3;
+    (50 + (v - 50) * 2).clamp(0, 99)
 }
 
 /// Outside the canvas counts as solid, so a cropped part gets no false edge at the frame.
@@ -349,11 +368,18 @@ fn solid_or_edge(solid: &dyn Fn(i64, i64) -> bool, x: i64, y: i64, w: i64, h: i6
 }
 
 /// Tone change of a texture at a pixel, relative to the part's top-left corner. Marks are at least two pixels.
-fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16) -> i64 {
+fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
     let Some(t) = t else { return 0 };
     // Sizes below 2 are refused by validation with the part's path; painting must not divide by them first.
     if t.size() < 2 {
         return 0;
+    }
+    if quiet {
+        let laid = matches!(t, Texture::Planks(_) | Texture::Boards(_) | Texture::Bricks(_));
+        // Seams stay, one tone deep; the tint of whole rows and bricks goes.
+        if laid {
+            return -i64::from(grain(Some(t), x, y, salt, false) == -2);
+        }
     }
     let noise = |a: i64, b: i64| {
         (fnv1a64(&[&a.to_le_bytes(), &b.to_le_bytes(), &salt.to_le_bytes()]) >> 24) % 100

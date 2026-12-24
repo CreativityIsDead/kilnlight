@@ -1,11 +1,12 @@
 //! Staging (plan 0019): where things stand, how big they are and what they touch, measured so that nobody has
 //! to judge it by eye. Active only in scenes with a `look`. Integer-only.
 
-use crate::blueprint::{Blueprint, BpLayer, Drawing, Flags, Part, Plane, Shape, Source};
+use crate::blueprint::{Blueprint, BpLayer, Flags, Plane, Source};
 use crate::checks::problem;
 use crate::error::StudioError;
 use crate::generators::{drawing, light_side};
 use crate::scene::{Role, SceneItem, SceneSpec};
+use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::Document;
 use serde_json::Value;
 
@@ -98,7 +99,11 @@ struct Body {
     /// Painted height and width, and the middle of that width.
     tall: i64,
     wide: i64,
-    mid: i64,
+    /// Lowest painted row.
+    base: i64,
+    /// Width and middle of the lowest fifth: what meets the floor.
+    foot: i64,
+    foot_mid: i64,
 }
 
 fn body(item: &SceneItem) -> Option<Body> {
@@ -112,22 +117,28 @@ fn body(item: &SceneItem) -> Option<Body> {
             (i64::from(x), i64::from(y), i64::from(item.h?))
         }
     };
-    let (mut tall, mut wide, mut mid) = (h, h / 2, x);
+    let (mut tall, mut wide) = (h, h / 2);
+    let (mut foot, mut foot_mid, mut base) = (h / 2, x, y);
     if let Some(Source::Drawing(d)) = item.source.as_ref() {
-        let (cells, w, _, x0, _) = drawing::whole(d);
+        let (cells, w, _, x0, y0) = drawing::whole(d);
         let painted = cells.iter().enumerate().filter(|(_, c)| c.is_some_and(|c| c.body));
-        let b = painted.fold(None, |b: Option<[u32; 4]>, (i, _)| {
+        let b = painted.clone().fold(None, |b: Option<[u32; 4]>, (i, _)| {
             let (px, py) = (i as u32 % w, i as u32 / w);
             let r = b.unwrap_or([px, py, px, py]);
             Some([r[0].min(px), r[1].min(py), r[2].max(px), r[3].max(py)])
         });
         if let Some([l, t, r, btm]) = b {
             tall = i64::from(btm - t + 1);
+            base = i64::from(y0) + i64::from(btm);
             wide = i64::from(r - l + 1);
-            mid = i64::from(x0) + i64::from(l + r) / 2;
+            let low = btm.saturating_sub((btm - t) / 5);
+            let xs: Vec<u32> = painted.filter(|(i, _)| *i as u32 / w >= low).map(|(i, _)| i as u32 % w).collect();
+            let (a, z) = (xs.iter().copied().min().unwrap_or(l), xs.iter().copied().max().unwrap_or(r));
+            foot = i64::from(z - a + 1);
+            foot_mid = i64::from(x0) + i64::from(a + z) / 2;
         }
     }
-    Some(Body { x, y, h, tall, wide, mid })
+    Some(Body { x, y, h, tall, wide, base, foot, foot_mid })
 }
 
 /// Adds the shadow layer behind the items and in front of what they stand on. `bp.layers` is already sorted.
@@ -136,12 +147,7 @@ pub(crate) fn add_shadows(spec: &SceneSpec, bp: &mut Blueprint) -> Result<(), St
         return Ok(());
     };
     let dir = bp.lighting.key.as_ref().map(|k| k.direction.map(i64::from));
-    let (cw, ch) = (i64::from(bp.canvas.width), i64::from(bp.canvas.height));
-    // Coordinates are canvas pixels divided by `k`, which keeps the grid within its limit.
-    let k = (ch + 511) / 512;
-    let grid = (ch + k - 1) / k;
-    let small = |v: i64| (v / k).clamp(-1024, 1024) as i16;
-    let mut parts = Vec::new();
+    let mut spots = Vec::new();
     for item in spec.items.iter().filter(|i| i.role != Role::Backdrop) {
         let grounded = item
             .on
@@ -152,25 +158,15 @@ pub(crate) fn add_shadows(spec: &SceneSpec, bp: &mut Blueprint) -> Result<(), St
         // A high key gives a short shadow, a low key a long one, falling away from the light.
         let (len, away) = dir.map_or((0, 0), |[x, y, z]| {
             let flat = (x * x + z * z).isqrt();
-            ((b.tall * flat / (3 * y.max(1))).clamp(0, b.tall), -x.signum())
+            ((b.tall * flat / (3 * y.max(1))).clamp(0, b.tall / 2), -x.signum())
         });
-        let ru = b.wide / 2 + len / 2 + 1;
-        let rv = (b.wide / 10).clamp(2, 9);
-        let cu = b.mid + away * len / 2 - cw / 2;
-        parts.push(Part {
-            id: item.id.clone(),
-            ramp: SHADOW_LAYER.into(),
-            shape: Shape::Ellipse([small(cu), small(b.y + 1), small(ru).max(1), small(rv).max(1)]),
-            tone: Some(0),
-            texture: None,
-            clip: None,
-            mirror: None,
-            repeat: None,
-            spin: None,
-            cover: Some(70),
-        });
+        // As wide as what meets the floor, but never a sliver under a subject on one leg.
+        let ru = (b.foot / 2).max(b.wide / 4) + len / 2 + 2;
+        let rv = (ru / 8).clamp(2, 6);
+        let cu = b.foot_mid + away * len / 2;
+        spots.push([cu, b.base + 1, ru, rv].map(|v| v.clamp(-4096, 4096) as i32));
     }
-    if parts.is_empty() {
+    if spots.is_empty() {
         return Ok(());
     }
     let full = |what: &str| {
@@ -187,30 +183,22 @@ pub(crate) fn add_shadows(spec: &SceneSpec, bp: &mut Blueprint) -> Result<(), St
     if bp.palette.ramps.len() >= MAX_RAMPS {
         return Err(full("ramp (16)"));
     }
-    let index = match bp.palette.colors.iter().position(|c| *c == look.shade) {
-        Some(i) => i,
-        None => {
-            if bp.palette.colors.len() >= MAX_COLORS {
-                return Err(full("colour (64)"));
-            }
-            bp.palette.colors.push(look.shade);
-            bp.palette.colors.len() - 1
-        }
-    };
-    // A ramp needs two indices (validation). Only tone 0 is used, so the shade is listed twice.
+    // The shade, halved, in a colour no material uses: ramp snapping must leave it alone.
+    let mut color = Rgba8 { r: look.shade.r / 2, g: look.shade.g / 2, b: look.shade.b / 2, a: 255 };
+    while bp.palette.colors.contains(&color) {
+        color.b ^= 1;
+        color.g = color.g.wrapping_add(u8::from(color.b & 1 == 0));
+    }
+    if bp.palette.colors.len() >= MAX_COLORS {
+        return Err(full("colour (64)"));
+    }
+    bp.palette.colors.push(color);
+    let index = bp.palette.colors.len() - 1;
+    // A ramp needs two indices (validation). Only the first is used, so the shade is listed twice.
     bp.palette.ramps.insert(SHADOW_LAYER.into(), vec![index as u8, index as u8]);
     let standing = |l: &BpLayer| spec.items.iter().any(|i| i.id == l.id && i.role != Role::Backdrop);
     let at = bp.layers.iter().position(standing).unwrap_or(bp.layers.len());
     let depth = bp.layers.get(at).map_or(1, BpLayer::effective_depth);
-    let drawing = Drawing {
-        x: (cw / 2) as i32,
-        y: (grid * k - 1) as i32,
-        h: (grid * k) as u16,
-        grid: grid as u16,
-        parts,
-        outline: false,
-        flip: false,
-    };
     bp.layers.insert(
         at,
         BpLayer {
@@ -218,7 +206,7 @@ pub(crate) fn add_shadows(spec: &SceneSpec, bp: &mut Blueprint) -> Result<(), St
             plane: Plane::MidProps,
             depth: Some(depth),
             flags: Flags { casts_shadow: Some(false), receives_shadow: Some(false), ..Flags::default() },
-            source: Source::Drawing(drawing),
+            source: Source::GroundShadow { ramp: SHADOW_LAYER.into(), spots },
         },
     );
     Ok(())

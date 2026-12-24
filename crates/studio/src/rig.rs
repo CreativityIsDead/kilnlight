@@ -308,6 +308,7 @@ pub(crate) fn expand(source: Value, materials: Option<&[&str]>) -> Result<(Drawi
         parts: out,
         outline: spec.outline.or(body.source.outline).unwrap_or(true),
         flip: spec.flip,
+        quiet: false,
     };
     let posed = !spec.pose.is_empty();
     Ok((drawing, Rigged { posed, changed, turned, rest_height, height: tall, problems }))

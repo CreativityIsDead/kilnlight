@@ -1,9 +1,11 @@
-use crate::blueprint::Blueprint;
+use crate::blueprint::{Blueprint, Source};
 use crate::error::StudioError;
 use crate::generators::generate;
 use crate::hash::fnv1a64;
 use crate::validate::validate;
+use kilnlight_core::color::Rgba8;
 use kilnlight_core::document::{Document, Layer};
+use kilnlight_core::pixels::PixelBuffer;
 use kilnlight_core::palette::Palette;
 use kilnlight_io::project::{MANIFEST, project_files, save_project};
 use std::collections::BTreeMap;
@@ -38,8 +40,11 @@ pub fn build_document_warnings(
     doc.ramps = bp.palette.ramps.clone();
     let mut warnings = Vec::new();
     for layer in &bp.layers {
-        let out = generate(layer, bp, assets)?;
+        let mut out = generate(layer, bp, assets)?;
         warnings.extend(out.warnings);
+        if let Source::GroundShadow { .. } = layer.source {
+            darken_beneath(&mut doc, &mut out.pixels)?;
+        }
         let mut built = Layer::new(
             layer.id.clone(),
             format!("layers/{}.png", layer.id),
@@ -61,6 +66,58 @@ pub fn build_document_warnings(
     doc.presets = bp.variants.clone();
     doc.validate().map_err(core_err)?;
     Ok((doc, warnings))
+}
+
+/// Replaces every painted pixel of a ground shadow with a darker version of the surface under it. Each ramp of
+/// a shaded surface gets a matching darkened ramp, so the light moves surface and shadow by the same steps.
+fn darken_beneath(doc: &mut Document, shadow: &mut PixelBuffer) -> Result<(), StudioError> {
+    let mut colors = doc.palette.colors().to_vec();
+    let mut ramps = doc.ramps.clone();
+    let key = |c: Rgba8| [c.r, c.g, c.b, c.a];
+    let mut darkened: BTreeMap<[u8; 4], Rgba8> = BTreeMap::new();
+    for y in 0..shadow.height() {
+        for x in 0..shadow.width() {
+            let Some(ink) = shadow.get(x, y).filter(|p| p.a != 0) else { continue };
+            let under = doc.layers.iter().rev().find_map(|l| l.pixels.get(x, y).filter(|p| p.a != 0));
+            let Some(under) = under else {
+                let _ = shadow.set(x, y, Rgba8 { a: 0, ..ink });
+                continue;
+            };
+            if !darkened.contains_key(&key(under)) {
+                // The ramp `under` belongs to, as ramp snapping picks it, else the colour alone.
+                let home = doc.ramps.iter().find(|(_, r)| r.iter().any(|&i| colors.get(usize::from(i)) == Some(&under)));
+                let tones: Vec<Rgba8> = match home {
+                    Some((_, r)) => r.iter().filter_map(|&i| colors.get(usize::from(i)).copied()).collect(),
+                    None => vec![under, under],
+                };
+                let mut idx = Vec::new();
+                for &tone in &tones {
+                    let dark = match darkened.get(&key(tone)) {
+                        Some(&d) => d,
+                        None => {
+                            let half = |a: u8, b: u8| ((u16::from(a) + u16::from(b)) / 2) as u8;
+                            let mut d = Rgba8 { r: half(tone.r, ink.r), g: half(tone.g, ink.g), b: half(tone.b, ink.b), a: 255 };
+                            // A colour of its own, so snapping never takes it for a material's.
+                            while colors.contains(&d) {
+                                d.b ^= 1;
+                                d.g = d.g.wrapping_add(u8::from(d.b & 1 == 0));
+                            }
+                            colors.push(d);
+                            darkened.insert(key(tone), d);
+                            d
+                        }
+                    };
+                    idx.push(colors.iter().position(|&c| c == dark).unwrap_or(0).min(255) as u8);
+                }
+                let name = format!("shadow-on-{}", ramps.len());
+                ramps.insert(name, idx);
+            }
+            let _ = shadow.set(x, y, darkened[&key(under)]);
+        }
+    }
+    doc.palette = Palette::new(colors).map_err(core_err)?;
+    doc.ramps = ramps;
+    Ok(())
 }
 
 /// Writes the project folder via io; returns the file digest map.

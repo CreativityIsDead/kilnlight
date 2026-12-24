@@ -217,3 +217,27 @@ fn the_skill_example_works_as_written() {
     let report = check_scene(&spec, &bp, None).unwrap();
     assert_eq!(report["passed"], true, "{report}");
 }
+
+/// `cover` paints clumps, not a dot grid: about the asked share, neighbours mostly alike, thinner at the edge,
+/// and the same bytes each time.
+#[test]
+fn cover_reads_as_drifting_clumps() {
+    let d: kilnlight_studio::blueprint::Drawing = serde_json::from_value(serde_json::json!({
+        "x": 50, "y": 99, "h": 100, "grid": 100, "outline": false,
+        "parts": [{"id": "mist", "ramp": "r", "cover": 50, "shape": {"poly": [[-50, 0], [50, 0], [50, 100], [-50, 100]]}}]
+    }))
+    .unwrap();
+    // A canvas wider than the shape, so that its edges are real edges.
+    let draw = || kilnlight_studio::generators::drawing::cells(120, 110, &d, (-1, -1));
+    let cells = draw();
+    assert_eq!(cells, draw());
+    let on = |x: usize, y: usize| cells[y * 120 + x].is_some();
+    let share = |xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
+        let n = xs.len() * ys.len();
+        xs.flat_map(|x| ys.clone().map(move |y| (x, y))).filter(|&(x, y)| on(x, y)).count() * 100 / n
+    };
+    assert!((35..=65).contains(&share(20..80, 20..80)), "{}", share(20..80, 20..80));
+    assert!(share(1..99, 0..2) < share(20..80, 20..80));
+    let alike = (20..80).flat_map(|y| (20..80).map(move |x| (x, y))).filter(|&(x, y)| on(x, y) == on(x + 1, y)).count();
+    assert!(alike * 100 / 3600 > 65, "{}", alike * 100 / 3600);
+}

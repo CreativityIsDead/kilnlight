@@ -16,9 +16,11 @@ Schema: [`schemas/scene-blueprint.v1.schema.json`](../schemas/scene-blueprint.v1
 | `variants` | named `LightingPreset`s |
 | `quality` | `max_repair_iterations` (capped at 3), `min_critic_score` |
 
-Generator kinds: `empty`, `sky`, `skyline`, `water`, `ground`, `pier`, `brick_wall`, `arch_windows`, `window_frame`, `dome_ribs`, `floor_tiles`, `lantern`, `clock_face`, `gear`, `railing`, `foreground_frame`, `raster`, `figure`, `creature`, `prop`, `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`, `drawing`.
+Generator kinds: `empty`, `sky`, `skyline`, `water`, `ground`, `pier`, `brick_wall`, `arch_windows`, `window_frame`, `dome_ribs`, `floor_tiles`, `lantern`, `clock_face`, `gear`, `railing`, `foreground_frame`, `raster`, `figure`, `creature`, `prop`, `foliage`, `tree`, `stairs`, `bookshelf`, `hearth`, `rain`, `alley_walls`, `torii`, `drawing`, `ground_shadow`.
 
-`drawing` draws any subject from data: `x`, `y` (ground contact pixel), `h` (8..=1024), `grid` (design height, 8..=512), `outline` (default true), `flip` and 1..=160 `parts`. A part has `id`, `ramp`, `shape` (`poly`, `blob`, `ellipse`, `line`, `curve`) and optional `tone` (0..=4, flat), `texture`, `clip` (an earlier part), `mirror` (axis), `repeat` (`[count, du, dv]`) and `spin` (`[count, cu, cv]`). Without `tone`, five tones follow the outline from the side of the key light, and what the part covers gets a contact shade. It paints its own form, so it gets flat normals. Authoring guide: [`element-artist`](../studio/skills/element-artist/SKILL.md).
+`ground_shadow` takes `ramp` and 1..=24 `spots` (`[cx, cy, rx, ry]`, values -4096..=4096): soft contact shadows, a solid core with a thin dithered rim. At build time each pixel becomes a darkened colour of whatever lies beneath it (added to the palette with `shadow-on-N` ramps), so it is opaque and never changes the floor's material. Over nothing, it paints nothing.
+
+`drawing` draws any subject from data: `x`, `y` (ground contact pixel), `h` (8..=1024), `grid` (design height, 8..=512), `outline` (default true), `flip` and 1..=160 `parts`. `quiet` (default false) keeps `planks`, `boards` and `bricks` textures to one-tone seams, without row tints. A part has `id`, `ramp`, `shape` (`poly`, `blob`, `ellipse`, `line`, `curve`) and optional `tone` (0..=4, flat), `texture`, `clip` (an earlier part), `mirror` (axis), `repeat` (`[count, du, dv]`) and `spin` (`[count, cu, cv]`). Without `tone`, five tones follow the outline from the side of the key light, and what the part covers gets a contact shade. It paints its own form, so it gets flat normals. Authoring guide: [`element-artist`](../studio/skills/element-artist/SKILL.md).
 
 Backdrop kinds: `sky` takes `ramp`, `bands`, and optional `accent` (sun glow and cloud edges), `horizon` (16..=canvas height), `sun` `[cx, cy, r]` (r 3..=40), `clouds` (0..=8) and `stars` (0..=80). With none of the optional fields it draws plain bands. `skyline` takes `style` (`city` default, or `hills`). `water` takes `ramp`, `rect` (height at least 8), `glint` (column of the sun's reflection) and `accent`. `ground` takes `ramp` and `rect`. `pier` takes `ramp`, `x0 < x1`, `y` (far edge of the deck), `deck` (at least 6 rows), `base` (at least `y + deck + 5`). Put sprite feet on rows `y + 2` to `y + deck`.
 
@@ -43,6 +45,15 @@ Schema: [`schemas/scene-spec.v1.schema.json`](../schemas/scene-spec.v1.schema.js
 `traits` lists what makes a subject recognisable, each with the drawing parts that show it. In a scene with a `look`, a drawn character or creature needs 3 and any other drawing 1. `scene check` reports a trait as missing when one of its parts shows fewer than 3 pixels.
 
 `scene sheet` draws each `drawing` item alone beside its solid shape, to judge elements before composing.
+
+### What a `look` changes
+
+Scenes and blueprints without a `look` are unaffected by all of these.
+
+- **Contact shadows** are one `ground_shadow` layer under the standing items. Length and direction follow the key light.
+- **Lights.** The scene sets two opt-in `lighting` fields, both default false. `soft_pools` (set when there are point lights) breaks the falloff band edges and lifts the inner pool one ramp step. `shade_floor` keeps shadow-casting layers from dropping far down their ramp on the dark side, and scales their tone contrast with the key strength against ambient, so key intensity stays visible.
+- **Narrow ramps.** A material of 2 to 4 given colours whose luma span is under 64, used by no backdrop, gets up to two darker tones.
+- **Backdrop drawings** are built `quiet`, so wall textures do not compete with the subjects.
 
 ### Element files
 
@@ -88,7 +99,7 @@ Added parts are written in the plan's rest coordinates. The lowest point of the 
 
 ### See-through parts
 
-`cover` (5..=95) on a part paints that percent of its pixels in an ordered dither that thins at the edge: smoke, dust, mist, glass. Such a part has no outline, contact shade or cast shadow, and does not hide or outline what is behind it.
+`cover` (5..=95) on a part paints about that percent of its pixels in slanted, uneven clumps (deterministic value noise) that thin at the edge: smoke, dust, mist, glass. Such a part has no outline, contact shade or cast shadow, and does not hide or outline what is behind it.
 
 Limits: title 1..=80 characters, brief 1..=500, beat 1..=200, 1 to 24 items, subject 1..=40, ids are unique slugs. `brief` is copied from the user's words exactly. `plan` writes it to the blueprint prompt, and `scene check` compares the items with it, so a reworded brief can hide a missing subject. `omit` lists subject words that appear in the brief but are left out on purpose (for example `["sign"]` for "no sign of life"). Use it only for false hits or agreed exclusions.
 
@@ -116,7 +127,9 @@ In a scene with a `look`, each item also has `problems`: `{check, name, measure,
 | `proportions` | `aspect`, `h` or `w` differs from research by more than max(6, 30% of wanted) | non-backdrop |
 | `unchanged_plan` | over 60% of parts keep the id and shape of the named body plan | all drawings |
 | `small` | visible height under 1/4 of the canvas (character) or 1/8 (creature) | character, creature |
-| `merged` | over 60% of silhouette edge points differ under 16 luma from what is behind | character, creature |
+| `merged` | over 60% of silhouette edge points differ under 16 luma from what is behind | non-backdrop |
+| `flat_tones` | over 75% of 40 or more inner pixels sit within one 24-wide luma window | non-backdrop, not see-through or emissive |
+| `opaque_weather` | the solid pixels of a drawing on the `lighting_fx` plane cover over 6% of the lower half of the canvas, or over 15% of an item behind it | backdrop |
 
 The report then has `composition: {status, flat_percent, problems}`: `no_focal` when no character or creature shows 1/3 of the canvas height (skipped when there is none), `blank` when one connected area of a single colour covers over 15% of the lit image. Pixels where open sky shows (a `sky` source, or a `drawing` on the `sky_backdrop` plane) are not counted. `passed` also needs `composition.status` `ok`.
 

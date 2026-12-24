@@ -2,7 +2,11 @@ use crate::{
     dither::threshold,
     normals::{FLAT, decode, div_round, unit127},
 };
-use kilnlight_core::{color::Rgba8, lights::Lights, pixels::PixelBuffer};
+use kilnlight_core::{
+    color::Rgba8,
+    lights::{Dither, Lights},
+    pixels::PixelBuffer,
+};
 
 /// Full light: a factor of `FULL` leaves a channel unchanged. Factors never exceed it (lighting only darkens).
 pub const FULL: i64 = 255 * 255;
@@ -100,7 +104,11 @@ pub fn shade_factors_masked(
             for p in &lights.points {
                 let reach = i64::from(p.radius) * 2;
                 let (dx, dy) = (i64::from(p.x) * 2 - fx, i64::from(p.y) * 2 - fy);
-                let d = (dx * dx + dy * dy).isqrt();
+                let mut d = (dx * dx + dy * dy).isqrt();
+                if lights.soft_pools {
+                    // The distance is jittered, so every band edge the light causes is broken, and nothing else.
+                    d = (d + pool_jitter(x % frame_width, y, reach)).max(0);
+                }
                 if d >= reach {
                     continue;
                 }
@@ -161,6 +169,11 @@ pub fn shade_factors_masked(
         }
     }
     (out, factors)
+}
+
+/// Ordered offset of a point light's distance, up to a thirty-second of its reach either way.
+pub(crate) fn pool_jitter(x: u32, y: u32, reach: i64) -> i64 {
+    i64::from(threshold(Dither::Bayer4, x, y)) * reach / (32 * 127)
 }
 
 /// `intensity · color[c]` per channel, so `weight · lambert / 127²` is in factor units.

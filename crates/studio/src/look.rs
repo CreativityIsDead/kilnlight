@@ -131,6 +131,31 @@ pub fn ramp_of(color: Rgba8, light: Rgba8, shade: Rgba8, unity: u8, glow: bool) 
 }
 
 const STEP: i32 = 9;
+/// Luma range under which a subject's hand-given ramp cannot show form.
+const NARROW: i32 = 64;
+
+/// Gives each named ramp that is short (2..=4 colours), darkest first and narrow up to two shadow tones below
+/// it, made the way derived shadow tones are. A ramp is left alone when the palette is full.
+pub(crate) fn deepen(palette: &mut BpPalette, names: &std::collections::BTreeSet<String>, shade: Rgba8) {
+    for name in names {
+        let Some(mut idx) = palette.ramps.get(name).cloned() else { continue };
+        let tones: Vec<Rgba8> = idx.iter().filter_map(|&i| palette.colors.get(usize::from(i)).copied()).collect();
+        let ordered = tones.windows(2).all(|w| luma(w[0]) < luma(w[1]));
+        let (Some(&first), Some(&last)) = (tones.first(), tones.last()) else { continue };
+        if !(2..=4).contains(&tones.len()) || !ordered || luma(last) - luma(first) >= NARROW {
+            continue;
+        }
+        let under = [mix(scale(first, 70), shade, 30), mix(scale(first, 40), shade, 55)];
+        for c in under.into_iter().take(5 - tones.len()) {
+            if palette.colors.len() >= MAX_COLORS || luma(c) + STEP > luma(palette.colors[usize::from(idx[0])]) {
+                break;
+            }
+            idx.insert(0, palette.colors.len() as u8);
+            palette.colors.push(c);
+        }
+        palette.ramps.insert(name.clone(), idx);
+    }
+}
 
 impl Look {
     /// Palette and ramps for every material, plus the indices of the glowing tones.
@@ -193,6 +218,8 @@ impl Look {
         });
         // Each lit pixel stays in its own material's ramp. Nearest-colour snapping turns skin orange beside brass.
         l.snap = SnapMode::Ramp;
+        l.soft_pools = !l.points.is_empty();
+        l.shade_floor = true;
         if l.bloom.enabled && l.bloom.emissive_indices.is_empty() {
             l.bloom.emissive_indices = glow.to_vec();
         }

@@ -67,6 +67,30 @@ pub fn snap_to_ramps(
     palette: &Palette,
     ramps: &BTreeMap<String, Vec<u8>>,
 ) {
+    snap_to_ramps_tweaked(img, base, factors, palette, ramps, Tweaks { floor: false, lift: &[], contrast: 100 });
+}
+
+/// The opt-in changes of ramp snapping.
+pub(crate) struct Tweaks<'a> {
+    /// A colour at ramp position `pos` never lands below `(pos + 1) / 2` when `pos >= 2`, it is darker than luma
+    /// 96 or its ramp has two colours.
+    pub floor: bool,
+    /// Pixels (row-major, or none) that land one step higher.
+    pub lift: &'a [bool],
+    /// Percent by which ramp positions are spread around the middle of the ramp before shading; 100 keeps them.
+    /// Under 100 only the positions above the middle move.
+    pub contrast: i64,
+}
+
+/// [`snap_to_ramps`] with [`Tweaks`].
+pub(crate) fn snap_to_ramps_tweaked(
+    img: &mut PixelBuffer,
+    base: &PixelBuffer,
+    factors: &[u32],
+    palette: &Palette,
+    ramps: &BTreeMap<String, Vec<u8>>,
+    tweaks: Tweaks,
+) {
     let width = img.width() as usize;
     assert_eq!((base.width(), base.height()), (img.width(), img.height()));
     assert_eq!(factors.len(), width * img.height() as usize);
@@ -90,7 +114,20 @@ pub fn snap_to_ramps(
                     let f = i64::from(factors[y as usize * width + x as usize]);
                     let last = ramp.len() as i64 - 1;
                     let shift = -div_round((FULL - f) * last, FULL);
-                    Some(ramp[(pos as i64 + shift).clamp(0, last) as usize])
+                    // Held up: the upper positions, dark colours and two-colour ramps, which would collapse. A light
+                    // tone low in a longer ramp is one the artist dimmed (night glass in a snow ramp): it goes down.
+                    let c = palette.colors()[usize::from(ramp[pos])];
+                    let dark = u32::from(c.r) * 54 + u32::from(c.g) * 183 + u32::from(c.b) * 19 < 96 * 256;
+                    let held = tweaks.floor && (pos >= 2 || dark || last <= 1);
+                    let low = if held { (pos as i64 + 1) / 2 } else { 0 };
+                    // Doubled, so the middle of an even-length ramp stays exact.
+                    // A weak key takes away highlights only; the shadow side never gets lighter.
+                    let from_mid = pos as i64 * 2 - last;
+                    let percent = if from_mid > 0 { tweaks.contrast } else { tweaks.contrast.max(100) };
+                    let spread = div_round(from_mid * percent, 100);
+                    let at = ((last + spread + 1).div_euclid(2) + shift).max(low);
+                    let lift = tweaks.lift.get(y as usize * width + x as usize) == Some(&true);
+                    Some(ramp[(at + i64::from(lift)).clamp(0, last) as usize])
                 }
                 None => lab.nearest(lit),
             };
