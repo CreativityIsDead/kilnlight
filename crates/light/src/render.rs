@@ -1,7 +1,7 @@
 use crate::{
     normals::{FLAT, derive_normals},
     passes::{self, Pipeline, Shaded},
-    shade::{pool_jitter, shade_factors_masked},
+    shade::{Pool, shade_pools},
     snap::{Tweaks, snap_to_oklab, snap_to_palette, snap_to_ramps_tweaked},
 };
 use kilnlight_core::{
@@ -54,6 +54,7 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
     // Layers out of reach of the lamps are shaded as if there were none.
     let unlamped = Lights { points: Vec::new(), ..doc.lights.clone() };
     let lights_of = |layer: &Layer| if layer.no_point_light { &unlamped } else { &doc.lights };
+    let mut pools: Vec<Vec<Pool>> = Vec::with_capacity(doc.layers.len());
     let mut shaded: Vec<Shaded> = doc
         .layers
         .iter()
@@ -68,8 +69,9 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                 }
             };
             let mask = masks.as_ref().and_then(|m| m[i].as_deref());
-            let (lit, factors) =
-                shade_factors_masked(&layer.pixels, normals, lights_of(layer), doc.width, mask);
+            let (lit, factors, pool) =
+                shade_pools(&layer.pixels, normals, lights_of(layer), doc.width, mask);
+            pools.push(pool);
             Shaded {
                 bytes: lit.into_bytes(),
                 lift: vec![false; factors.len()],
@@ -80,25 +82,14 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
     if !pipeline.passes.is_empty() {
         passes::run(doc, &pipeline.passes, &mut shaded);
     }
-    let cores = if doc.lights.soft_pools {
-        pool_cores(&doc.lights, doc.width, doc.strip_width(), doc.height)
-    } else {
-        Vec::new()
-    };
     doc.layers
         .iter()
         .zip(shaded)
-        .map(|(layer, s)| {
+        .zip(pools)
+        .map(|((layer, s), pools)| {
             let mut lit =
                 PixelBuffer::from_raw(layer.pixels.width(), layer.pixels.height(), s.bytes)
                     .expect("same size as the layer strip");
-            // One step at most, from a pool or a glow.
-            let mut lift = s.lift;
-            if !layer.no_point_light {
-                for (l, &core) in lift.iter_mut().zip(&cores) {
-                    *l |= core;
-                }
-            }
             match doc.lights.snap {
                 SnapMode::Rgb => snap_to_palette(&mut lit, &doc.palette),
                 SnapMode::Oklab => snap_to_oklab(&mut lit, &doc.palette),
@@ -116,32 +107,13 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
                         } else {
                             100
                         },
-                        lift: if layer.is_emissive { &[] } else { &lift },
+                        lift: if layer.is_emissive { &[] } else { &s.lift },
+                        pools: &pools,
+                        frame_width: doc.width,
                     },
                 ),
             }
             lit
-        })
-        .collect()
-}
-
-/// Strength (percent of a full light at its centre) from which a soft pool lifts a colour one ramp step.
-const POOL_CORE: i64 = 60;
-
-/// Pixels in the heart of a point light's pool, where ramp snapping goes one step above the usual result. Ramps
-/// lean to the light colour at the top, so the step both brightens and warms. The edge is dithered.
-fn pool_cores(lights: &Lights, frame_width: u32, width: u32, height: u32) -> Vec<bool> {
-    (0..height)
-        .flat_map(|y| (0..width).map(move |x| (x % frame_width, y)))
-        .map(|(x, y)| {
-            lights.points.iter().any(|p| {
-                let reach = i64::from(p.radius) * 2;
-                let dx = i64::from(p.x) * 2 - (i64::from(x) * 2 + 1);
-                let dy = i64::from(p.y) * 2 - (i64::from(y) * 2 + 1);
-                let d = (dx * dx + dy * dy).isqrt();
-                let d = (d + pool_jitter(x, y, reach)).max(0);
-                d < reach && (reach - d) * i64::from(p.intensity) * 100 >= reach * 255 * POOL_CORE
-            })
         })
         .collect()
 }

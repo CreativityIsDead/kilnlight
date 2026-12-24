@@ -218,12 +218,12 @@ fn the_skill_example_works_as_written() {
     assert_eq!(report["passed"], true, "{report}");
 }
 
-/// `cover` paints clumps, not a dot grid: about the asked share, neighbours mostly alike, thinner at the edge,
-/// and the same bytes each time.
+/// `cover` is vapour: about the asked density inside, thinning evenly to nothing at the edge with no jump from
+/// clear to dense, and the same bytes each time.
 #[test]
-fn cover_reads_as_drifting_clumps() {
+fn cover_reads_as_soft_vapour() {
     let d: kilnlight_studio::blueprint::Drawing = serde_json::from_value(serde_json::json!({
-        "x": 50, "y": 99, "h": 100, "grid": 100, "outline": false,
+        "x": 60, "y": 104, "h": 100, "grid": 100, "outline": false,
         "parts": [{"id": "mist", "ramp": "r", "cover": 50, "shape": {"poly": [[-50, 0], [50, 0], [50, 100], [-50, 100]]}}]
     }))
     .unwrap();
@@ -231,15 +231,44 @@ fn cover_reads_as_drifting_clumps() {
     let draw = || kilnlight_studio::generators::drawing::cells(120, 110, &d, (-1, -1));
     let cells = draw();
     assert_eq!(cells, draw());
-    let on = |x: usize, y: usize| cells[y * 120 + x].is_some();
-    let share = |xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
-        let n = xs.len() * ys.len();
-        xs.flat_map(|x| ys.clone().map(move |y| (x, y))).filter(|&(x, y)| on(x, y)).count() * 100 / n
+    let veil = |x: usize, y: usize| cells[y * 120 + x].map_or(0, |c| i32::from(c.veil));
+    let mean = |xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
+        let n = (xs.len() * ys.len()) as i32;
+        xs.flat_map(|x| ys.clone().map(move |y| (x, y))).map(|(x, y)| veil(x, y)).sum::<i32>() / n
     };
-    assert!((35..=65).contains(&share(20..80, 20..80)), "{}", share(20..80, 20..80));
-    assert!(share(1..99, 0..2) < share(20..80, 20..80));
-    let alike = (20..80).flat_map(|y| (20..80).map(move |x| (x, y))).filter(|&(x, y)| on(x, y) == on(x + 1, y)).count();
-    assert!(alike * 100 / 3600 > 65, "{}", alike * 100 / 3600);
+    let (edge, half, core) = (mean(12..16, 20..90), mean(20..26, 20..90), mean(45..75, 40..70));
+    assert!((35..=65).contains(&core), "{core}");
+    assert!(edge <= 4 && edge < half && half < core, "{edge} {half} {core}");
+    // Neighbours differ by one strength at most: no hard scraps.
+    let step = |v: i32| kilnlight_studio::generators::drawing::VEILS.iter().position(|&s| i32::from(s) == v).unwrap();
+    for y in 0..109 {
+        for x in 0..119 {
+            assert!(step(veil(x, y)).abs_diff(step(veil(x + 1, y))) <= 1, "at {x}, {y}");
+        }
+    }
+}
+
+/// A see-through pixel is a mixture of its colour and what is beneath, with a ramp of its own, so light moves it
+/// like the surface under it.
+#[test]
+fn cover_tints_what_is_behind_it() {
+    let v = json!({"schema": 1, "title": "t", "brief": "mist", "beat": "still", "expressed": {},
+        "look": {"canvas": [64, 64], "light": "#ffc878", "shade": "#161a3c",
+            "materials": {"wall": {"colors": ["#203040", "#304860"]}, "mist": {"colors": ["#e0e0f0", "#f0f0ff"]}}},
+        "items": [
+            {"id": "wall", "subject": "wall", "role": "backdrop", "plane": "sky_backdrop", "source": {"kind": "sky", "ramp": "wall", "bands": 2}},
+            {"id": "mist", "subject": "mist", "role": "prop", "plane": "lighting_fx", "at": [32, 60], "h": 56, "real_cm": 100, "on": "air",
+                "research": {"view": "front", "plan": "none", "aspect": 100, "proportions": [{"name": "m", "parts": ["m"], "h": 100, "w": 100}], "facts": [{"fact": "mist is soft", "source": "own knowledge"}]},
+                "traits": [{"name": "soft", "parts": ["m"]}],
+                "source": {"kind": "drawing", "x": 32, "y": 60, "h": 56, "grid": 56, "outline": false,
+                    "parts": [{"id": "m", "ramp": "mist", "cover": 60, "shape": {"ellipse": [0, 28, 28, 28]}}]}}]});
+    let (_, bp) = plan(&v);
+    let doc = kilnlight_studio::build::build_document(&bp, None).unwrap();
+    let layer = doc.layers.iter().find(|l| l.name == "mist").unwrap();
+    let p = layer.pixels.get(32, 32).unwrap();
+    assert!(p.r > 0x30 && p.r < 0xe0, "a mixture, got {p:?}");
+    let index = doc.palette.colors().iter().position(|&c| c == p).unwrap() as u8;
+    assert!(doc.ramps.iter().any(|(name, r)| name.starts_with("veil-on-") && r.contains(&index)));
 }
 
 /// Small drawings once asked for a scale above the engine's 16 (`index 21 is outside 0..=16`).

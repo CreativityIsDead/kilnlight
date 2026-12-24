@@ -22,8 +22,8 @@ pub struct Lights {
     pub key: Option<KeyLight>,
     #[serde(default)]
     pub points: Vec<PointLight>,
-    /// Point light band edges are ordered-dithered, and the heart of each pool lifts ramp colours one step
-    /// (scenes with a `look`).
+    /// Point lights skip `bands` and spread over the ramp with ordered dither along their whole radius, and the
+    /// heart of each pool lifts ramp colours one step (scenes with a `look`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub soft_pools: bool,
     /// On shadow-casting layers, ramp snapping never takes a colour that would collapse below half its ramp position, so a lit subject

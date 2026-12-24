@@ -9,7 +9,7 @@ pub mod scene;
 pub mod sky;
 pub mod water;
 
-use crate::blueprint::{Blueprint, BpLayer, SkylineStyle, Source};
+use crate::blueprint::{Blueprint, BpLayer, Drawing, SkylineStyle, Source};
 use crate::error::StudioError;
 use crate::hash::fnv1a64;
 use kilnlight_core::pixels::PixelBuffer;
@@ -358,6 +358,21 @@ pub fn generate(
         out.normals = Some(prims::flat_normals(&out.pixels));
     }
     Ok(out)
+}
+
+/// For a drawing with `cover` parts: what its solid parts alone paint, and how strongly each pixel of the whole
+/// drawing tints what is behind it (percent, 0 for solid and empty pixels).
+pub(crate) fn veil(d: &Drawing, bp: &Blueprint) -> Option<(PixelBuffer, Vec<u8>)> {
+    let soft = |id: &String| d.parts.iter().any(|p| &p.id == id && p.cover.is_some());
+    if !d.parts.iter().any(|p| p.cover.is_some()) {
+        return None;
+    }
+    let mut solid = d.clone();
+    solid.parts.retain(|p| p.cover.is_none() && !p.clip.as_ref().is_some_and(soft));
+    let (w, h, side) = (bp.canvas.width, bp.canvas.height, light_side(bp));
+    let ramps = bp.palette.ramps.iter().map(|(name, idx)| (name.as_str(), ramp_colors(&bp.palette.colors, idx))).collect();
+    let shares = drawing::cells(w, h, d, side).iter().map(|c| c.map_or(0, |c| c.veil)).collect();
+    Some((drawing::draw(w, h, &solid, side, &ramps), shares))
 }
 
 /// Painted in the shadow colour here; `build` then swaps each pixel for a darkened colour of what is beneath.

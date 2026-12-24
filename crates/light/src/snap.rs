@@ -1,4 +1,9 @@
-use crate::{color_oklab::LabPalette, normals::div_round, shade::FULL};
+use crate::{
+    color_oklab::LabPalette,
+    dither::rank8,
+    normals::div_round,
+    shade::{FULL, Pool},
+};
 use kilnlight_core::{color::Rgba8, palette::Palette, pixels::PixelBuffer};
 use std::collections::BTreeMap;
 
@@ -67,7 +72,7 @@ pub fn snap_to_ramps(
     palette: &Palette,
     ramps: &BTreeMap<String, Vec<u8>>,
 ) {
-    snap_to_ramps_tweaked(img, base, factors, palette, ramps, Tweaks { floor: false, lift: &[], contrast: 100 });
+    snap_to_ramps_tweaked(img, base, factors, palette, ramps, Tweaks { floor: false, lift: &[], contrast: 100, pools: &[], frame_width: 1 });
 }
 
 /// The opt-in changes of ramp snapping.
@@ -80,6 +85,21 @@ pub(crate) struct Tweaks<'a> {
     /// Percent by which ramp positions are spread around the middle of the ramp before shading; 100 keeps them.
     /// Under 100 only the positions above the middle move.
     pub contrast: i64,
+    /// What soft point lights add per pixel (row-major, or none).
+    pub pools: &'a [Pool],
+    pub frame_width: u32,
+}
+
+/// Ramp steps a soft pool lifts a pixel. The exact gain is a fraction; ordered dither rounds it, so the light
+/// falls off evenly over its whole radius and no ring shows. On a subject (`calm`) the dither only softens the
+/// line between two tones, which keeps faces and tools clean.
+fn pool_steps(p: Pool, last: i64, at: (u32, u32), calm: bool) -> i64 {
+    // The heart goes a step beyond plain light: ramps lean to the light colour at the top, so it also warms.
+    let gain = i64::from(p.gain) * last + i64::from(p.heart) * FULL / 255;
+    let rank = i64::from(rank8(at.0, at.1)) * 2 + 1;
+    // Not the full range: lone dots far apart read as dirt, not as light.
+    let threshold = 64 + if calm { (rank - 64) * 22 / 64 } else { (rank - 64) * 45 / 64 };
+    (gain + FULL - threshold * FULL / 128).div_euclid(FULL)
 }
 
 /// [`snap_to_ramps`] with [`Tweaks`].
@@ -126,8 +146,12 @@ pub(crate) fn snap_to_ramps_tweaked(
                     let percent = if from_mid > 0 { tweaks.contrast } else { tweaks.contrast.max(100) };
                     let spread = div_round(from_mid * percent, 100);
                     let at = ((last + spread + 1).div_euclid(2) + shift).max(low);
-                    let lift = tweaks.lift.get(y as usize * width + x as usize) == Some(&true);
-                    Some(ramp[(at + i64::from(lift)).clamp(0, last) as usize])
+                    let i = y as usize * width + x as usize;
+                    let glow = i64::from(tweaks.lift.get(i) == Some(&true));
+                    let pool = tweaks.pools.get(i).map_or(0, |&p| pool_steps(p, last, (x % tweaks.frame_width, y), tweaks.floor));
+                    // A pool at most restores the painted tone and goes one step beyond; a glow comes on top.
+                    let pooled = (at + pool).min((at - shift + 1).max(at));
+                    Some(ramp[(pooled + glow).clamp(0, last) as usize])
                 }
                 None => lab.nearest(lit),
             };

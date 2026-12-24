@@ -41,7 +41,7 @@ commands:
   scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
   scene validate --scene <s.json> [--item <id>]   (every fault of the scene and element files at once, no drawing)
   scene schema
-  scene bodies   (every body plan with its joints, part ids and ramps)
+  scene bodies   (every body plan with its joints, part ids, ramps and variants)
   critic gate --project <dir> --blueprint <bp.json> --report <critic-report.json> --state <state.json> [--snapshots <dir>]
   critic repair --project <dir>
   critic diff --a <snapshot-dir> --b <snapshot-dir>

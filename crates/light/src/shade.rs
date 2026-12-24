@@ -4,7 +4,7 @@ use crate::{
 };
 use kilnlight_core::{
     color::Rgba8,
-    lights::{Dither, Lights},
+    lights::Lights,
     pixels::PixelBuffer,
 };
 
@@ -71,6 +71,20 @@ pub fn shade_factors_masked(
     frame_width: u32,
     shadow: Option<&[u8]>,
 ) -> (PixelBuffer, Vec<u32>) {
+    let (out, factors, _) = shade_pools(base, normals, lights, frame_width, shadow);
+    (out, factors)
+}
+
+/// As [`shade_factors_masked`]. With `soft_pools` the point lights are left out of the factors and returned on
+/// their own, one [`Pool`] per pixel, so that ramp snapping can spread them without bands; else that list is empty.
+pub(crate) fn shade_pools(
+    base: &PixelBuffer,
+    normals: &PixelBuffer,
+    lights: &Lights,
+    frame_width: u32,
+    shadow: Option<&[u8]>,
+) -> (PixelBuffer, Vec<u32>, Vec<Pool>) {
+    let soft = lights.soft_pools && !lights.points.is_empty();
     assert_eq!(
         (base.width(), base.height()),
         (normals.width(), normals.height())
@@ -85,6 +99,7 @@ pub fn shade_factors_masked(
     });
     let mut out = base.clone();
     let mut factors = vec![0u32; base.width() as usize * base.height() as usize];
+    let mut pools = vec![Pool::default(); if soft { factors.len() } else { 0 }];
     for y in 0..base.height() {
         for x in 0..base.width() {
             let px = base.get(x, y).expect("in bounds");
@@ -101,20 +116,19 @@ pub fn shade_factors_masked(
             }
             // Doubled coordinates keep the pixel centre (x + ½, y + ½) on the integer grid.
             let (fx, fy) = (i64::from(x % frame_width) * 2 + 1, i64::from(y) * 2 + 1);
+            let without = direct;
+            let mut heart = 0;
             for p in &lights.points {
                 let reach = i64::from(p.radius) * 2;
                 let (dx, dy) = (i64::from(p.x) * 2 - fx, i64::from(p.y) * 2 - fy);
-                let mut d = (dx * dx + dy * dy).isqrt();
-                if lights.soft_pools {
-                    // The distance is jittered, so every band edge the light causes is broken, and nothing else.
-                    d = (d + pool_jitter(x % frame_width, y, reach)).max(0);
-                }
+                let d = (dx * dx + dy * dy).isqrt();
                 if d >= reach {
                     continue;
                 }
                 // Inside the radius every component is at most 2 · 65 535, so the i32 vector cannot overflow.
                 let l = to_light([dx, -dy, i64::from(p.height) * 2]);
                 let t = reach - d;
+                heart = heart.max(t * t / reach * i64::from(p.intensity) / reach);
                 add(
                     &mut direct,
                     &weights(p.color, p.intensity),
@@ -123,9 +137,8 @@ pub fn shade_factors_masked(
                     reach * reach,
                 );
             }
-            let m = shadow.map_or(255, |s| {
-                i64::from(s[y as usize * base.width() as usize + x as usize])
-            });
+            let at = y as usize * base.width() as usize + x as usize;
+            let m = shadow.map_or(255, |s| i64::from(s[at]));
             // m == 255 adds the direct sum untouched, so an unmasked render equals the pre-mask code exactly.
             let mut factor = [i64::from(lights.ambient) * 255; 3];
             for i in 0..3 {
@@ -134,6 +147,13 @@ pub fn shade_factors_masked(
                 } else {
                     direct[i] * m / 255
                 };
+            }
+            if soft {
+                let added: i64 = (0..3).map(|i| (direct[i] - without[i]) * m / 255).map(|v| v.min(FULL)).sum();
+                pools[at] = Pool { gain: div_round(added, 3) as u32, heart: (heart * m / 255) as u8 };
+                for i in 0..3 {
+                    factor[i] = i64::from(lights.ambient) * 255 + without[i] * m / 255;
+                }
             }
             let nudge = if lights.bands > 0 {
                 i64::from(threshold(lights.dither, x % frame_width, y)) * FULL
@@ -154,7 +174,7 @@ pub fn shade_factors_masked(
                 lit[i] = div_round(i64::from(c[i]) * f, FULL) as u8;
                 sum += f;
             }
-            factors[y as usize * base.width() as usize + x as usize] = div_round(sum, 3) as u32;
+            factors[at] = div_round(sum, 3) as u32;
             out.set(
                 x,
                 y,
@@ -168,12 +188,16 @@ pub fn shade_factors_masked(
             .expect("in bounds");
         }
     }
-    (out, factors)
+    (out, factors, pools)
 }
 
-/// Ordered offset of a point light's distance, up to a thirty-second of its reach either way.
-pub(crate) fn pool_jitter(x: u32, y: u32, reach: i64) -> i64 {
-    i64::from(threshold(Dither::Bayer4, x, y)) * reach / (32 * 127)
+/// What the point lights give one pixel.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Pool {
+    /// Mean channel factor, 0..=[`FULL`].
+    pub gain: u32,
+    /// Closeness to the nearest lamp times its intensity, 0..=255, squared falloff.
+    pub heart: u8,
 }
 
 /// `intensity · color[c]` per channel, so `weight · lambert / 127²` is in factor units.
