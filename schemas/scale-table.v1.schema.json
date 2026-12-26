@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScaleTable",
+  "description": "`scale-table.json`: the true size of each element.",
+  "type": "object",
+  "properties": {
+    "canvas_height": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ScaleEntry"
+      }
+    },
+    "horizon_y": {
+      "type": "integer",
+      "format": "int32"
+    },
+    "reference_item": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "horizon_y",
+    "canvas_height",
+    "reference_item",
+    "entries"
+  ],
+  "$defs": {
+    "Role": {
+      "type": "string",
+      "enum": [
+        "character",
+        "creature",
+        "prop",
+        "backdrop"
+      ]
+    },
+    "ScaleEntry": {
+      "type": "object",
+      "properties": {
+        "foot_y": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "id": {
+          "type": "string"
+        },
+        "real_cm": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "target_h_px": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "real_cm",
+        "foot_y",
+        "target_h_px"
+      ]
+    }
+  }
+}

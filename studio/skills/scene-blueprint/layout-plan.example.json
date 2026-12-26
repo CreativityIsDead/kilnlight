@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "brief": "A snail resting by a paper lantern at night",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 130,
+  "time_of_day": "night",
+  "weather": "none",
+  "value_planes": {"background": "dark", "main_subject": "mid", "foreground": "dark", "accent_color": "orange", "accent_item": "lantern"},
+  "calm_zone": {"x0": 60, "y0": 40, "x1": 180, "y1": 86},
+  "surfaces": [{"id": "floor", "top_y": 166, "x0": 0, "x1": 320}],
+  "elements": [
+    {"id": "sky", "role": "backdrop", "bbox": [0, 0, 320, 130], "depth": 250, "covers_words": ["night"], "full_bleed": false},
+    {"id": "ground", "role": "backdrop", "bbox": [0, 128, 320, 180], "depth": 220, "covers_words": []},
+    {"id": "lantern", "role": "secondary", "bbox": [195, 80, 253, 152], "depth": 70, "supported_by": "ground", "covers_words": ["paper", "lantern"]},
+    {"id": "snail", "role": "subject", "bbox": [44, 86, 181, 166], "depth": 40, "supported_by": "ground", "covers_words": ["snail"]}
+  ],
+  "touches": [],
+  "hides": [],
+  "groups": [{"name": "focus", "items": ["snail", "lantern"]}],
+  "expressed_words": {"resting": "the snail sits still with its head low"}
+}

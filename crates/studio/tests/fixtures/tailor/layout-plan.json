@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "brief": "A tailor at a cluttered wooden workbench holding out a length of red silk cloth between both hands, a small white rabbit peeking from a basket on the floor",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 120,
+  "time_of_day": "indoor_day",
+  "weather": "none",
+  "value_planes": {"background": "mid", "main_subject": "light", "foreground": "dark", "accent_color": "red", "accent_item": "tailor"},
+  "calm_zone": {"x0": 140, "y0": 30, "x1": 225, "y1": 100},
+  "surfaces": [{"id": "bench-top", "top_y": 110, "x0": 130, "x1": 260}],
+  "elements": [
+    {"id": "room", "role": "backdrop", "bbox": [0, 0, 300, 180], "depth": 240, "covers_words": ["floor"]},
+    {"id": "tailor", "role": "subject", "bbox": [150, 50, 220, 155], "depth": 90, "covers_words": ["tailor", "holding", "length", "red", "silk", "cloth", "both", "hands"]},
+    {"id": "workbench", "role": "secondary", "bbox": [130, 110, 260, 165], "depth": 60, "covers_words": ["cluttered", "wooden", "workbench"]},
+    {"id": "rabbit", "role": "secondary", "bbox": [270, 100, 300, 156], "depth": 55, "supported_by": "basket", "covers_words": ["small", "white", "rabbit", "peeking"]},
+    {"id": "basket", "role": "prop", "bbox": [262, 130, 318, 162], "depth": 50, "covers_words": ["basket"]}
+  ],
+  "touches": [{"from_item": "tailor", "from_part": "hand-near", "to_item": "workbench", "to_part": "top", "point": [200, 112]}],
+  "hides": [{"near_item": "workbench", "far_item": "tailor", "below_y": 110,
+    "must_stay_visible": [{"name": "cloth in the far hand", "bbox": [150, 112, 175, 135]}]}],
+  "groups": [{"name": "work", "items": ["tailor", "workbench"]}, {"name": "pet", "items": ["rabbit", "basket"]}]
+}

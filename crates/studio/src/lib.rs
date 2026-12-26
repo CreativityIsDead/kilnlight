@@ -12,6 +12,7 @@ pub mod look;
 pub mod next;
 mod num;
 pub mod patch;
+pub mod plan_check;
 pub mod quantize;
 pub mod research;
 pub mod rig;

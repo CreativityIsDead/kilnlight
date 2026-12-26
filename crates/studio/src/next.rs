@@ -168,8 +168,18 @@ fn gated(w: &Work) -> Option<Value> {
 }
 
 fn plan_text(w: &Work) -> Option<Value> {
+    let layout = w.at("layout-plan.json");
+    if layout.is_file() {
+        let command = format!("{} scene plan-check --layout {} --scale {}", w.tool, w.arg("layout-plan.json"), w.arg("scale-table.json"));
+        let why = match crate::plan_check::check_files(&layout, &w.at("scale-table.json")) {
+            Ok(v) if v["passed"] == true => return None,
+            Ok(v) => format!("the layout has {} errors. First: {}", v["errors"], v["problems"][0]["message"].as_str().unwrap_or_default()),
+            Err(e) => e.first().map_or_else(String::new, |e| format!("{} ({})", e.message, e.hint)),
+        };
+        return Some(todo(1, "plan_check_failed", why, "fix layout-plan.json or scale-table.json; the command lists all".into(), vec![command]));
+    }
     let Ok(bytes) = fs::read(w.at("plan.txt")) else {
-        return Some(todo(1, "plan_missing", "plan.txt is missing".into(), "write plan.txt: the words, then every line of the layout block (step 1)".into(), vec![]));
+        return Some(todo(1, "plan_missing", "layout-plan.json is missing".into(), "write layout-plan.json and scale-table.json (step 1); plan.txt alone is accepted until the next minor version".into(), vec![]));
     };
     let missing = missing_lines(&String::from_utf8_lossy(&bytes));
     (!missing.is_empty()).then(|| {

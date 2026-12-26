@@ -40,6 +40,7 @@ commands:
   scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
   scene sheet --scene <s.json> --item <id> --out <png>   (one element with its problems; needs a look, no blueprint)
   scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
+  scene plan-check --layout <layout-plan.json> --scale <scale-table.json>   (faults of the layout, before drawing)
   scene validate --scene <s.json> [--item <id>]   (every fault of the scene and element files at once, no drawing)
   scene schema
   scene bodies   (every body plan with its joints, part ids, ramps and variants)
@@ -188,6 +189,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "scene check",
         "kilnlight-studio scene check --scene scene.json --blueprint bp.json\nkilnlight-studio --json scene check --scene scene.json --blueprint bp.json",
+    ),
+    (
+        "scene plan-check",
+        "kilnlight-studio scene plan-check --layout layout-plan.json --scale scale-table.json\nkilnlight-studio --json scene plan-check --layout layout-plan.json --scale scale-table.json",
     ),
     (
         "scene validate",
@@ -527,10 +532,15 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
 fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err(Fail::Usage(
-            "scene needs plan, sheet, check, validate, bodies or schema".into(),
+            "scene needs plan, sheet, check, plan-check, validate, bodies or schema".into(),
         ));
     };
     match cmd {
+        "plan-check" => {
+            let layout = Path::new(need(args, "--layout")?);
+            let scale = Path::new(need(args, "--scale")?);
+            kilnlight_studio::plan_check::check_files(layout, scale).map_err(Fail::Studio)
+        }
         "plan" => {
             let spec = scene(args, None)?;
             let base = match (flag(args, "--base"), &spec.look) {
@@ -760,7 +770,8 @@ fn text(v: &Value) -> String {
     }
     // A scene check with problems reads better as a list; `--json` gives the whole report.
     if let (Some(summary), Some(problems)) = (v["summary"].as_str(), v["problems"].as_array()) {
-        if v["command"] == "scene check" && !problems.is_empty() {
+        let listed = v["command"] == "scene check" || v["command"] == "scene plan-check";
+        if listed && !problems.is_empty() {
             let rows = problems.iter().enumerate().map(|(i, p)| {
                 let warning = if p["severity"] == "warning" {
                     ", warning"

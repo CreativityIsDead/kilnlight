@@ -1858,13 +1858,13 @@ const SAME: &[&[&str]] = &[
     &["campfire", "fire"],
 ];
 /// Words that never name a subject. Only used to keep `unclaimed_words` short.
-const FILLER: &[&str] = &[
+pub(crate) const FILLER: &[&str] = &[
     "the", "and", "with", "from", "into", "onto", "over", "above", "below", "under", "near",
     "behind", "beside", "between", "its", "his", "her", "their", "for", "that", "this", "has",
     "have", "are", "scene",
 ];
 
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .map(|w| w.to_lowercase())
@@ -1872,7 +1872,7 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// `word` equals `name`, or is its plural in `s` or `es`.
-fn names(word: &str, name: &str) -> bool {
+pub(crate) fn names(word: &str, name: &str) -> bool {
     word.strip_prefix(name)
         .is_some_and(|rest| matches!(rest, "" | "s" | "es"))
 }

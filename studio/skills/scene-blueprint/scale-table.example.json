@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "horizon_y": 130,
+  "canvas_height": 180,
+  "reference_item": "snail",
+  "entries": [
+    {"id": "snail", "role": "creature", "real_cm": 13, "foot_y": 166, "target_h_px": 80},
+    {"id": "lantern", "role": "prop", "real_cm": 14, "foot_y": 152, "target_h_px": 72}
+  ]
+}

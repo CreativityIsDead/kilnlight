@@ -198,6 +198,27 @@ fn after_eight_failed_versions_the_critic_goes_on() {
 }
 
 #[test]
+fn a_faulty_layout_stops_at_step_1() {
+    let dir = scratch("layout-bad");
+    let fixture = root().join("crates/studio/tests/fixtures/tailor");
+    for name in ["layout-plan.json", "scale-table.json"] {
+        fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    assert_eq!(state(&dir), "plan_check_failed");
+    assert_eq!(next(&dir)["step"], 1);
+}
+
+#[test]
+fn a_passing_layout_needs_no_plan_txt() {
+    let dir = scratch("layout-good");
+    for name in ["layout-plan", "scale-table"] {
+        let example = root().join(format!("studio/skills/scene-blueprint/{name}.example.json"));
+        fs::copy(example, dir.join(format!("{name}.json"))).unwrap();
+    }
+    assert_eq!(state(&dir), "scene_missing");
+}
+
+#[test]
 fn a_folder_with_spaces_and_text_output() {
     let dir = scratch("a b");
     fs::write(dir.join("plan.txt"), PLAN).unwrap();

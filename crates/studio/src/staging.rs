@@ -17,7 +17,7 @@ const MAX_COLORS: usize = 64;
 const MAX_RAMPS: usize = 16;
 const AIR: &str = "air";
 /// Allowed difference from the reference pixels per centimetre, percent.
-const SCALE_SLACK: i64 = 35;
+pub(crate) const SCALE_SLACK: i64 = 35;
 
 fn find<'a>(spec: &'a SceneSpec, id: &str) -> Option<&'a SceneItem> {
     spec.items.iter().find(|i| i.id == id)

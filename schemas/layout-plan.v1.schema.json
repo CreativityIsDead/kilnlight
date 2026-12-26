@@ -1,0 +1,427 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LayoutPlan",
+  "description": "`layout-plan.json`: where everything will be drawn.",
+  "type": "object",
+  "properties": {
+    "brief": {
+      "type": "string"
+    },
+    "calm_zone": {
+      "$ref": "#/$defs/Zone"
+    },
+    "canvas": {
+      "$ref": "#/$defs/Size"
+    },
+    "elements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Element"
+      }
+    },
+    "expressed_words": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Group"
+      }
+    },
+    "hides": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Hide"
+      }
+    },
+    "horizon_y": {
+      "type": "integer",
+      "format": "int32"
+    },
+    "omit_words": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Surface"
+      }
+    },
+    "time_of_day": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TimeOfDay"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "touches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Touch"
+      }
+    },
+    "value_planes": {
+      "$ref": "#/$defs/ValuePlanes"
+    },
+    "weather": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Weather"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "brief",
+    "canvas",
+    "horizon_y",
+    "value_planes",
+    "calm_zone",
+    "surfaces",
+    "elements",
+    "touches",
+    "groups"
+  ],
+  "$defs": {
+    "Element": {
+      "type": "object",
+      "properties": {
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "covers_words": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "depth": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "full_bleed": {
+          "type": "boolean",
+          "default": false
+        },
+        "id": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/Part"
+        },
+        "supported_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "bbox",
+        "depth",
+        "covers_words"
+      ]
+    },
+    "Group": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "items"
+      ]
+    },
+    "Hide": {
+      "type": "object",
+      "properties": {
+        "below_y": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "far_item": {
+          "type": "string"
+        },
+        "must_stay_visible": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Visible"
+          }
+        },
+        "near_item": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "near_item",
+        "far_item",
+        "below_y",
+        "must_stay_visible"
+      ]
+    },
+    "Part": {
+      "description": "What an element is to the layout.",
+      "type": "string",
+      "enum": [
+        "backdrop",
+        "subject",
+        "secondary",
+        "prop",
+        "near",
+        "detail"
+      ]
+    },
+    "Size": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "Surface": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "top_y": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "x0": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "x1": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "top_y",
+        "x0",
+        "x1"
+      ]
+    },
+    "TimeOfDay": {
+      "type": "string",
+      "enum": [
+        "day",
+        "golden",
+        "dusk",
+        "night",
+        "indoor_day",
+        "indoor_fire",
+        "overcast"
+      ]
+    },
+    "Tone": {
+      "type": "string",
+      "enum": [
+        "dark",
+        "mid",
+        "light"
+      ]
+    },
+    "Touch": {
+      "type": "object",
+      "properties": {
+        "from_item": {
+          "type": "string"
+        },
+        "from_part": {
+          "type": "string"
+        },
+        "point": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "to_item": {
+          "type": "string"
+        },
+        "to_part": {
+          "type": "string"
+        },
+        "z_order": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from_item",
+        "from_part",
+        "to_item",
+        "to_part",
+        "point"
+      ]
+    },
+    "ValuePlanes": {
+      "type": "object",
+      "properties": {
+        "accent_color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "accent_item": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "background": {
+          "$ref": "#/$defs/Tone"
+        },
+        "foreground": {
+          "$ref": "#/$defs/Tone"
+        },
+        "main_subject": {
+          "$ref": "#/$defs/Tone"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "main_subject",
+        "foreground"
+      ]
+    },
+    "Visible": {
+      "description": "A box of the far item that the near item must not cover.",
+      "type": "object",
+      "properties": {
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "bbox"
+      ]
+    },
+    "Weather": {
+      "type": "string",
+      "enum": [
+        "none",
+        "rain",
+        "snow",
+        "fog",
+        "mist",
+        "wind",
+        "dust"
+      ]
+    },
+    "Zone": {
+      "description": "The area kept quiet around the focal point.",
+      "type": "object",
+      "properties": {
+        "x0": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "x1": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "y0": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "y1": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ]
+    }
+  }
+}
