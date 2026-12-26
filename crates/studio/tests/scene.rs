@@ -316,6 +316,20 @@ fn a_part_id_covers_its_brief_word() {
 }
 
 #[test]
+fn a_split_part_id_is_not_the_subject_it_mentions() {
+    let mut v = scene_value();
+    v["brief"] = "A porter and her cat".into();
+    v["items"].as_array_mut().unwrap().push(json!({
+        "id": "porter", "subject": "porter", "role": "character", "plane": "mid_props",
+        "source": {"kind": "drawing", "x": 100, "y": 160, "h": 30, "grid": 8, "parts": [
+            {"id": "cat_collar", "ramp": "gold", "shape": {"ellipse": [0, 4, 4, 4]}}]}
+    }));
+    // Items of the fixture cover no cat.
+    let brief = check(&v, None)["brief"].clone();
+    assert_eq!(brief["missing_subjects"], json!(["cat"]));
+}
+
+#[test]
 fn night_camp_checks_clean_after_plan() {
     let read = |name: &str| fs::read(root().join("studio/scenes").join(name)).unwrap();
     let spec = parse_scene(&read("night-camp.scene.json")).unwrap();

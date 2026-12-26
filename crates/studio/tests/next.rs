@@ -171,6 +171,9 @@ fn next_leads_from_an_empty_folder_to_done() {
     assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_max_iter")), "{v}");
     assert!(dir.join(v["paths"]["export"].as_str().unwrap()).is_dir());
     assert_eq!(v["repairs"], 1, "{v}");
+    // The last check was of round 3; the restored round 1 is not reported with its result.
+    assert!(v["check"]["passed"].is_null(), "{v}");
+    assert!(kilnlight_studio::next::text(&v).contains("check: not checked"), "{v}");
     // A final verdict does not end the work on a version that failed its check. Round 1, the good scene, was restored.
     fs::write(dir.join("scene.json"), &good).unwrap();
     let log: Value = serde_json::from_slice(&fs::read(dir.join("out/run-log.json")).unwrap()).unwrap();
@@ -212,6 +215,23 @@ fn rebuilds_without_a_change_end_the_repair() {
     let v = next(&dir);
     assert_eq!(v["state"], "stranger_missing", "{v}");
     assert!(v["why"].as_str().unwrap().contains("still fails after 1 repair round,"), "{v}");
+}
+
+#[test]
+fn changing_and_undoing_ends_the_repair_at_the_sixth_check() {
+    let dir = unfixable("undo");
+    obey(&dir, "check_failed");
+    let rebuild = next(&dir)["commands"][0].as_str().unwrap().to_string();
+    let run = || Command::new("sh").args(["-c", &rebuild]).current_dir(&dir).output().unwrap();
+    let repaired = fs::read(dir.join("scene.json")).unwrap();
+    for n in 0..5 {
+        assert_eq!(state(&dir), "repair_tasks", "undo {n}");
+        edit(&dir.join("scene.json"), |v| v["look"]["seed"] = (20 + n).into());
+        run();
+        fs::write(dir.join("scene.json"), &repaired).unwrap();
+        run();
+    }
+    assert_eq!(state(&dir), "stranger_missing");
 }
 
 #[test]

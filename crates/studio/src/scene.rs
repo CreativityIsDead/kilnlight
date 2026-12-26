@@ -1882,19 +1882,26 @@ pub(crate) fn names(word: &str, name: &str) -> bool {
 fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
     let brief = words(&spec.brief);
     // What an item visibly has also counts. A catalog figure has no parts, so its held item is named here.
-    let evidence = spec.items.iter().flat_map(|i| {
-        let mut found: Vec<Vec<String>> = i.traits.iter().map(|t| words(&t.name)).collect();
-        if let Some(Source::Drawing(d)) = &i.source {
-            found.extend(d.parts.iter().map(|p| words(&p.id)));
-        }
-        if let (None, Some(Entry::Figure { held, .. })) = (&i.source, catalog_entry(&i.subject)) {
-            if held != Held::None {
-                let held = serde_json::to_value(held).ok();
-                found.extend(held.and_then(|v| v.as_str().map(words)));
+    let held = spec.items.iter().filter_map(|i| {
+        match (&i.source, catalog_entry(&i.subject)) {
+            (None, Some(Entry::Figure { held, .. })) if held != Held::None => {
+                let held = serde_json::to_value(held).ok()?;
+                held.as_str().map(words)
             }
+            _ => None,
         }
-        found
     });
+    let evidence: Vec<Vec<String>> = spec
+        .items
+        .iter()
+        .flat_map(|i| {
+            let mut found: Vec<Vec<String>> = i.traits.iter().map(|t| words(&t.name)).collect();
+            if let Some(Source::Drawing(d)) = &i.source {
+                found.extend(d.parts.iter().map(|p| words(&p.id)));
+            }
+            found
+        })
+        .collect();
     // `omit` entries claim words the same way item subjects do, so synonyms and plurals apply to both.
     let subjects: Vec<Vec<String>> = spec
         .items
@@ -1902,7 +1909,7 @@ fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
         .map(|i| words(&i.subject))
         .chain(spec.omit.iter().map(|o| words(o)))
         .chain(spec.expressed.keys().map(|k| words(k)))
-        .chain(evidence)
+        .chain(held)
         .collect();
     // A phrase such as "seated figure" matches consecutive words; only the last word may be plural.
     let has = |text: &[String], phrase: &str| {
@@ -1916,7 +1923,9 @@ fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
     };
     let covered = |name: &str| {
         let group = SAME.iter().find(|g| g.contains(&name)).copied();
-        subjects.iter().any(|s| match group {
+        // A `dog_collar` is not a dog: a part id or trait name is a subject only when it is one word.
+        let one_word = evidence.iter().filter(|e| e.len() == 1);
+        subjects.iter().chain(one_word).any(|s| match group {
             Some(g) => g.iter().any(|n| has(s, n)),
             None => has(s, name),
         })
@@ -1940,7 +1949,7 @@ fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
         .into_iter()
         .filter(|w| w.len() > 2 && !FILLER.contains(&w.as_str()))
         .filter(|w| !named.iter().any(|n| names(w, n)))
-        .filter(|w| !subjects.iter().flatten().any(|s| names(w, s)))
+        .filter(|w| !subjects.iter().chain(&evidence).flatten().any(|s| names(w, s)))
         .collect();
     unclaimed.sort();
     unclaimed.dedup();

@@ -249,7 +249,7 @@ pub fn validate_scene(scene: &Path, item: Option<&str>) -> Result<Vec<Value>, St
     Ok(faults.0)
 }
 
-fn read_capped(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_capped(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(max + 1)

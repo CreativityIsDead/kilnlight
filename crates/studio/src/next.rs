@@ -73,15 +73,15 @@ pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value
     let digest = format!("{:016x}", blueprint_digest(bp));
     let passed = report["passed"] == true;
     let mut fixes = read_json(&dir.join(NOTES).join("repair.json"));
-    // A repaired version that fails again and again with nobody changing it: the third time ends the repair.
-    if !passed
-        && fixes["round"].as_u64().unwrap_or(0) > 0
-        && fixes["closed"] != true
-        && repair_scene::version(scene).is_some_and(|v| fixes["to"] == v.as_str())
-    {
-        let seen = fixes["seen"].as_u64().unwrap_or(0) + 1;
+    // A repaired version that fails again with nobody changing it: the third time in a row ends the repair. The sixth
+    // time in all does too, so that changing and undoing cannot go on for ever.
+    if !passed && fixes["round"].as_u64().unwrap_or(0) > 0 && fixes["closed"] != true {
+        let same = repair_scene::version(scene).is_some_and(|v| fixes["to"] == v.as_str());
+        let seen = if same { fixes["seen"].as_u64().unwrap_or(0) + 1 } else { 0 };
+        let checks = fixes["checks"].as_u64().unwrap_or(0) + u64::from(same);
         fixes["seen"] = seen.into();
-        fixes["closed"] = (seen >= 3).into();
+        fixes["checks"] = checks.into();
+        fixes["closed"] = (seen >= 3 || checks >= 6).into();
         note(dir, "repair.json", &fixes)?;
     }
     if passed && (fixes["round"].as_u64().unwrap_or(0) > 0 || fixes["closed"] == true) {
@@ -449,7 +449,11 @@ fn finish(w: &Work, gate: &Value) -> Value {
         return todo(8, "export_missing", format!("the verdict is {verdict}, and the final files are not made"), "make them".into(), vec![c]);
     }
     let path = |p: &str| w.at(p).display().to_string();
-    let check = read_json(&w.at(NOTES).join("check.json"));
+    let mut check = read_json(&w.at(NOTES).join("check.json"));
+    // A restore can bring back a version other than the one checked last.
+    if check["blueprint"].as_str() != now.as_deref() {
+        check = Value::Null;
+    }
     let repairs = read_json(&w.at(NOTES).join("repair.json"))["total"].as_u64().unwrap_or(0);
     json!({"ok": true, "command": "next", "done": true, "step": STEPS, "steps": STEPS, "state": "done", "verdict": verdict,
         "check": {"passed": check["passed"], "errors": check["errors"], "warnings": check["warnings"]}, "repairs": repairs,
@@ -463,8 +467,12 @@ pub fn text(v: &Value) -> String {
     if v["done"] == true {
         let paths: Vec<String> = v["paths"].as_object().into_iter().flatten().map(|(k, p)| format!("\n{k}: {}", s(p))).collect();
         let c = &v["check"];
-        let checked = format!("check: passed {}, {} errors, {} warnings\nrepairs: {}", c["passed"], c["errors"], c["warnings"], v["repairs"]);
-        return format!("DONE\nverdict: {}\n{checked}{}", s(&v["verdict"]), paths.concat());
+        let checked = if c["passed"].is_null() {
+            "not checked".into()
+        } else {
+            format!("passed {}, {} errors, {} warnings", c["passed"], c["errors"], c["warnings"])
+        };
+        return format!("DONE\nverdict: {}\ncheck: {checked}\nrepairs: {}{}", s(&v["verdict"]), v["repairs"], paths.concat());
     }
     let commands: Vec<String> = v["commands"].as_array().into_iter().flatten().map(|c| format!("\n  {}", s(c))).collect();
     format!(

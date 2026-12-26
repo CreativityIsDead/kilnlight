@@ -3,13 +3,13 @@
 
 use crate::checks::{graded, is_error, problem};
 use crate::error::StudioError;
-use crate::scene::{FILLER, Role, names, words};
+use crate::scene::{FILLER, Role, SCENE_MAX_BYTES, names, words};
 use crate::staging::{self, SCALE_SLACK};
+use crate::validate_scene::read_capped;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 pub const LAYOUT_SCHEMA: u32 = 1;
@@ -210,8 +210,12 @@ fn fault(path: &Path, message: String) -> Vec<StudioError> {
 }
 
 fn load<T: DeserializeOwned>(path: &Path) -> Result<T, Vec<StudioError>> {
-    let bytes =
-        fs::read(path).map_err(|e| fault(path, format!("cannot read {}: {e}", path.display())))?;
+    let bytes = read_capped(path, SCENE_MAX_BYTES as u64)
+        .map_err(|e| fault(path, format!("cannot read {}: {e}", path.display())))?;
+    if bytes.len() > SCENE_MAX_BYTES {
+        let message = format!("{} is over {SCENE_MAX_BYTES} bytes", path.display());
+        return Err(fault(path, message));
+    }
     serde_json::from_slice(&bytes).map_err(|e| fault(path, format!("{}: {e}", path.display())))
 }
 
@@ -273,6 +277,12 @@ pub fn check_files(layout: &Path, scale: &Path) -> Result<Value, Vec<StudioError
         return Err(fault(
             layout,
             format!("horizon_y {} is out of range", plan.horizon_y),
+        ));
+    }
+    if let Some(h) = plan.hides.iter().find(|h| !near(h.below_y)) {
+        return Err(fault(
+            layout,
+            format!("below_y {} is out of range", h.below_y),
         ));
     }
     if let Some(e) = table.entries.iter().find(|e| e.real_cm > MAX_REAL_CM) {

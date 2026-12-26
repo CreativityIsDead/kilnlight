@@ -1,4 +1,7 @@
-use kilnlight_studio::plan_check::{Element, LayoutPlan, Part, ScaleTable, TimeOfDay, plan_check};
+use kilnlight_studio::plan_check::{
+    Element, LayoutPlan, Part, ScaleTable, TimeOfDay, check_files, plan_check,
+};
+use kilnlight_studio::scene::SCENE_MAX_BYTES;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
@@ -188,6 +191,23 @@ fn a_large_empty_sky_outdoors_is_not_blank() {
     // Indoors the same empty upper part counts.
     plan.time_of_day = Some(TimeOfDay::IndoorDay);
     assert_eq!(named(&plan, &table, "blank_area"), ["scene"]);
+}
+
+#[test]
+fn oversized_files_and_a_huge_below_y_are_rejected() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("plan-check-limits");
+    fs::create_dir_all(&dir).unwrap();
+    let (mut plan, table) = tailor();
+    plan.hides[0].below_y = i32::MAX;
+    let (layout, scale) = (dir.join("layout.json"), dir.join("scale.json"));
+    fs::write(&layout, serde_json::to_vec(&plan).unwrap()).unwrap();
+    fs::write(&scale, serde_json::to_vec(&table).unwrap()).unwrap();
+    let message = || check_files(&layout, &scale).unwrap_err()[0].message.clone();
+    assert!(message().contains("below_y"));
+    fs::write(&scale, " ".repeat(SCENE_MAX_BYTES + 1)).unwrap();
+    assert!(message().contains("is over"));
+    fs::write(&layout, " ".repeat(SCENE_MAX_BYTES + 1)).unwrap();
+    assert!(message().contains("layout.json is over"));
 }
 
 #[test]
