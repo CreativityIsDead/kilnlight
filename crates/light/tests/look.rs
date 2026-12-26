@@ -327,6 +327,11 @@ fn fire_shows_as_painted() {
 
 /// A wall of one tone (110) in full light, 260 by 32, with a wide beam from its left edge.
 fn beam_wall(air_lift: bool, casts_shadow: bool) -> PixelBuffer {
+    dusty_beam_wall(air_lift, casts_shadow, DustMotes::default())
+}
+
+/// [`beam_wall`] with `dust` in the air.
+fn dusty_beam_wall(air_lift: bool, casts_shadow: bool, dust: DustMotes) -> PixelBuffer {
     let shaft = LightShaft {
         origin: [0, 16],
         direction: [1, 0],
@@ -340,6 +345,7 @@ fn beam_wall(air_lift: bool, casts_shadow: bool) -> PixelBuffer {
         52,
         Lights {
             shafts: vec![shaft],
+            dust,
             air_lift,
             ..lights(255, None)
         },
@@ -426,4 +432,41 @@ fn dust_is_lighter_than_what_it_floats_before_with_air_lift() {
     };
     let (on, off) = (motes(true), motes(false));
     assert!(on.1 == 0 && on.0 >= 24 && on.0 > off.0, "{on:?} {off:?}");
+}
+
+#[test]
+fn dust_shows_inside_a_beam_with_air_lift() {
+    // A subject, so the beam lifts one clean step and leaves the top tone to the motes.
+    let beam = beam_wall(true, true);
+    let dust = DustMotes {
+        enabled: true,
+        count: 40,
+        ..DustMotes::default()
+    };
+    let dusty = dusty_beam_wall(true, true, dust);
+    let pairs = || {
+        dusty
+            .as_bytes()
+            .chunks(4)
+            .zip(beam.as_bytes().chunks(4))
+            .map(|(a, b)| (a[0], b[0]))
+    };
+    assert!(pairs().all(|(a, b)| a >= b));
+    let shown = pairs().filter(|(a, b)| a > b).count();
+    let in_beam = pairs().filter(|p| *p == (230, 170)).count();
+    assert!(shown >= 32 && in_beam >= 16, "{shown} {in_beam}");
+}
+
+#[test]
+fn transparent_dust_lifts_nothing_with_air_lift() {
+    let mut dust = DustMotes {
+        enabled: true,
+        count: 40,
+        ..DustMotes::default()
+    };
+    dust.color.a = 0;
+    assert_eq!(
+        dusty_beam_wall(true, true, dust).as_bytes(),
+        beam_wall(true, true).as_bytes()
+    );
 }

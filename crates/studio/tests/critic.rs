@@ -1,5 +1,5 @@
 use kilnlight_core::color::Rgba8;
-use kilnlight_core::lights::SnapMode;
+use kilnlight_core::lights::{DustMotes, LightShaft, SnapMode};
 use kilnlight_io::png::{decode_png, encode_png};
 use kilnlight_io::project::{load_project, save_project};
 use kilnlight_lint::lint::lint_document;
@@ -643,6 +643,40 @@ fn shaft_gate_rejects_flat_lighting() {
             .any(|r| r.as_str().unwrap_or("").contains("shafts")),
         "{reasons:?}"
     );
+}
+
+/// Motes gather in the beams, so they move when the gate takes the shafts away; that must not count as a beam.
+#[test]
+fn moved_dust_does_not_count_as_a_shaft() {
+    let dir = scratch("critic-shaft-dust");
+    let (bp, project) = built_greenhouse(&dir);
+    let mut doc = load_project(&project).unwrap();
+    for layer in &mut doc.layers {
+        layer.is_aperture_mask = false;
+    }
+    doc.lights.air_lift = true;
+    doc.lights.bloom.enabled = false;
+    // Far smaller than one percent of the picture, but not empty.
+    doc.lights.shafts = vec![LightShaft {
+        origin: [240, 135],
+        direction: [0, 1],
+        length: 12,
+        intensity: 255,
+        depth_range: [0, 255],
+        ..LightShaft::default()
+    }];
+    doc.lights.dust = DustMotes {
+        enabled: true,
+        count: 2048,
+        size: 2,
+        ..DustMotes::default()
+    };
+    save_project(&doc, &project).unwrap();
+    let report = dir.join("critic-report.json");
+    write_report(&report, 1, 5, vec![]);
+    let g = gate(&project, &bp, &report, &dir.join("state.json"), &dir.join("snapshots")).unwrap();
+    let reasons = g["reasons"].to_string();
+    assert!(reasons.contains("shafts requested"), "{reasons}");
 }
 
 #[test]

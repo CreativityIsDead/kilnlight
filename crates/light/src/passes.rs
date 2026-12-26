@@ -141,6 +141,12 @@ impl FrameLayer<'_> {
         self.lift[i] = self.lift[i].max(steps);
     }
 
+    /// [`FrameLayer::beam`] for a mote: one ramp step on top of what a beam or glow already lifted, so it shows inside them.
+    pub(crate) fn mote(&mut self, x: u32, y: u32, color: Rgba8, t: u8) {
+        let Some(i) = self.idx(x, y) else { return };
+        self.beam(x, y, color, t, self.lift[i].saturating_add(1));
+    }
+
     /// Blends `color` into the lit pixel: `out = round((lit·(255−t) + color·t) / 255)` per channel; `t` 0 = no change,
     /// 255 = replace. Alpha of `color` is ignored. The factor moves the same way toward the colour's mean channel,
     /// so ramp snapping still tracks the effect. Does nothing outside the frame or on a transparent pixel.
