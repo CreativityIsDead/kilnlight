@@ -583,6 +583,10 @@
       "description": "Scene lighting for a document. Integers only, so results are identical on every machine.",
       "type": "object",
       "properties": {
+        "air_lift": {
+          "description": "Under `ramp` snapping, shafts and dust lift ramp colours one or two steps, without `bands`; otherwise they\nonly undo the shading below them (scenes with a `look`).",
+          "type": "boolean"
+        },
         "ambient": {
           "description": "0–255, added to every lit pixel. Default 64.",
           "type": "integer",

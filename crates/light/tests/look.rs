@@ -1,9 +1,9 @@
-//! The opt-in fields that scenes with a `look` set: `soft_pools` and `shade_floor`.
+//! The opt-in fields that scenes with a `look` set: `soft_pools`, `shade_floor` and `air_lift`.
 
 use kilnlight_core::{
     color::Rgba8,
     document::Document,
-    lights::{KeyLight, Lights, PointLight, RampTint, SnapMode},
+    lights::{DustMotes, KeyLight, LightShaft, Lights, PointLight, RampTint, SnapMode},
     palette::Palette,
     pixels::PixelBuffer,
 };
@@ -323,4 +323,107 @@ fn fire_shows_as_painted() {
     wall.layers[0].is_emissive = true;
     let lit = render_lit(&wall);
     assert!((0..wall.width).all(|x| lit[0].get(x, 16) == Some(rgb(0, 0, 80))));
+}
+
+/// A wall of one tone (110) in full light, 260 by 32, with a wide beam from its left edge.
+fn beam_wall(air_lift: bool, casts_shadow: bool) -> PixelBuffer {
+    let shaft = LightShaft {
+        origin: [0, 16],
+        direction: [1, 0],
+        spread: 60,
+        length: 256,
+        intensity: 255,
+        bands: 3,
+        ..LightShaft::default()
+    };
+    let mut wall = doc(
+        52,
+        Lights {
+            shafts: vec![shaft],
+            air_lift,
+            ..lights(255, None)
+        },
+    );
+    for y in 0..32 {
+        for x in 0..260 {
+            wall.layers[0].pixels.set(x, y, rgb(110, 110, 110)).unwrap();
+        }
+    }
+    wall.layers[0].casts_shadow = casts_shadow;
+    render_lit(&wall).remove(0)
+}
+
+#[test]
+fn a_shaft_lifts_a_fully_lit_surface_only_with_air_lift() {
+    let brighter = |on| {
+        beam_wall(on, false)
+            .as_bytes()
+            .chunks(4)
+            .filter(|p| p[0] > 110)
+            .count()
+    };
+    assert_eq!(brighter(false), 0);
+    assert!(brighter(true) > 260 * 32 / 2, "{}", brighter(true));
+}
+
+#[test]
+fn a_shaft_fades_without_arcs() {
+    let lit = beam_wall(true, false);
+    // Mean tone, in ramp steps times 64, of 8 by 8 blocks along the middle of the beam.
+    let fall: Vec<usize> = (4..32)
+        .map(|i| {
+            (0..64)
+                .map(|n| lit.get(i * 8 + n % 8, 12 + n / 8).unwrap().r)
+                .map(|v| TONES.iter().position(|t| *t == v).unwrap())
+                .sum()
+        })
+        .collect();
+    // Never brighter further out, and nowhere a jump of half a ramp step: `bands` is 3 and draws no arc.
+    assert!(
+        fall.windows(2).all(|p| p[1] <= p[0] && p[0] - p[1] < 32),
+        "{fall:?}"
+    );
+    assert!(fall[0] >= 64 * 3 && fall[27] == 64 * 2, "{fall:?}");
+}
+
+#[test]
+fn a_shaft_on_a_subject_has_one_clean_border() {
+    let lit = beam_wall(true, true);
+    let row: Vec<u8> = (8..256).map(|x| lit.get(x, 16).unwrap().r).collect();
+    assert_eq!((row[0], row[row.len() - 1]), (170, 110));
+    assert_eq!(
+        row.windows(2).filter(|p| p[0] != p[1]).count(),
+        1,
+        "{row:?}"
+    );
+}
+
+#[test]
+fn dust_is_lighter_than_what_it_floats_before_with_air_lift() {
+    let motes = |air_lift| {
+        let dust = DustMotes {
+            enabled: true,
+            count: 40,
+            ..DustMotes::default()
+        };
+        let lit = render_lit(&doc(
+            52,
+            Lights {
+                dust,
+                air_lift,
+                ..lights(200, None)
+            },
+        ));
+        let plain = render_lit(&doc(52, lights(200, None)));
+        let pairs: Vec<(u8, u8)> = lit[0]
+            .as_bytes()
+            .chunks(4)
+            .zip(plain[0].as_bytes().chunks(4))
+            .map(|(a, b)| (a[0], b[0]))
+            .collect();
+        let lighter = pairs.iter().filter(|(a, b)| a > b).count();
+        (lighter, pairs.iter().filter(|(a, b)| a < b).count())
+    };
+    let (on, off) = (motes(true), motes(false));
+    assert!(on.1 == 0 && on.0 >= 24 && on.0 > off.0, "{on:?} {off:?}");
 }

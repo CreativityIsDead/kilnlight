@@ -379,6 +379,30 @@ fn aperture_feeds_shafts() {
     assert_ne!(with.as_bytes(), flatten_doc(&open, true).as_bytes());
 }
 
+/// The template itself keeps its approved picture; a copy with `air_lift` and wide beams shows them.
+#[test]
+fn air_lift_shows_the_greenhouse_shafts() {
+    let mut doc = built("victorian-greenhouse");
+    for s in &mut doc.lights.shafts {
+        (s.spread, s.length, s.intensity) = (40, 420, 255);
+    }
+    let shown = |doc: &Document| {
+        let mut dark = doc.clone();
+        dark.lights.shafts.clear();
+        // Motes gather in the beams; only the beams count here.
+        let [a, b] = [doc, &dark].map(|d| {
+            let mut d = d.clone();
+            d.lights.dust.enabled = false;
+            flatten_doc(&d, true)
+        });
+        a.as_bytes().chunks(4).zip(b.as_bytes().chunks(4)).filter(|(p, q)| p != q).count()
+    };
+    let before = shown(&doc);
+    doc.lights.air_lift = true;
+    let after = shown(&doc);
+    assert!(before < 1_000 && after >= 20_000, "{before} {after}");
+}
+
 #[test]
 fn bad_ramp_rejected_before_build() {
     let mut bp = load("victorian-greenhouse");

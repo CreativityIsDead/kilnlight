@@ -77,6 +77,10 @@ only through the opaque pixels of `is_aperture_mask` layers (or everywhere in th
 a visible `casts_shadow` layer nearer than `depth_range[0]` blocks the beam behind it. The shaft tints the lit colour of
 layers in `depth_range` (inclusive), except aperture layers; shafts apply in list order, after haze and before bloom,
 and alpha is untouched. No shaft with `intensity > 0` means no pass, so output is byte-identical to step 03.
+Ramp snapping keeps only the light factor, and full light is the painted tone, so there a shaft can only undo shading.
+`lights.air_lift` (default off; the scene planner sets it when a `look` has shafts or dust) makes shafts lift ramp
+positions: up to two steps on scenery, dithered and without `bands`; one step with a clean border on `casts_shadow`
+layers. Each dust mote then lifts one step. Colours stay in their own ramp, so a beam is lighter, not tinted.
 
 **Emissive bloom, dust and adapter gate (plan 0014 steps 05–07).** Effects run after shading in fixed order:
 shadow masks → haze → shafts → bloom → rim → dust → dither → snap. Bloom reads only visible emissive sources,

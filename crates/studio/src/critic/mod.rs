@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Minimum lit-vs-unlit pixel changes when the blueprint asks for shafts.
+/// Minimum lit-vs-unlit pixel changes when a blueprint without `air_lift` asks for shafts.
 const MIN_SHAFT_PIXELS: u32 = 16;
 /// Minimum bloom-changed pixels near emissive sources.
 const MIN_BLOOM_PIXELS: u32 = 4;
@@ -397,10 +397,19 @@ fn changed_pixels(a: &PixelBuffer, b: &PixelBuffer) -> u32 {
 fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
     let mut fails = Vec::new();
     if bp.lighting.shafts.iter().any(|s| s.intensity > 0) {
-        let n = changed_pixels(&flatten_unlit(doc), &flatten_lit(doc));
-        if n < MIN_SHAFT_PIXELS {
+        let mut dark = doc.clone();
+        dark.lights.shafts.clear();
+        // With `air_lift` the beams themselves must show, on one percent of the picture; what the rest of the
+        // lighting changes does not count.
+        let (before, least, than) = if doc.lights.air_lift {
+            (flatten_lit(&dark), doc.width * doc.height / 100, "one without shafts")
+        } else {
+            (flatten_unlit(doc), MIN_SHAFT_PIXELS, "unlit")
+        };
+        let n = changed_pixels(&before, &flatten_lit(doc));
+        if n < least {
             fails.push(format!(
-                "shafts requested but lit preview differs from unlit by {n} pixels: move or widen the shaft, raise its intensity, or remove it"
+                "shafts requested but lit preview differs from {than} by {n} pixels, needs {least}: start the shaft at the opening, point it (y down) at a surface that is not already at its lightest tone, widen it, raise its intensity, or remove it"
             ));
         }
     }

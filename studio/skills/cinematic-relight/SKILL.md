@@ -15,6 +15,7 @@ description: Map a mood complaint onto lighting, variant and cinematic-flag patc
 | complaint | patch |
 |---|---|
 | shafts miss the room | raise `lighting.shafts` length/intensity; keep an aperture layer |
+| shafts or dust set but not seen | a blueprint without `look`: set `lighting.air_lift` to `true`. With a `look` it is on: aim at a surface below its lightest tone |
 | bloom missing | set `lighting.bloom.emissive_indices` and mark the source `is_emissive` |
 | no contact shadow | set `casts_shadow` on the caster and enable `lighting.shadows` |
 | hero lost in haze | lower far-layer depth or `lighting.haze.max_strength` |

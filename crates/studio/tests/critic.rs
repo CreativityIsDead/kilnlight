@@ -749,3 +749,42 @@ fn a_lamp_lit_by_its_own_point_light_passes_the_bloom_check() {
     let g = gate(&project, &bp, &report, &dir.join("state.json"), &dir.join("snapshots")).unwrap();
     assert_eq!(g["verdict"], "pass", "{g}");
 }
+
+/// The gate counts the beams alone: other lighting must not hide a shaft that lands nowhere.
+#[test]
+fn a_shaft_that_shows_nothing_fails_the_gate() {
+    let run = |name: &str, direction: [i32; 2]| {
+        let dir = scratch(name);
+        let spec = serde_json::json!({"schema": 1, "title": "t", "brief": "window", "beat": "b",
+            "look": {"canvas": [320, 180], "light": "#ffd49a", "shade": "#2a2440",
+                "materials": {"wall": {"colors": ["#506088"]}, "glass": {"colors": ["#9ab8d0", "#c8e0f0", "#f4f8ff"], "glow": true}},
+                "lighting": {"recipe": "indoor_day",
+                    "shafts": [{"origin": [250, 6], "direction": direction, "length": 260, "intensity": 235, "spread": 16, "bands": 3}]}},
+            "items": [
+                {"id": "room", "subject": "wall", "role": "backdrop", "plane": "sky_backdrop",
+                 "source": {"kind": "ground", "ramp": "wall", "rect": [0, 0, 320, 180]}},
+                {"id": "window", "subject": "window", "role": "prop", "plane": "mid_architecture",
+                 "flags": {"is_aperture_mask": true, "casts_shadow": false},
+                 "real_cm": 100, "on": "air", "traits": [{"name": "glass", "parts": ["glass"]}],
+                 "research": {"view": "front", "plan": "none", "aspect": 100,
+                    "proportions": [{"name": "glass", "parts": ["glass"], "h": 100, "w": 100}],
+                    "facts": [{"fact": "a", "source": "own knowledge"}]},
+                 "source": {"kind": "drawing", "x": 244, "y": 70, "h": 60, "grid": 20,
+                    "parts": [{"id": "glass", "ramp": "glass", "tone": 2, "shape": {"poly": [[-10, 0], [10, 0], [10, 20], [-10, 20]]}}]}}
+            ]});
+        let spec = kilnlight_studio::scene::parse_scene(spec.to_string().as_bytes()).unwrap();
+        let base = kilnlight_studio::scene::base_from_look(&spec).unwrap();
+        let parsed = kilnlight_studio::scene::plan_scene(&spec, &base, None).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(parsed.lighting.air_lift);
+        let (bp, project) = (dir.join("scene-blueprint.json"), dir.join("project"));
+        fs::write(&bp, serde_json::to_vec(&parsed).unwrap()).unwrap();
+        build_project(&parsed, None, &project, false).unwrap();
+        let report = dir.join("critic-report.json");
+        write_report(&report, 1, 5, vec![]);
+        gate(&project, &bp, &report, &dir.join("state.json"), &dir.join("snapshots")).unwrap()["reasons"].to_string()
+    };
+    let down = run("critic-shaft-down", [-1, 2]);
+    assert!(!down.contains("shafts requested"), "{down}");
+    let up = run("critic-shaft-up", [1, -2]);
+    assert!(up.contains("shafts requested") && up.contains("by 0 pixels"), "{up}");
+}

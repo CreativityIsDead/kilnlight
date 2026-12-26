@@ -328,6 +328,7 @@ impl Look {
         l.snap = SnapMode::Ramp;
         l.soft_pools = !l.points.is_empty();
         l.shade_floor = true;
+        l.air_lift = !l.shafts.is_empty() || l.dust.enabled;
         if l.bloom.enabled && l.bloom.emissive_indices.is_empty() {
             l.bloom.emissive_indices = glow.to_vec();
         }

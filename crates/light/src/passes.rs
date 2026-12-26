@@ -87,7 +87,7 @@ pub struct FrameLayer<'a> {
     base: Vec<u8>,
     lit: Vec<u8>,
     factors: Vec<u32>,
-    lift: Vec<bool>,
+    lift: Vec<u8>,
 }
 
 /// Bloom weight from which a pixel of a `shade_floor` scene goes one ramp step up.
@@ -127,8 +127,18 @@ impl FrameLayer<'_> {
         self.mix(x, y, color, t);
         self.factors[i] = self.factors[i].max(before);
         if t >= GLOW_LIFT && self.lit[i * 4 + 3] != 0 {
-            self.lift[i] = true;
+            self.lift[i] = self.lift[i].max(1);
         }
+    }
+
+    /// [`FrameLayer::mix`] for lit air (`air_lift`: shafts, dust) that also moves the pixel `steps` ramp steps up. The light factor never
+    /// drops, so it cannot darken what it falls on.
+    pub(crate) fn beam(&mut self, x: u32, y: u32, color: Rgba8, t: u8, steps: u8) {
+        let Some(i) = self.idx(x, y) else { return };
+        let before = self.factors[i];
+        self.mix(x, y, color, t);
+        self.factors[i] = self.factors[i].max(before);
+        self.lift[i] = self.lift[i].max(steps);
     }
 
     /// Blends `color` into the lit pixel: `out = round((lit·(255−t) + color·t) / 255)` per channel; `t` 0 = no change,
@@ -199,8 +209,8 @@ pub fn band(v: u8, bands: u8) -> u8 {
 pub(crate) struct Shaded {
     pub bytes: Vec<u8>,
     pub factors: Vec<u32>,
-    /// Pixels a glow moved one ramp step up.
-    pub lift: Vec<bool>,
+    /// Ramp steps a glow or a shaft moved each pixel up.
+    pub lift: Vec<u8>,
 }
 
 fn cut<T: Copy>(src: &[T], per_px: usize, strip: usize, x0: usize, w: usize, h: usize) -> Vec<T> {

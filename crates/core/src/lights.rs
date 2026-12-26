@@ -47,6 +47,10 @@ pub struct Lights {
     /// Light shafts. Empty = off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shafts: Vec<LightShaft>,
+    /// Under `ramp` snapping, shafts and dust lift ramp colours one or two steps, without `bands`; otherwise they
+    /// only undo the shading below them (scenes with a `look`).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub air_lift: bool,
     /// Emissive bloom.
     #[serde(default, skip_serializing_if = "is_default")]
     pub bloom: BloomConfig,
@@ -146,6 +150,7 @@ impl Default for Lights {
             snap: SnapMode::default(),
             dither: Dither::default(),
             shafts: Vec::new(),
+            air_lift: false,
             bloom: BloomConfig::default(),
             shadows: ShadowConfig::default(),
             haze: DepthHaze::default(),

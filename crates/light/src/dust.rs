@@ -136,7 +136,13 @@ impl FramePass for Dust {
                                 && layer.opaque(px, py)
                         };
                         if eligible {
-                            scene.layers_mut()[index].mix(px, py, self.cfg.color, self.cfg.color.a);
+                            let (color, lift) = (self.cfg.color, scene.doc.lights.air_lift);
+                            let layer = &mut scene.layers_mut()[index];
+                            if lift {
+                                layer.beam(px, py, color, color.a, 1);
+                            } else {
+                                layer.mix(px, py, color, color.a);
+                            }
                             break;
                         }
                     }

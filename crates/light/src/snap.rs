@@ -102,8 +102,8 @@ pub(crate) struct Tweaks<'a> {
     /// A colour at ramp position `pos` never lands below `(pos + 1) / 2` when `pos >= 2`, it is darker than luma
     /// 96 or its ramp has two colours.
     pub floor: bool,
-    /// Pixels (row-major, or none) that land one step higher.
-    pub lift: &'a [bool],
+    /// Steps by which each pixel (row-major, or none) lands higher.
+    pub lift: &'a [u8],
     /// Percent by which ramp positions are spread around the middle of the ramp before shading; 100 keeps them.
     /// Under 100 only the positions above the middle move.
     pub contrast: i64,
@@ -228,7 +228,7 @@ pub(crate) fn snap_to_ramps_tweaked(
                     let spread = div_round(from_mid * percent, 100);
                     let at = ((last + spread + 1).div_euclid(2) + shift).max(low);
                     let i = y as usize * width + x as usize;
-                    let glow = i64::from(tweaks.lift.get(i) == Some(&true));
+                    let glow = tweaks.lift.get(i).map_or(0, |&s| i64::from(s));
                     let pool = tweaks.pools.get(i).map_or(0, |&p| {
                         pool_steps(p, last, (x % tweaks.frame_width, y), tweaks.floor)
                     });

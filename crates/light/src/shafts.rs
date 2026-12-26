@@ -1,6 +1,7 @@
 //! Light shafts (plan 0014 step 04): coloured beams through aperture layers, blocked by nearer casters. Integer only.
 
 use crate::{
+    dither::rank8,
     normals::div_round,
     passes::{FrameLayer, FramePass, Scene, band},
 };
@@ -221,9 +222,25 @@ fn occupancy(
     grid
 }
 
+/// Strongest blend weight of a shaft, so what it falls on stays recognisable.
+const MOST: u8 = 160;
+
+/// Ramp steps a beam of weight `t` (0..=[`MOST`]) lifts a pixel. On scenery up to two, rounded by ordered dither, so
+/// the beam fades out without contour lines. On a subject (`calm`) one, with a clean border: dither there reads as mesh.
+fn steps(t: u8, x: u32, y: u32, calm: bool) -> u8 {
+    let (t, most) = (i64::from(t), i64::from(MOST));
+    if calm {
+        return u8::from(t * 4 >= most);
+    }
+    // Not the full range: lone dots far apart read as dirt, not as light.
+    let threshold = 64 + (i64::from(rank8(x, y)) * 2 - 63) * 45 / 64;
+    ((t * 2 + threshold * most / 128) / most) as u8
+}
+
 impl FramePass for Shafts {
     fn apply(&self, scene: &mut Scene) {
         let (w, h) = (scene.width, scene.height);
+        let lift = scene.doc.lights.air_lift;
         let open = scene
             .layers()
             .iter()
@@ -237,14 +254,25 @@ impl FramePass for Shafts {
                 .iter()
                 .any(|l| blocks(l.meta))
                 .then(|| occupancy(scene.layers(), w, h, blocks));
-            let e = energy(shaft, w, h, open.as_deref(), block.as_deref());
+            // Bands would draw arcs around the origin; `steps` rounds instead.
+            let smooth = LightShaft {
+                bands: 0,
+                ..shaft.clone()
+            };
+            let e = energy(
+                if lift { &smooth } else { shaft },
+                w,
+                h,
+                open.as_deref(),
+                block.as_deref(),
+            );
             let hits: Vec<(u32, u32, u8)> = e
                 .iter()
                 .enumerate()
                 .filter(|&(_, &v)| v != 0)
                 .map(|(i, &v)| {
                     let (x, y) = ((i % w as usize) as u32, (i / w as usize) as u32);
-                    (x, y, weight(v, shaft.intensity).min(160))
+                    (x, y, weight(v, shaft.intensity).min(MOST))
                 })
                 .filter(|&(_, _, t)| t != 0)
                 .collect();
@@ -257,7 +285,11 @@ impl FramePass for Shafts {
                     continue;
                 }
                 for &(x, y, t) in &hits {
-                    layer.mix(x, y, shaft.color, t);
+                    if lift {
+                        layer.beam(x, y, shaft.color, t, steps(t, x, y, m.casts_shadow));
+                    } else {
+                        layer.mix(x, y, shaft.color, t);
+                    }
                 }
             }
         }

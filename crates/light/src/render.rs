@@ -89,7 +89,7 @@ pub fn render_lit_with(doc: &Document, pipeline: &Pipeline) -> Vec<PixelBuffer> 
             pools.push(pool);
             Shaded {
                 bytes: lit.into_bytes(),
-                lift: vec![false; factors.len()],
+                lift: vec![0; factors.len()],
                 factors,
             }
         })
