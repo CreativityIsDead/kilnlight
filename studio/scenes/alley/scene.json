@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "title": "Rainy alley at night",
+ "brief": "Rainy alley at night with brick walls, an iron railing, a glowing lantern and puddles on the cobblestones",
+ "beat": "The lantern is still lit; the rain has just started on the wet stones.",
+ "expressed": {
+  "alley": "two brick walls close on each side",
+  "night": "dark sky, lamp light",
+  "rainy": "falling streaks and wet stones"
+ },
+ "look": {
+  "canvas": [320, 180],
+  "seed": 7,
+  "light": "#ffc878",
+  "shade": "#161a3c",
+  "unity": 25,
+  "materials": {
+   "night": {"colors": ["#0c0f18", "#161b2a", "#20283a", "#2c3648", "#3a4658", "#4b5868", "#5e6c7e", "#748294"]},
+   "brick": {"colors": ["#2a1412", "#3a1d18", "#4c2620", "#5e302a", "#723c32"]},
+   "iron": {"colors": ["#101216", "#1c1f26", "#2c3038", "#3e434c", "#535a66"]},
+   "stone": {"colors": ["#262a32", "#343a44", "#444b57", "#56606d", "#6a7484"]},
+   "water": {"colors": ["#1e2636", "#2e3c52", "#465c76", "#6a84a0", "#94aec8"]},
+   "brass": {"colors": ["#4a3218", "#6e4c24", "#986a34", "#c08c48"]},
+   "flame": {"colors": ["#7a2c0c", "#c8561c", "#ffa838", "#ffe0a0"], "glow": true},
+   "paper": {"colors": ["#6a604c", "#9a8e72", "#c8b898"]},
+   "rain": {"colors": ["#4a5c74", "#6a7f98", "#8ea2b8"]}
+  },
+  "lighting": {
+   "recipe": "night_lamp",
+   "points": [{"x": 200, "y": 124, "height": 30, "radius": 100, "color": "#ffb050", "intensity": 240}],
+   "bloom": {"enabled": true, "radius": 4, "intensity": 110, "bands": 3, "threshold": 150},
+   "haze": {"enabled": true, "color": "#4a5a70", "near": 60, "far": 240, "max_strength": 110}
+  }
+ },
+ "items": [
+  {"id": "sky", "subject": "night sky", "role": "backdrop", "plane": "sky_backdrop",
+   "source": {"kind": "sky", "ramp": "night", "bands": 6, "horizon": 120, "stars": 0, "clouds": 5}},
+  {"id": "alley-walls", "subject": "brick walls", "role": "backdrop", "plane": "mid_architecture", "depth": 150,
+   "at": [160, 179], "h": 180},
+  {"id": "ground", "subject": "cobblestones", "role": "backdrop", "plane": "far_silhouette", "depth": 220,
+   "source": {"kind": "ground", "ramp": "stone", "style": "paved", "rect": [0, 140, 320, 40]}},
+  {"id": "puddle-left", "subject": "puddles", "role": "prop", "plane": "mid_props", "depth": 80,
+   "at": [70, 165], "h": 30, "real_cm": 30, "on": "ground"},
+  {"id": "puddle-mid", "subject": "puddles", "role": "prop", "plane": "mid_props", "depth": 80,
+   "at": [190, 175], "h": 30, "real_cm": 30, "on": "ground"},
+  {"id": "puddle-right", "subject": "puddles", "role": "prop", "plane": "mid_props", "depth": 80,
+   "at": [262, 163], "h": 30, "real_cm": 30, "on": "ground"},
+  {"id": "railing", "subject": "iron railing", "role": "prop", "plane": "mid_props", "depth": 90,
+   "at": [110, 160], "h": 100, "real_cm": 100, "on": "ground"},
+  {"id": "lantern", "subject": "glowing lantern", "role": "prop", "plane": "mid_props", "depth": 70,
+   "at": [200, 152], "h": 50, "real_cm": 50, "on": "ground", "flags": {"is_emissive": true, "casts_shadow": false}},
+  {"id": "rain", "subject": "rain", "role": "prop", "plane": "lighting_fx", "depth": 10,
+   "at": [160, 185], "h": 176, "real_cm": 2, "on": "air", "flags": {"casts_shadow": false}}
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "research": {"view": "side", "plan": "none", "aspect": 34,
+  "proportions": [{"name": "rails", "parts": ["rail-left", "rail-right", "rung"], "h": 100, "w": 34}, {"name": "wheels", "parts": ["wheel-left", "wheel-right"], "h": 6, "w": 34}],
+  "facts": [
+   {"fact": "a rolling library ladder is a tall timber ladder that hooks over a top rail of the shelves and runs on small wheels along a rail", "source": "own knowledge"},
+   {"fact": "its two rails splay out at the bottom, with the rungs spaced evenly between them", "source": "own knowledge"}]},
+ "traits": [
+  {"name": "two splayed timber rails with rungs", "parts": ["rail-left", "rail-right", "rung"]},
+  {"name": "hooked top rail", "parts": ["top-hook"]},
+  {"name": "small iron wheels on the floor", "parts": ["wheel-left", "wheel-right", "axle"]}],
+ "source": {"kind": "drawing", "grid": 100, "outline": true, "parts": [
+  {"id": "rail-left", "ramp": "wood-mid", "shape": {"poly": [[-13, 0], [-10, 0], [-14, 97], [-17, 97]]}},
+  {"id": "rail-right", "ramp": "wood-mid", "shape": {"poly": [[10, 0], [13, 0], [17, 97], [14, 97]]}},
+  {"id": "wear", "ramp": "wood-mid", "shape": {"line": {"pts": [[-12, 4], [-15, 92]], "width": [1, 1]}}, "tone": 4},
+  {"id": "rung", "ramp": "wood-mid", "shape": {"poly": [[-12, 8], [12, 8], [12, 11], [-12, 11]]}, "repeat": [7, 0, 12], "tone": 3},
+  {"id": "top-hook", "ramp": "iron", "shape": {"line": {"pts": [[-16, 1], [16, 1]], "width": [3, 3]}}},
+  {"id": "axle", "ramp": "iron", "shape": {"line": {"pts": [[-15, 96], [15, 96]], "width": [1, 1]}}},
+  {"id": "wheel-left", "ramp": "iron", "shape": {"ellipse": [-15, 96, 3, 3]}},
+  {"id": "wheel-right", "ramp": "iron", "shape": {"ellipse": [15, 96, 3, 3]}}
+ ]}
+}

@@ -1,0 +1,38 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 80,
+  "proportions": [
+   {"name": "barrel body", "parts": ["body", "staves", "hoop-top", "hoop-mid", "hoop-low", "rim-top"], "h": 100, "w": 80}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "an upright oak barrel: curved staves held together by iron hoops, with a flat top rim", "source": "own knowledge"},
+   {"fact": "a large barrel is bulged near the middle and stands on its flat base on the floor", "source": "own knowledge"},
+   {"fact": "three iron hoops sit at the top, middle and bottom of the staves", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "upright oak barrel", "parts": ["body"]},
+  {"name": "visible oak staves", "parts": ["staves"]},
+  {"name": "three iron hoops", "parts": ["hoop-top", "hoop-mid", "hoop-low"]},
+  {"name": "dark top rim", "parts": ["rim-top"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 50,
+  "outline": true,
+  "form_shade": true,
+  "parts": [
+   {"id": "body", "ramp": "oak", "shape": {"blob": [[-15, 3], [15, 3], [18.5, 12], [19.5, 25], [18.5, 38], [15, 50], [-15, 50], [-18.5, 38], [-19.5, 25], [-18.5, 12]]}},
+   {"id": "staves", "ramp": "oak", "tone": 0, "clip": "body", "repeat": [5, 6, 0], "shape": {"line": {"pts": [[-12, 8], [-12, 49]], "width": [0.6, 0.6]}}},
+   {"id": "sheen", "ramp": "oak", "tone": 4, "clip": "body", "shape": {"poly": [[-17, 12], [-12, 12], [-12, 48], [-17, 48]]}},
+   {"id": "sheen-right", "ramp": "oak", "tone": 3, "clip": "body", "shape": {"poly": [[8, 8], [17, 8], [17, 48], [8, 48]]}},
+   {"id": "hoop-top", "ramp": "iron", "tone": 3, "shape": {"poly": [[-17.5, 10], [17.5, 10], [17.5, 12.2], [-17.5, 12.2]]}},
+   {"id": "hoop-mid", "ramp": "iron", "tone": 3, "shape": {"poly": [[-19.5, 24], [19.5, 24], [19.5, 26.2], [-19.5, 26.2]]}},
+   {"id": "hoop-low", "ramp": "iron", "tone": 3, "shape": {"poly": [[-18.2, 38], [18.2, 38], [18.2, 40.2], [-18.2, 40.2]]}},
+   {"id": "rim-top", "ramp": "oak", "tone": 0, "shape": {"ellipse": [0, 5, 15, 3]}}
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "research": {"view": "side", "plan": "none", "aspect": 120,
+  "proportions": [{"name": "top", "parts": ["top", "book-cover", "page-left", "page-right"], "h": 20, "w": 100}, {"name": "body", "parts": ["body", "panel", "drawer"], "h": 80, "w": 100}],
+  "facts": [
+   {"fact": "a reading desk has a sloped top, higher at the reader's side, with a low front lip and a drawer under it", "source": "own knowledge"},
+   {"fact": "an open book lies flat on the slope with pages that show as two pale panels", "source": "own knowledge"}]},
+ "traits": [
+  {"name": "sloped reading top", "parts": ["top", "lip"]},
+  {"name": "open book on the slope", "parts": ["book-cover", "page-left", "page-right"]},
+  {"name": "panelled cabinet front with brass knob", "parts": ["panel", "drawer", "drawer-knob"]}],
+ "source": {"kind": "drawing", "grid": 60, "outline": true, "parts": [
+  {"id": "body", "ramp": "wood-mid", "shape": {"poly": [[-32, 16], [32, 16], [32, 60], [-32, 60]]}},
+  {"id": "panel", "ramp": "wood-dark", "shape": {"poly": [[-26, 36], [26, 36], [26, 56], [-26, 56]]}},
+  {"id": "drawer", "ramp": "wood-dark", "shape": {"poly": [[-26, 22], [26, 22], [26, 32], [-26, 32]]}},
+  {"id": "drawer-knob", "ramp": "brass", "shape": {"ellipse": [0, 27, 2, 1.5]}},
+  {"id": "top", "ramp": "wood-mid", "shape": {"poly": [[-36, 10], [36, 4], [36, 9], [-36, 15]]}},
+  {"id": "lip", "ramp": "wood-dark", "shape": {"poly": [[-36, 15], [36, 9], [36, 11], [-36, 17]]}},
+  {"id": "book-cover", "ramp": "book-red", "shape": {"poly": [[6, 7.0], [34, 4.5], [34, 1.6], [6, 4.1]]}},
+  {"id": "page-left", "ramp": "page", "shape": {"poly": [[8, 6.4], [19, 5.4], [19, 3.2], [8, 4.1]]}},
+  {"id": "page-right", "ramp": "page", "shape": {"poly": [[21, 5.4], [32, 4.4], [32, 2.4], [21, 3.2]]}}
+ ]}
+}

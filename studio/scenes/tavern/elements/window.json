@@ -1,0 +1,32 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 45,
+  "proportions": [
+   {"name": "window", "parts": ["frame", "pane", "sill"], "h": 100, "w": 45}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a small tavern window is a timber frame holding panes with a central mullion and a sill below", "source": "own knowledge"},
+   {"fact": "at night a window shows dark blue sky with a few stars, and it is the only thing in the room that is not lit by lamps", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "dark blue night panes with stars", "parts": ["pane", "star-1", "star-2", "star-3"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 44,
+  "outline": true,
+  "parts": [
+   {"id": "frame", "ramp": "pewter", "tone": 2, "shape": {"poly": [[-10, 0], [10, 0], [10, 44], [-10, 44]]}},
+   {"id": "pane", "ramp": "night", "shape": {"poly": [[-7, 4], [7, 4], [7, 40], [-7, 40]]}},
+   {"id": "mullion", "ramp": "oak", "tone": 2, "shape": {"poly": [[-0.5, 4], [0.5, 4], [0.5, 40], [-0.5, 40]]}},
+   {"id": "star-1", "ramp": "night", "tone": 3, "shape": {"ellipse": [-3.5, 10, 0.7, 0.7]}},
+   {"id": "star-2", "ramp": "night", "tone": 3, "shape": {"ellipse": [3.5, 18, 0.7, 0.7]}},
+   {"id": "star-3", "ramp": "night", "tone": 3, "shape": {"ellipse": [-3, 31, 0.7, 0.7]}},
+   {"id": "sill", "ramp": "oak", "tone": 2, "shape": {"poly": [[-11, 42], [11, 42], [11, 44], [-11, 44]]}}
+  ]
+ }
+}

@@ -394,7 +394,8 @@ fn changed_pixels(a: &PixelBuffer, b: &PixelBuffer) -> u32 {
         .count() as u32
 }
 
-fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
+/// What the scene asks of its shafts and glows and the lit picture does not show. Empty when all of it shows.
+pub fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
     let mut fails = Vec::new();
     if bp.lighting.shafts.iter().any(|s| s.intensity > 0) {
         // With `air_lift` the beams themselves must show, on one percent of the picture; what the rest of the
@@ -432,7 +433,7 @@ fn lighting_effect_failures(bp: &Blueprint, doc: &Document) -> Vec<String> {
         if near < MIN_BLOOM_PIXELS {
             fails.push(format!(
                 "emissive bloom requested but bloom changed {near} neighbourhood pixels: give the part that shines a material with \"glow\": true in look.materials, \
-                 lower lighting.bloom.threshold, raise bloom.intensity to 128 or more, and keep a surface behind the light; disable bloom only if nothing should glow"
+                 lower lighting.bloom.threshold, raise bloom.intensity to 128 or more, and keep a surface behind the light (sky, aperture-mask and no-point-light layers get no glow); disable bloom only if nothing should glow"
             ));
         }
     }

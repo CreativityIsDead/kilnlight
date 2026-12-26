@@ -1,0 +1,44 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 113,
+  "proportions": [
+   {"name": "roof", "parts": ["roof-slab", "roof-underside", "roof-cap"], "h": 16, "w": 113},
+   {"name": "walls", "parts": ["walls"], "h": 56, "w": 91},
+   {"name": "doorway", "parts": ["doorway", "lintel"], "h": 38, "w": 28},
+   {"name": "steps", "parts": ["step-top", "step-mid", "step-base"], "h": 14, "w": 81}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a haiden is a plain stone or wood hall with a flat roof slab that overhangs the walls, so the roof reads as a wide dark cap over a narrower box", "source": "own knowledge"},
+   {"fact": "from the front the walls are one flat face with a single dark doorway set in the centre and a stone lintel above it; no windows", "source": "own knowledge"},
+   {"fact": "two or three stone steps lead up to the doorway, the lowest step is the widest and sits on the ground", "source": "own knowledge"},
+   {"fact": "moss grows on the lower edges of old stone steps and the damp plinth, not on the walls or roof", "source": "own knowledge"},
+   {"fact": "the roof slab shows a thin lit top edge over a shadowed underside where it overhangs", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "stone roof slab that overhangs", "parts": ["roof-slab", "roof-underside"]},
+  {"name": "plain stone box walls", "parts": ["walls"]},
+  {"name": "dark doorway with lintel", "parts": ["doorway", "lintel"]},
+  {"name": "stone steps", "parts": ["step-top", "step-mid", "step-base"]},
+  {"name": "moss on steps and base", "parts": ["moss-step-base", "moss-step-top", "moss-plinth-left", "moss-plinth-right"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "walls", "ramp": "stone", "shape": {"poly": [[-29, 16], [29, 16], [29, 52], [-29, 52]]}, "tone": 2},
+  {"id": "roof-underside", "ramp": "stone", "shape": {"poly": [[-30, 13], [30, 13], [28, 17], [-28, 17]]}, "tone": 0},
+  {"id": "roof-slab", "ramp": "stone", "shape": {"poly": [[-36, 4], [36, 4], [36, 13], [-36, 13]]}, "tone": 3},
+  {"id": "roof-cap", "ramp": "stone", "shape": {"line": {"pts": [[-35, 5], [35, 5]], "width": [2, 2]}}, "tone": 4},
+  {"id": "plinth", "ramp": "stone", "shape": {"poly": [[-33, 52], [33, 52], [33, 56], [-33, 56]]}, "tone": 2},
+  {"id": "lintel", "ramp": "stone", "shape": {"poly": [[-11, 22], [11, 22], [11, 26], [-11, 26]]}, "tone": 3},
+  {"id": "doorway", "ramp": "stone", "shape": {"poly": [[-9, 26], [9, 26], [9, 52], [-9, 52]]}, "tone": 0},
+  {"id": "step-base", "ramp": "stone", "shape": {"poly": [[-26, 62], [26, 62], [26, 64], [-26, 64]]}, "tone": 1},
+  {"id": "step-mid", "ramp": "stone", "shape": {"poly": [[-20, 59], [20, 59], [20, 62], [-20, 62]]}, "tone": 3},
+  {"id": "step-top", "ramp": "stone", "shape": {"poly": [[-15, 56], [15, 56], [15, 59], [-15, 59]]}, "tone": 4},
+  {"id": "moss-plinth-left", "ramp": "moss", "shape": {"blob": [[-34, 53], [-27, 53], [-26, 58], [-33, 58]]}, "tone": 2},
+  {"id": "moss-plinth-right", "ramp": "moss", "shape": {"blob": [[27, 53], [34, 53], [33, 58], [26, 58]]}, "tone": 2},
+  {"id": "moss-step-top", "ramp": "moss", "shape": {"blob": [[-15, 55], [-8, 54], [-2, 56], [5, 54], [15, 55], [15, 57], [-15, 57]]}, "tone": 2},
+  {"id": "moss-step-base", "ramp": "moss", "shape": {"blob": [[-26, 62], [-18, 62], [-10, 63], [0, 62], [10, 63], [18, 62], [26, 62], [26, 64], [-26, 64]]}, "tone": 2}
+ ]}
+}

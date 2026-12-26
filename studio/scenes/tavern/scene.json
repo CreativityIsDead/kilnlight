@@ -1,0 +1,51 @@
+{
+ "schema": 1,
+ "title": "Tavern at night",
+ "brief": "Warm tavern interior at night with a brick hearth, a burning fire, hanging lanterns, barrels and a long oak table set with mugs",
+ "beat": "Someone has just knocked a mug over; the ale runs off the table edge.",
+ "expressed": {
+  "warm": "amber light on brick and wood",
+  "night": "no window; dark walls, only lamp and fire light",
+  "interior": "wall and floor enclose the room",
+  "second story": "a mug knocked over, ale running off the table edge"},
+ "look": {
+  "canvas": [320, 180], "seed": 7, "light": "#ffc878", "shade": "#1a1428", "unity": 22,
+  "materials": {
+   "brick": {"colors": ["#2a1310", "#3f1f18", "#56291e", "#6e3626"]},
+   "night": {"colors": ["#0a0e2a", "#141c48", "#22307a", "#33449a"]},
+   "hearthbrick": {"colors": ["#3c1c14", "#5a2c1e", "#7a3e28", "#8e4a30"]},
+   "boards": {"colors": ["#1e120a", "#2e1c10", "#42281a"]},
+   "oak": {"colors": ["#2c1a0e", "#4a2d17", "#6a4424", "#8a5e34"]},
+   "iron": {"colors": ["#1c1c24", "#34343f", "#50505e"]},
+   "brass": {"colors": ["#5a3c14", "#8a6024", "#b88a3e"]},
+   "flame": {"colors": ["#7a2a0c", "#d0501a", "#ff9a30", "#ffe27a"], "glow": true},
+   "lamp": {"colors": ["#8a4a12", "#ffa040", "#ffd488"], "glow": true},
+   "pewter": {"colors": ["#34343e", "#5a5a68", "#8a8a98"]},
+   "ale": {"colors": ["#5a300c", "#a8621a"]},
+   "coal": {"colors": ["#1a0c08", "#3a1408"]}
+  },
+  "lighting": {
+   "recipe": "indoor_fire",
+   "points": [
+    {"x": 160, "y": 104, "height": 20, "radius": 110, "color": "#ffa050", "intensity": 240},
+    {"x": 72, "y": 36, "height": 20, "radius": 70, "color": "#ffb060", "intensity": 150},
+    {"x": 248, "y": 36, "height": 20, "radius": 70, "color": "#ffb060", "intensity": 150}
+   ],
+   "shadows": {"enabled": true},
+   "bloom": {"enabled": true, "radius": 4, "intensity": 110, "bands": 3, "threshold": 150}
+  }
+ },
+ "items": [
+  {"id": "wall", "subject": "tavern brick back wall", "role": "backdrop", "plane": "far_silhouette", "depth": 250, "at": [160, 179], "h": 180},
+  {"id": "floor", "subject": "wood floor boards", "role": "backdrop", "plane": "mid_architecture", "depth": 230, "at": [160, 179], "h": 180},
+  {"id": "window", "subject": "night window", "role": "prop", "plane": "mid_architecture", "depth": 240, "at": [18, 84], "h": 44, "real_cm": 120, "on": "wall", "flags": {"casts_shadow": false}},
+  {"id": "hearth", "subject": "brick hearth", "role": "prop", "plane": "mid_architecture", "depth": 200, "at": [160, 120], "h": 90, "real_cm": 200, "on": "floor"},
+  {"id": "fire", "subject": "burning fire", "role": "prop", "plane": "mid_props", "depth": 150, "at": [160, 120], "h": 30, "real_cm": 60, "on": "hearth", "flags": {"is_emissive": true, "casts_shadow": false}},
+  {"id": "lantern-a", "subject": "hanging lantern", "role": "prop", "plane": "mid_props", "depth": 70, "at": [72, 50], "h": 40, "real_cm": 70, "on": "air", "flags": {"is_emissive": true, "casts_shadow": false}},
+  {"id": "lantern-b", "subject": "hanging lantern", "role": "prop", "plane": "mid_props", "depth": 70, "at": [248, 50], "h": 40, "real_cm": 70, "on": "air", "flags": {"is_emissive": true, "casts_shadow": false}},
+  {"id": "barrel-b", "subject": "oak barrel", "role": "prop", "plane": "mid_props", "depth": 110, "at": [296, 124], "h": 40, "real_cm": 90, "on": "floor"},
+  {"id": "table", "subject": "long oak table", "role": "prop", "plane": "mid_props", "depth": 90, "at": [160, 160], "h": 36, "real_cm": 80, "on": "floor"},
+  {"id": "mugs", "subject": "mugs set on the table", "role": "prop", "plane": "mid_props", "depth": 84, "at": [160, 124], "h": 12, "real_cm": 14, "on": "table", "touches": ["table"]},
+  {"id": "barrel-near", "subject": "oak barrel in the near corner", "role": "prop", "plane": "foreground_frame", "depth": 12, "at": [18, 180], "h": 50, "real_cm": 90, "on": "floor"}
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "none",
+  "aspect": 50,
+  "proportions": [
+   {"name": "lantern", "parts": ["roof", "chamber", "window", "post", "base", "finial"], "h": 100, "w": 50},
+   {"name": "lamp chamber", "parts": ["chamber", "window"], "h": 27, "w": 25},
+   {"name": "roof cap", "parts": ["roof"], "h": 16, "w": 50},
+   {"name": "base", "parts": ["base"], "h": 22, "w": 38}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "stone garden lantern (toro): squat base on the ground, short stone post, box lamp chamber, wide stone roof cap with overhang", "source": "own knowledge"},
+   {"fact": "the lamp chamber is the highest light: a warm paper window glows, the stone around it stays dark and unlit", "source": "own knowledge"},
+   {"fact": "the roof cap is the widest part and overhangs the chamber on both sides, a small knob sits on top", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "lit paper window in the box chamber", "parts": ["window"]},
+  {"name": "wide stone roof cap with overhang", "parts": ["roof", "finial"]},
+  {"name": "short stone post on a squat base", "parts": ["post", "base"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 64,
+  "parts": [
+   {"id": "post", "ramp": "stone", "tone": 0, "shape": {"poly": [[-3, 26], [3, 26], [3, 52], [-3, 52]]}},
+   {"id": "base", "ramp": "stone", "tone": 0, "shape": {"poly": [[-9, 50], [9, 50], [12, 57], [12, 64], [-12, 64], [-12, 57]]}},
+   {"id": "chamber", "ramp": "stone", "tone": 0, "shape": {"poly": [[-8, 9], [8, 9], [8, 26], [-8, 26]]}},
+   {"id": "window", "ramp": "paper", "shape": {"poly": [[-4, 13], [4, 13], [4, 22], [-4, 22]]}},
+   {"id": "finial", "ramp": "stone", "tone": 0, "shape": {"ellipse": [0, 1.5, 2.5, 1.5]}},
+   {"id": "roof", "ramp": "stone", "tone": 0, "shape": {"poly": [[-3, 2], [3, 2], [5, 4], [16, 7], [16, 10], [-16, 10], [-16, 7], [-5, 4]]}},
+   {"id": "roof-top", "ramp": "stone", "tone": 3, "shape": {"poly": [[-3, 2], [3, 2], [5, 4], [16, 7], [16, 8], [-16, 8], [-16, 7], [-5, 4]]}}
+  ]
+ }
+}

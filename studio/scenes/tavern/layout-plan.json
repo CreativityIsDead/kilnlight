@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "brief": "Warm tavern interior at night with a brick hearth, a burning fire, hanging lanterns, barrels and a long oak table set with mugs",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 120,
+  "time_of_day": "indoor_fire",
+  "weather": "none",
+  "value_planes": {"background": "dark", "main_subject": "mid", "foreground": "dark", "accent_color": "orange", "accent_item": "fire"},
+  "calm_zone": {"x0": 120, "y0": 36, "x1": 200, "y1": 84},
+  "surfaces": [
+    {"id": "floor", "top_y": 120, "x0": 0, "x1": 320},
+    {"id": "table-top", "top_y": 124, "x0": 50, "x1": 270},
+    {"id": "hearth-base", "top_y": 120, "x0": 110, "x1": 210}
+  ],
+  "elements": [
+    {"id": "wall", "role": "backdrop", "bbox": [0, 0, 320, 180], "depth": 250, "covers_words": ["tavern", "brick"], "full_bleed": true},
+    {"id": "floor", "role": "backdrop", "bbox": [0, 120, 320, 180], "depth": 230, "covers_words": ["interior"], "full_bleed": false},
+    {"id": "hearth", "role": "subject", "bbox": [110, 30, 210, 120], "depth": 200, "supported_by": "floor", "covers_words": ["brick", "hearth"]},
+    {"id": "fire", "role": "secondary", "bbox": [146, 90, 174, 120], "depth": 150, "supported_by": "hearth", "covers_words": ["burning", "fire"]},
+    {"id": "lantern-a", "role": "secondary", "bbox": [60, 10, 84, 50], "depth": 70, "supported_by": "air", "covers_words": ["hanging", "lanterns"]},
+    {"id": "lantern-b", "role": "secondary", "bbox": [236, 10, 260, 50], "depth": 70, "supported_by": "air", "covers_words": ["hanging", "lanterns"]},
+    {"id": "window", "role": "secondary", "bbox": [8, 40, 28, 84], "depth": 240, "supported_by": "wall", "covers_words": ["night"]},
+    {"id": "barrel-b", "role": "secondary", "bbox": [282, 84, 310, 124], "depth": 110, "supported_by": "floor", "covers_words": ["barrels"]},
+    {"id": "table", "role": "secondary", "bbox": [50, 124, 270, 160], "depth": 150, "supported_by": "floor", "covers_words": ["long", "oak", "table"]},
+    {"id": "mugs", "role": "detail", "bbox": [70, 112, 250, 124], "depth": 150, "supported_by": "table", "covers_words": ["mugs", "set"]},
+    {"id": "barrel-near", "role": "near", "bbox": [0, 130, 40, 180], "depth": 12, "supported_by": "floor", "covers_words": ["barrels"]}
+  ],
+  "touches": [
+    {"from_item": "mugs", "from_part": "base", "to_item": "table", "to_part": "top", "point": [160, 124]},
+    {"from_item": "table", "from_part": "leg", "to_item": "floor", "to_part": "top", "point": [160, 160]}
+  ],
+  "hides": [],
+  "groups": [{"name": "focus", "items": ["hearth", "fire"]}, {"name": "table-set", "items": ["table", "mugs"]}],
+  "expressed_words": {"warm": "amber light on brick and wood", "night": "no window; dark walls, only lamp and fire light", "second story": "a mug knocked over, ale running off the table edge"}
+}

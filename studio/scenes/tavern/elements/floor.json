@@ -1,0 +1,75 @@
+{
+ "research": {
+  "view": "three_quarter",
+  "plan": "none",
+  "aspect": 178,
+  "proportions": [
+   {"name": "boards", "parts": ["board-0", "board-1", "board-2", "board-3", "board-4", "board-5", "board-6", "board-7", "board-8", "board-9", "board-10", "board-11", "board-12", "board-13", "board-14", "board-15", "board-16", "board-17", "board-18", "board-19", "board-20", "board-21", "board-22", "board-23", "board-24", "board-25", "board-26", "board-27", "board-28", "board-29", "board-30", "board-31", "board-32", "board-33", "board-34", "board-35", "board-36", "board-37", "board-38", "board-39", "board-40", "board-41", "board-42", "board-43", "board-44", "board-45", "board-46", "board-47"], "h": 33, "w": 100}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "floor boards run long across the room; in perspective their edges converge to a vanishing point, so boards are narrow far away and wide near the viewer", "source": "own knowledge"},
+   {"fact": "butt joints between boards are staggered from row to row, so the end seams do not line up", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "wood floor boards converging to a vanishing point near the centre", "parts": ["board-0", "board-1", "board-2", "board-3", "board-4", "board-5", "board-6", "board-7", "board-8", "board-9", "board-10", "board-11", "board-12", "board-13", "board-14", "board-15", "board-16", "board-17", "board-18", "board-19", "board-20", "board-21", "board-22", "board-23", "board-24", "board-25", "board-26", "board-27", "board-28", "board-29", "board-30", "board-31", "board-32", "board-33", "board-34", "board-35", "board-36", "board-37", "board-38", "board-39", "board-40", "board-41", "board-42", "board-43", "board-44", "board-45", "board-46", "board-47"]},
+  {"name": "lit top edge where the floor meets the wall", "parts": ["lip"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 180,
+  "outline": false,
+  "parts": [
+   {"id": "board-0", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-168, 120], [-161, 120], [-720, 186], [-690, 186]]}},
+   {"id": "board-1", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-161, 120], [-154, 120], [-690, 186], [-660, 186]]}},
+   {"id": "board-2", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-154, 120], [-147, 120], [-660, 186], [-630, 186]]}},
+   {"id": "board-3", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-147, 120], [-140, 120], [-630, 186], [-600, 186]]}},
+   {"id": "board-4", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-140, 120], [-133, 120], [-600, 186], [-570, 186]]}},
+   {"id": "board-5", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-133, 120], [-126, 120], [-570, 186], [-540, 186]]}},
+   {"id": "board-6", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-126, 120], [-119, 120], [-540, 186], [-510, 186]]}},
+   {"id": "board-7", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-119, 120], [-112, 120], [-510, 186], [-480, 186]]}},
+   {"id": "board-8", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-112, 120], [-105, 120], [-480, 186], [-450, 186]]}},
+   {"id": "board-9", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-105, 120], [-98, 120], [-450, 186], [-420, 186]]}},
+   {"id": "board-10", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-98, 120], [-91, 120], [-420, 186], [-390, 186]]}},
+   {"id": "board-11", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-91, 120], [-84, 120], [-390, 186], [-360, 186]]}},
+   {"id": "board-12", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-84, 120], [-77, 120], [-360, 186], [-330, 186]]}},
+   {"id": "board-13", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-77, 120], [-70, 120], [-330, 186], [-300, 186]]}},
+   {"id": "board-14", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-70, 120], [-63, 120], [-300, 186], [-270, 186]]}},
+   {"id": "board-15", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-63, 120], [-56, 120], [-270, 186], [-240, 186]]}},
+   {"id": "board-16", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-56, 120], [-49, 120], [-240, 186], [-210, 186]]}},
+   {"id": "board-17", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-49, 120], [-42, 120], [-210, 186], [-180, 186]]}},
+   {"id": "board-18", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-42, 120], [-35, 120], [-180, 186], [-150, 186]]}},
+   {"id": "board-19", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-35, 120], [-28, 120], [-150, 186], [-120, 186]]}},
+   {"id": "board-20", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-28, 120], [-21, 120], [-120, 186], [-90, 186]]}},
+   {"id": "board-21", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-21, 120], [-14, 120], [-90, 186], [-60, 186]]}},
+   {"id": "board-22", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[-14, 120], [-7, 120], [-60, 186], [-30, 186]]}},
+   {"id": "board-23", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[-7, 120], [0, 120], [0, 186], [-30, 186]]}},
+   {"id": "board-24", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[0, 120], [7, 120], [30, 186], [0, 186]]}},
+   {"id": "board-25", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[7, 120], [14, 120], [60, 186], [30, 186]]}},
+   {"id": "board-26", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[14, 120], [21, 120], [90, 186], [60, 186]]}},
+   {"id": "board-27", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[21, 120], [28, 120], [120, 186], [90, 186]]}},
+   {"id": "board-28", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[28, 120], [35, 120], [150, 186], [120, 186]]}},
+   {"id": "board-29", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[35, 120], [42, 120], [180, 186], [150, 186]]}},
+   {"id": "board-30", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[42, 120], [49, 120], [210, 186], [180, 186]]}},
+   {"id": "board-31", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[49, 120], [56, 120], [240, 186], [210, 186]]}},
+   {"id": "board-32", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[56, 120], [63, 120], [270, 186], [240, 186]]}},
+   {"id": "board-33", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[63, 120], [70, 120], [300, 186], [270, 186]]}},
+   {"id": "board-34", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[70, 120], [77, 120], [330, 186], [300, 186]]}},
+   {"id": "board-35", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[77, 120], [84, 120], [360, 186], [330, 186]]}},
+   {"id": "board-36", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[84, 120], [91, 120], [390, 186], [360, 186]]}},
+   {"id": "board-37", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[91, 120], [98, 120], [420, 186], [390, 186]]}},
+   {"id": "board-38", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[98, 120], [105, 120], [450, 186], [420, 186]]}},
+   {"id": "board-39", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[105, 120], [112, 120], [480, 186], [450, 186]]}},
+   {"id": "board-40", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[112, 120], [119, 120], [510, 186], [480, 186]]}},
+   {"id": "board-41", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[119, 120], [126, 120], [540, 186], [510, 186]]}},
+   {"id": "board-42", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[126, 120], [133, 120], [570, 186], [540, 186]]}},
+   {"id": "board-43", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[133, 120], [140, 120], [600, 186], [570, 186]]}},
+   {"id": "board-44", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[140, 120], [147, 120], [630, 186], [600, 186]]}},
+   {"id": "board-45", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[147, 120], [154, 120], [660, 186], [630, 186]]}},
+   {"id": "board-46", "ramp": "boards", "texture": {"boards": 6}, "shape": {"poly": [[154, 120], [161, 120], [690, 186], [660, 186]]}},
+   {"id": "board-47", "ramp": "boards", "texture": {"boards": 9}, "shape": {"poly": [[161, 120], [168, 120], [720, 186], [690, 186]]}},
+   {"id": "lip", "ramp": "boards", "tone": 4, "shape": {"poly": [[-168, 120], [168, 120], [168, 124], [-168, 124]]}}
+  ]
+ }
+}

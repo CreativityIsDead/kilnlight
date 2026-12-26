@@ -1,0 +1,35 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 111,
+  "proportions": [
+   {"name": "hearth", "parts": ["surround", "slab", "lintel", "opening", "coal-bed"], "h": 100, "w": 111},
+   {"name": "opening", "parts": ["opening"], "h": 60, "w": 67}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a fireplace is a recess in the wall with a firebox opening, a surround around it, a lintel across the top of the opening and a hearth slab on the floor", "source": "own knowledge"},
+   {"fact": "brick fireplaces are laid in courses; each row is offset by half a brick so the joints do not line up", "source": "own knowledge"},
+   {"fact": "smoke and soot rise from the fire and darken the brick and lintel above the opening, while the firebox itself stays black", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "brick courses", "parts": ["surround"]},
+  {"name": "stone lintel", "parts": ["lintel"]},
+  {"name": "dark arched opening", "parts": ["opening", "coal-bed"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 90,
+  "outline": true,
+  "parts": [
+   {"id": "surround", "ramp": "hearthbrick", "texture": {"bricks": 6}, "shape": {"poly": [[-50, 8], [50, 8], [50, 90], [-50, 90]]}},
+   {"id": "slab", "ramp": "hearthbrick", "tone": 2, "shape": {"poly": [[-50, 84], [50, 84], [50, 90], [-50, 90]]}},
+   {"id": "lintel", "ramp": "hearthbrick", "tone": 4, "texture": {"speckle": 4}, "shape": {"poly": [[-50, 0], [50, 0], [50, 10], [-50, 10]]}},
+   {"id": "soot", "ramp": "coal", "cover": 45, "shape": {"poly": [[-50, 0], [50, 0], [50, 40], [-50, 40]]}},
+   {"id": "opening", "ramp": "coal", "tone": 0, "shape": {"poly": [[-30, 90], [-30, 62], [-25, 57], [-15, 54], [0, 54], [15, 54], [25, 57], [30, 62], [30, 90]]}},
+   {"id": "coal-bed", "ramp": "coal", "tone": 1, "shape": {"poly": [[-30, 80], [30, 80], [30, 90], [-30, 90]]}}
+  ]
+ }
+}

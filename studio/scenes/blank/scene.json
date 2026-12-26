@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "title": "Open meadow at noon",
+  "brief": "Open meadow under a wide pale sky at noon",
+  "beat": "Nothing moves. The grass lies open to the light.",
+  "expressed": {
+    "open": "nothing stands on the grass",
+    "wide": "the sky runs edge to edge over a long flat horizon",
+    "pale": "washed blue, paler towards the horizon",
+    "noon": "bright light from above, short shadows directly under things"
+  },
+  "look": {
+    "canvas": [320, 180],
+    "seed": 7,
+    "light": "#fff4d8",
+    "shade": "#3c5a84",
+    "unity": 20,
+    "materials": {
+      "sky": {"colors": ["#6f9fd2", "#84afdc", "#9cc1e4", "#b4d2ec", "#cde3f2", "#e6f2fa"]},
+      "grass": {"colors": ["#4f8234", "#63963e", "#78ab4c", "#8fbf5c"]},
+      "soil": {"colors": ["#4a7a30"]}
+    },
+    "lighting": {"recipe": "noon", "key": {"direction": [0, 2, 1], "color": "#fff4d8", "intensity": 150}}
+  },
+  "items": [
+    {"id": "sky", "subject": "wide pale sky", "role": "backdrop", "plane": "sky_backdrop",
+     "source": {"kind": "sky", "ramp": "sky", "bands": 6, "horizon": 118, "stars": 0, "clouds": 0}},
+    {"id": "meadow", "subject": "open meadow grass", "role": "backdrop", "plane": "far_silhouette", "depth": 220,
+     "source": {"kind": "ground", "ramp": "grass", "style": "grass", "rect": [0, 116, 320, 64]}}
+  ]
+}

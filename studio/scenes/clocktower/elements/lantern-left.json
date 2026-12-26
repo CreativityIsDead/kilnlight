@@ -1,0 +1,23 @@
+{
+  "research": {
+    "view": "front",
+    "plan": "none",
+    "aspect": 56,
+    "proportions": [{"name": "lantern body", "parts": ["glass", "cap", "base"], "h": 70, "w": 52}],
+    "facts": [{"fact": "a hanging lantern is a glass body in a brass cage, hung from a chain and capped at top and bottom", "source": "own knowledge"}]
+  },
+  "traits": [
+    {"name": "glowing glass body", "parts": ["glass"]},
+    {"name": "brass cage", "parts": ["rib-left", "rib-mid", "rib-right", "cap", "base"]}
+  ],
+  "source": {"kind": "drawing", "grid": 46, "parts": [
+    {"id": "chain", "ramp": "iron", "shape": {"line": {"pts": [[0, 0], [0, 9]], "width": [1, 1]}}},
+    {"id": "cap", "ramp": "brass", "shape": {"poly": [[-7, 9], [7, 9], [5, 12], [-5, 12]]}},
+    {"id": "glass", "ramp": "lamp", "shape": {"ellipse": [0, 25, 12, 13]}},
+    {"id": "rib-left", "ramp": "brass", "shape": {"line": {"pts": [[-9, 13], [-9, 37]], "width": [1, 1]}}},
+    {"id": "rib-mid", "ramp": "brass", "shape": {"line": {"pts": [[0, 12], [0, 38]], "width": [1, 1]}}},
+    {"id": "rib-right", "ramp": "brass", "shape": {"line": {"pts": [[9, 13], [9, 37]], "width": [1, 1]}}},
+    {"id": "base", "ramp": "brass", "shape": {"poly": [[-7, 38], [7, 38], [5, 41], [-5, 41]]}},
+    {"id": "finial", "ramp": "iron", "shape": {"poly": [[-2, 41], [2, 41], [1, 44], [-1, 44]]}}
+  ]}
+}

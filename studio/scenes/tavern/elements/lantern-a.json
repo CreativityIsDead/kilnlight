@@ -1,0 +1,42 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 60,
+  "proportions": [
+   {"name": "lantern body", "parts": ["frame-l", "frame-r", "frame-t", "frame-b", "frame-cross", "glass", "cap-top", "base", "knob"], "h": 60, "w": 60},
+   {"name": "hook and chain", "parts": ["chain", "hook"], "h": 30, "w": 30}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a square iron lantern: a metal frame of bars around glass panes, with a ring or hook on top", "source": "own knowledge"},
+   {"fact": "the lamp lights the glass from inside, so the glass is the brightest part", "source": "own knowledge"},
+   {"fact": "brass caps sit on the top and bottom of the frame; a short chain hangs from the hook, and nothing holds it up", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "square iron frame", "parts": ["frame-l", "frame-r", "frame-t", "frame-b", "frame-cross"]},
+  {"name": "lamp-lit glass panes", "parts": ["glass"]},
+  {"name": "brass cap and base", "parts": ["cap-top", "base", "knob"]},
+  {"name": "short hook and chain hung on air", "parts": ["chain", "hook"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 40,
+  "outline": true,
+  "parts": [
+   {"id": "chain", "ramp": "pewter", "tone": 2, "shape": {"ellipse": [0, 2.5, 1.1, 1.6]}, "repeat": [3, 0, 3.5]},
+   {"id": "cap-top", "ramp": "brass", "shape": {"poly": [[-8, 12], [8, 12], [7, 16], [-7, 16]]}},
+   {"id": "hook", "ramp": "iron", "shape": {"poly": [[-6, 10], [6, 10], [6, 11.5], [-6, 11.5]]}},
+   {"id": "glass", "ramp": "lamp", "tone": 4, "shape": {"poly": [[-8.5, 16], [8.5, 16], [8.5, 34], [-8.5, 34]]}},
+   {"id": "frame-cross", "ramp": "iron", "tone": 2, "shape": {"poly": [[-0.5, 18], [0.5, 18], [0.5, 32], [-0.5, 32]]}},
+   {"id": "frame-cross-h", "ramp": "iron", "tone": 2, "shape": {"poly": [[-8.5, 24.5], [8.5, 24.5], [8.5, 25.5], [-8.5, 25.5]]}},
+   {"id": "frame-l", "ramp": "iron", "tone": 4, "shape": {"poly": [[-10.5, 16], [-8.5, 16], [-8.5, 34], [-10.5, 34]]}},
+   {"id": "frame-r", "ramp": "iron", "tone": 4, "shape": {"poly": [[8.5, 16], [10.5, 16], [10.5, 34], [8.5, 34]]}},
+   {"id": "frame-t", "ramp": "iron", "tone": 4, "shape": {"poly": [[-10.5, 16], [10.5, 16], [10.5, 18], [-10.5, 18]]}},
+   {"id": "frame-b", "ramp": "iron", "tone": 4, "shape": {"poly": [[-10.5, 32], [10.5, 32], [10.5, 34], [-10.5, 34]]}},
+   {"id": "base", "ramp": "brass", "shape": {"poly": [[-8, 34], [8, 34], [6, 37], [-6, 37]]}},
+   {"id": "knob", "ramp": "brass", "shape": {"ellipse": [0, 38.8, 1.6, 1.2]}}
+  ]
+ }
+}

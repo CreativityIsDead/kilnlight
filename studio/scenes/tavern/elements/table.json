@@ -1,0 +1,44 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "none",
+  "aspect": 611,
+  "proportions": [
+   {"name": "top", "parts": ["top"], "h": 19, "w": 611},
+   {"name": "legs", "parts": ["leg", "leg-far"], "h": 69, "w": 567}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a long tavern table is a thick top board on four square legs, with a rail joining the legs under the top; the far pair is set in from the near pair", "source": "own knowledge"},
+   {"fact": "the legs stand at the two ends, so the middle under the top is open and the rail shows between them", "source": "own knowledge"},
+   {"fact": "an old oak table has worn edges, nicks and raised grain showing as long streaks along the boards", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "thick top board", "parts": ["top"]},
+  {"name": "four square legs", "parts": ["leg", "leg-far"]},
+  {"name": "rail under the top", "parts": ["rail"]},
+  {"name": "old worn oak: grain, nicks, pale wear", "parts": ["grain-1", "grain-2", "wear-1", "wear-2", "wear-3"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 36,
+  "outline": true,
+  "form_shade": true,
+  "parts": [
+   {"id": "leg-far", "ramp": "oak", "dim": true, "mirror": 0, "shape": {"poly": [[-91, 11], [-85, 11], [-85, 32], [-91, 32]]}},
+   {"id": "rail", "ramp": "oak", "shape": {"poly": [[-96, 7], [96, 7], [96, 12], [-96, 12]]}},
+   {"id": "top", "ramp": "oak", "shape": {"poly": [[-110, 0], [110, 0], [110, 7], [-110, 7]]}},
+   {"id": "top-lit", "ramp": "oak", "tone": 4, "clip": "top", "shape": {"poly": [[-106, 1], [106, 1], [106, 4], [-106, 4]]}},
+   {"id": "grain-1", "ramp": "oak", "tone": 2, "clip": "top", "shape": {"line": {"pts": [[-104, 2], [-40, 2], [30, 3], [104, 2]], "width": [1, 1]}}},
+   {"id": "grain-2", "ramp": "oak", "tone": 1, "clip": "top", "shape": {"line": {"pts": [[-90, 5], [-10, 5], [60, 5], [100, 5]], "width": [1, 1]}}},
+   {"id": "wear-1", "ramp": "oak", "tone": 4, "clip": "top", "shape": {"ellipse": [-62, 1, 5, 1]}},
+   {"id": "wear-2", "ramp": "oak", "tone": 0, "clip": "top", "shape": {"ellipse": [44, 5, 3, 1]}},
+   {"id": "wear-3", "ramp": "oak", "tone": 1, "clip": "top", "shape": {"ellipse": [-6, 3, 2, 1]}},
+   {"id": "leg", "ramp": "oak", "mirror": 0, "shape": {"poly": [[-102, 11], [-94, 11], [-94, 36], [-102, 36]]}},
+   {"id": "lit-top", "ramp": "oak", "tone": 4, "clip": "top", "shape": {"line": {"pts": [[-108, 0.5], [108, 0.5]], "width": [1, 1]}}},
+   {"id": "lit-rail", "ramp": "oak", "tone": 3, "clip": "rail", "shape": {"line": {"pts": [[-94, 8.5], [94, 8.5]], "width": [1, 1]}}},
+   {"id": "lit-leg", "ramp": "oak", "tone": 3, "clip": "leg", "shape": {"line": {"pts": [[-100, 14], [-100, 34]], "width": [1, 1]}}}
+  ]
+ }
+}

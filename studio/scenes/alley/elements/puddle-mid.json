@@ -1,0 +1,11 @@
+{
+ "research": {"view": "top", "plan": "none", "aspect": 180,
+  "proportions": [{"name": "pool", "parts": ["pool"], "h": 100, "w": 180}],
+  "facts": [{"fact": "a puddle on wet stones is a flat shallow oval that reflects the light above it", "source": "own knowledge"}]},
+ "traits": [{"name": "flat puddle", "parts": ["pool"]}, {"name": "lamp reflection", "parts": ["reflection"]}],
+ "source": {"kind": "drawing", "grid": 30, "outline": false, "parts": [
+  {"id": "pool", "ramp": "water", "shape": {"blob": [[-27, 15], [-22, 6], [-10, 1], [4, 0], [16, 3], [26, 10], [27, 18], [20, 27], [6, 30], [-8, 29], [-20, 25], [-26, 20]]}},
+  {"id": "sheen", "ramp": "water", "shape": {"ellipse": [-10, 9, 12, 2]}, "tone": 4, "clip": "pool"},
+  {"id": "reflection", "ramp": "flame", "shape": {"ellipse": [8, 15, 4, 1]}, "tone": 4, "clip": "pool"}
+ ]}
+}

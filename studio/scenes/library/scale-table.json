@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "horizon_y": 150,
+  "canvas_height": 180,
+  "reference_item": "desk",
+  "entries": [
+    {"id": "desk", "role": "prop", "real_cm": 75, "foot_y": 150, "target_h_px": 50},
+    {"id": "lamp", "role": "prop", "real_cm": 40, "foot_y": 100, "target_h_px": 27},
+    {"id": "ladder", "role": "prop", "real_cm": 200, "foot_y": 150, "target_h_px": 130},
+    {"id": "shelf-left", "role": "prop", "real_cm": 220, "foot_y": 150, "target_h_px": 146},
+    {"id": "shelf-right", "role": "prop", "real_cm": 220, "foot_y": 150, "target_h_px": 146},
+    {"id": "window", "role": "prop", "real_cm": 120, "foot_y": 62, "target_h_px": 54}
+  ]
+}

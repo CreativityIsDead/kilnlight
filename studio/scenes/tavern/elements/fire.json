@@ -1,0 +1,39 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 100,
+  "proportions": [
+   {"name": "flames", "parts": ["flame-centre", "flame-left", "flame-right", "core"], "h": 93, "w": 87},
+   {"name": "logs", "parts": ["log-a", "log-b"], "h": 20, "w": 80}
+  ],
+  "loose": ["ember-1", "ember-2", "ember-3"],
+  "facts": [
+   {"fact": "flames rise from the fuel and taper to points at the top; the tallest tongue is in the middle and the sides are shorter", "source": "own knowledge"},
+   {"fact": "the hottest part of a flame is its bright yellow-white base, where it meets the fuel; the tips are orange and red", "source": "own knowledge"},
+   {"fact": "logs rest on a bed of glowing coal, and small embers spark off the fire", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "flame tongues", "parts": ["flame-centre", "flame-left", "flame-right"]},
+  {"name": "bright core", "parts": ["core"]},
+  {"name": "embers", "parts": ["ember-1", "ember-2", "ember-3"]},
+  {"name": "coal logs", "parts": ["log-a", "log-b"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 30,
+  "outline": false,
+  "parts": [
+   {"id": "flame-left", "ramp": "flame", "shape": {"blob": [[-14, 30], [-15, 22], [-12, 16], [-8, 11], [-6, 18], [-8, 24], [-8, 30]]}},
+   {"id": "flame-right", "ramp": "flame", "shape": {"blob": [[14, 30], [15, 22], [12, 16], [8, 11], [6, 18], [8, 24], [8, 30]]}},
+   {"id": "flame-centre", "ramp": "flame", "shape": {"blob": [[-7, 30], [-8, 22], [-6, 14], [-2, 7], [0, 1], [2, 7], [6, 14], [8, 22], [7, 30]]}},
+   {"id": "core", "ramp": "flame", "tone": 4, "shape": {"ellipse": [0, 22, 5, 3]}},
+   {"id": "ember-1", "ramp": "flame", "tone": 4, "shape": {"ellipse": [-10, 9, 1, 1]}},
+   {"id": "ember-2", "ramp": "flame", "tone": 4, "shape": {"ellipse": [9, 6, 1, 1]}},
+   {"id": "ember-3", "ramp": "flame", "tone": 3, "shape": {"ellipse": [3, 13, 1, 1]}},
+   {"id": "log-a", "ramp": "coal", "shape": {"poly": [[-12, 25], [12, 28], [12, 30], [-12, 27]]}},
+   {"id": "log-b", "ramp": "coal", "shape": {"poly": [[-12, 29], [12, 24], [12, 26], [-12, 30]]}}
+  ]
+ }
+}

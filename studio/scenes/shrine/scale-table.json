@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "horizon_y": 112,
+  "canvas_height": 180,
+  "reference_item": "shrine",
+  "entries": [
+    {"id": "shrine", "role": "prop", "real_cm": 250, "foot_y": 130, "target_h_px": 88},
+    {"id": "lantern", "role": "prop", "real_cm": 100, "foot_y": 148, "target_h_px": 44}
+  ]
+}

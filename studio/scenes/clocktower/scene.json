@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "title": "Clocktower interior at golden hour",
+  "brief": "Clocktower interior at golden hour with a great clock face, bronze gears, arched windows and hanging lanterns, a dusty sunbeam crossing the wooden floor",
+  "beat": "Dust hangs in the light and the clock keeps time.",
+  "expressed": {
+    "clocktower": "stone walls rise around the clock",
+    "interior": "walls and floor close the room",
+    "golden": "warm low sun through the windows",
+    "hour": "low warm light on every surface",
+    "dusty": "motes hang in the beam",
+    "sunbeam": "two shafts of light from the windows",
+    "crossing": "the beam lies across the floor"
+  },
+  "look": {
+    "canvas": [320, 180],
+    "seed": 7,
+    "light": "#ffc878",
+    "shade": "#1e2040",
+    "unity": 22,
+    "materials": {
+      "stone": {"colors": ["#3a2c30", "#4e3c3e", "#66504c", "#806458"]},
+      "sky": {"colors": ["#e0903c", "#f4b050", "#ffd878", "#fff6d0"]},
+      "wood": {"colors": ["#4a2c1a", "#6a4026", "#8a5a34", "#a87444"]},
+      "bronze": {"colors": ["#5a3a18", "#8c5a26", "#b87e3a", "#e0a85a"]},
+      "ivory": {"colors": ["#4a3a28", "#7a6444", "#a88c5e", "#d8c49a"]},
+      "brass": {"colors": ["#6a4a18", "#a07428", "#e0b060"]},
+      "iron": {"colors": ["#1e1c24", "#363240", "#56505e"]},
+      "lamp": {"colors": ["#ffa040"], "glow": true}
+    },
+    "lighting": {
+      "recipe": "golden",
+      "points": [
+        {"x": 98, "y": 62, "height": 30, "radius": 130, "color": "#ffb050", "intensity": 200},
+        {"x": 222, "y": 62, "height": 30, "radius": 130, "color": "#ffb050", "intensity": 200}
+      ],
+      "shafts": [
+        {"origin": [270, 100], "direction": [-1, 2], "length": 220, "spread": 6, "intensity": 200, "color": "#fff0c8", "depth_range": [0, 255], "bands": 3}
+      ],
+      "dust": {"enabled": true, "count": 320, "depth_range": [0, 255], "color": "#fff8e0", "seed": 11, "size": 1},
+      "shadows": {"enabled": true},
+      "bloom": {"enabled": true, "radius": 6, "intensity": 200, "bands": 3, "threshold": 150}
+    }
+  },
+  "items": [
+    {"id": "wall", "subject": "stone wall of the clocktower", "role": "backdrop", "plane": "far_silhouette", "depth": 240,
+     "source": {"kind": "brick_wall", "ramp": "stone", "rect": [0, 0, 320, 180], "brick_w": 16, "course_h": 8}},
+    {"id": "windows-left", "subject": "arched windows left", "role": "backdrop", "plane": "mid_architecture", "depth": 225,
+     "source": {"kind": "arch_windows", "ramp": "sky", "rect": [10, 18, 64, 88], "cols": 2, "rows": 1, "round_top": true, "style": "round"}},
+    {"id": "windows-right", "subject": "arched windows right", "role": "backdrop", "plane": "mid_architecture", "depth": 225,
+     "source": {"kind": "arch_windows", "ramp": "sky", "rect": [246, 18, 64, 88], "cols": 2, "rows": 1, "round_top": true, "style": "round"}},
+    {"id": "clock", "subject": "great clock face", "role": "backdrop", "plane": "mid_architecture", "depth": 200,
+     "source": {"kind": "clock_face", "ramp": "ivory", "cx": 160, "cy": 62, "r": 36}},
+    {"id": "gear-left", "subject": "bronze gears", "role": "backdrop", "plane": "mid_architecture", "depth": 195,
+     "source": {"kind": "gear", "ramp": "bronze", "cx": 116, "cy": 102, "r": 15, "teeth": 12}},
+    {"id": "gear-right", "subject": "bronze gears", "role": "backdrop", "plane": "mid_architecture", "depth": 195,
+     "source": {"kind": "gear", "ramp": "bronze", "cx": 206, "cy": 100, "r": 11, "teeth": 9}},
+    {"id": "gear-floor", "subject": "broken gear on the floor", "role": "backdrop", "plane": "mid_architecture", "depth": 110,
+     "source": {"kind": "gear", "ramp": "bronze", "cx": 262, "cy": 164, "r": 6, "teeth": 8}},
+    {"id": "floor", "subject": "wooden floor", "role": "backdrop", "plane": "mid_architecture", "depth": 120,
+     "source": {"kind": "ground", "ramp": "wood", "rect": [0, 128, 320, 52], "style": "boards"}},
+    {"id": "lantern-left", "subject": "hanging lantern", "role": "prop", "plane": "mid_props", "depth": 60,
+     "at": [98, 92], "h": 92, "real_cm": 45, "on": "air", "flags": {"is_emissive": true, "casts_shadow": false}},
+    {"id": "lantern-right", "subject": "hanging lantern", "role": "prop", "plane": "mid_props", "depth": 60,
+     "at": [222, 92], "h": 92, "real_cm": 45, "on": "air", "flags": {"is_emissive": true, "casts_shadow": false}}
+  ]
+}

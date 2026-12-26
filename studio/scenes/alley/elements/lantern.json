@@ -1,0 +1,15 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 60,
+  "proportions": [{"name": "lantern", "parts": ["glass", "cap", "post"], "h": 100, "w": 60}],
+  "facts": [{"fact": "a street lantern is a glowing glass body with ribs, a metal cap on top and a post standing on a base", "source": "own knowledge"}]},
+ "traits": [{"name": "glowing glass body", "parts": ["glass", "core"]}, {"name": "ribs", "parts": ["rib"]}, {"name": "metal cap and post", "parts": ["cap", "post", "base"]}],
+ "source": {"kind": "drawing", "grid": 36, "outline": true, "parts": [
+  {"id": "post", "ramp": "iron", "shape": {"poly": [[-1, 24], [1, 24], [1, 33], [-1, 33]]}},
+  {"id": "base", "ramp": "iron", "shape": {"poly": [[-6, 33], [6, 33], [7, 36], [-7, 36]]}},
+  {"id": "glass", "ramp": "flame", "shape": {"ellipse": [0, 14, 7, 8]}, "tone": 3},
+  {"id": "core", "ramp": "flame", "shape": {"ellipse": [0, 14, 3, 4]}, "tone": 4},
+  {"id": "rib", "ramp": "brass", "shape": {"line": {"pts": [[-7, 14], [7, 14]], "width": [1, 1]}}, "tone": 1, "clip": "glass"},
+  {"id": "cap", "ramp": "brass", "shape": {"poly": [[-7, 3], [7, 3], [9, 6], [-9, 6]]}},
+  {"id": "top", "ramp": "brass", "shape": {"poly": [[-3, -1], [3, -1], [2, 3], [-2, 3]]}}
+ ]}
+}

@@ -1,0 +1,16 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 178,
+  "proportions": [{"name": "streaks", "parts": ["r1", "r2", "r3", "r4", "r5"], "h": 100, "w": 100}],
+  "loose": ["r1", "r2", "r3", "r4", "r5", "r6", "r7"],
+  "facts": [{"fact": "rain falls in long near-vertical streaks, slightly slanted by wind, thinner and shorter far away", "source": "own knowledge"}]},
+ "traits": [{"name": "falling streaks", "parts": ["r1", "r2", "r3", "r4", "r5", "r6", "r7"]}],
+ "source": {"kind": "drawing", "grid": 180, "outline": false, "parts": [
+  {"id": "r1", "ramp": "rain", "shape": {"line": {"pts": [[-84, -10], [-78, 4]], "width": [1, 1]}}, "repeat": [13, 13, 0]},
+  {"id": "r2", "ramp": "rain", "shape": {"line": {"pts": [[-80, 30], [-74, 44]], "width": [1, 1]}}, "repeat": [13, 13, 0]},
+  {"id": "r3", "ramp": "rain", "shape": {"line": {"pts": [[-85, 70], [-79, 82]], "width": [1, 1]}}, "repeat": [13, 13, 0]},
+  {"id": "r4", "ramp": "rain", "shape": {"line": {"pts": [[-82, 110], [-76, 120]], "width": [1, 1]}}, "repeat": [13, 13, 0]},
+  {"id": "r5", "ramp": "rain", "shape": {"line": {"pts": [[-88, 150], [-82, 162]], "width": [1, 1]}}, "repeat": [13, 13, 0]},
+  {"id": "r6", "ramp": "rain", "shape": {"line": {"pts": [[-158, -4], [-152, 10]], "width": [1, 1]}}, "repeat": [5, 13, 0]},
+  {"id": "r7", "ramp": "rain", "shape": {"line": {"pts": [[104, 20], [110, 34]], "width": [1, 1]}}, "repeat": [5, 13, 0]}
+ ]}
+}

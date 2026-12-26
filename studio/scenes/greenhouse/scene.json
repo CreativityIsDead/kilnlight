@@ -1,0 +1,74 @@
+{
+ "schema": 1,
+ "title": "Sunlit Victorian greenhouse",
+ "brief": "Sunlit Victorian greenhouse with iron ribs, potted ferns and warm lanterns, dusty morning sunbeams falling through the glass onto a stone path",
+ "beat": "Dust hangs in the morning light over the path.",
+ "expressed": {
+  "sunlit": "warm low sun comes through the glass",
+  "victorian": "cast-iron ribs and a brick plinth",
+  "morning": "gold low light, long soft shadows",
+  "dusty": "dust motes drift in the beams",
+  "sunbeams": "bright shafts slant from the sky-glass",
+  "falling": "beams slant down and to the right",
+  "through": "the beams pass the glass panes",
+  "onto": "the beams land on the path"
+ },
+ "look": {
+  "canvas": [320, 180],
+  "seed": 11,
+  "light": "#ffd590",
+  "shade": "#2c3450",
+  "unity": 20,
+  "materials": {
+   "sky": {"colors": ["#8ab4d0", "#bcd6dc", "#ecdcb8", "#ffe6a0"]},
+   "glass": {"colors": ["#8fbcb4", "#b4d8cc"]},
+   "iron": {"colors": ["#262b30", "#3d454b", "#58626a"]},
+   "brick": {"colors": ["#4e2620", "#703428", "#8e4a3a"]},
+   "stone": {"colors": ["#7a7064", "#9c9182", "#bfb5a2"]},
+   "fern": {"colors": ["#2c5428", "#467a38", "#66a050", "#8ac46c"]},
+   "clay": {"colors": ["#5e3320", "#8a4f2e", "#b87248"]},
+   "soil": {"colors": ["#2e2218"]},
+   "lamp": {"colors": ["#e8702a", "#ffa64a", "#fff0c0"], "glow": true},
+   "sun": {"colors": ["#ffe08a", "#fff6d0"], "glow": true}
+  },
+  "lighting": {
+   "recipe": "golden",
+   "bands": 8,
+   "points": [
+    {"x": 96, "y": 70, "height": 30, "radius": 60, "color": "#ffa64a", "intensity": 220},
+    {"x": 168, "y": 70, "height": 30, "radius": 60, "color": "#ffa64a", "intensity": 220},
+    {"x": 240, "y": 70, "height": 30, "radius": 60, "color": "#ffa64a", "intensity": 220}
+   ],
+   "shafts": [
+    {"origin": [40, -10], "direction": [1, 3], "length": 300, "spread": 9, "intensity": 230, "color": "#fff0c8ff", "depth_range": [0, 255], "bands": 3},
+    {"origin": [40, -10], "direction": [1, 2], "length": 300, "spread": 6, "intensity": 180, "color": "#fff0c8ff", "depth_range": [0, 255], "bands": 3},
+    {"origin": [150, -20], "direction": [0, 1], "length": 220, "spread": 5, "intensity": 150, "color": "#fff0c8ff", "depth_range": [0, 255], "bands": 3},
+    {"origin": [250, -10], "direction": [-1, 3], "length": 260, "spread": 6, "intensity": 170, "color": "#fff0c8ff", "depth_range": [0, 255], "bands": 3}
+   ],
+   "dust": {"enabled": true, "count": 900, "size": 2, "color": "#fffbe8ff", "seed": 7, "depth_range": [0, 255]},
+   "bloom": {"enabled": true, "radius": 8, "intensity": 170, "bands": 3, "threshold": 100}
+  }
+ },
+ "items": [
+  {"id": "sky", "subject": "sunlit morning sky", "role": "backdrop", "plane": "sky_backdrop", "depth": 250,
+   "source": {"kind": "sky", "ramp": "sky", "bands": 6, "horizon": 110, "accent": "sun", "sun": [52, 22, 16], "clouds": 2, "stars": 0}},
+  {"id": "glass", "subject": "greenhouse glass window", "role": "backdrop", "plane": "far_silhouette", "depth": 200,
+   "source": {"kind": "arch_windows", "ramp": "glass", "cols": 9, "rows": 4, "rect": [0, 0, 320, 118], "round_top": true, "style": "gothic"}, "flags": {"is_aperture_mask": true}},
+  {"id": "brick-plinth", "subject": "victorian brick plinth", "role": "backdrop", "plane": "mid_architecture", "depth": 180,
+   "source": {"kind": "brick_wall", "ramp": "brick", "course_h": 4, "brick_w": 9, "rect": [0, 100, 320, 20]}},
+  {"id": "ribs", "subject": "iron ribs", "role": "backdrop", "plane": "mid_architecture", "depth": 150,
+   "source": {"kind": "dome_ribs", "ramp": "iron", "ribs": 5, "rect": [48, 0, 224, 118]}},
+  {"id": "lantern-plate", "subject": "brick wall behind the lanterns", "role": "backdrop", "plane": "mid_architecture", "depth": 140,
+   "source": {"kind": "brick_wall", "ramp": "brick", "course_h": 4, "brick_w": 9, "rect": [84, 44, 168, 30]}},
+  {"id": "lanterns", "subject": "warm lanterns", "role": "prop", "plane": "mid_props", "depth": 90, "real_cm": 40, "on": "air", "flags": {"is_emissive": true, "casts_shadow": false},
+   "source": {"kind": "lantern", "ramp": "lamp", "x": 96, "y": 58, "count": 3, "spacing": 72}},
+  {"id": "path", "subject": "stone path", "role": "backdrop", "plane": "far_silhouette", "depth": 230,
+   "source": {"kind": "floor_tiles", "ramp": "stone", "tile": 14, "rect": [0, 118, 320, 62]}},
+  {"id": "fern-far-left", "subject": "potted ferns", "role": "prop", "plane": "mid_props", "depth": 120,
+   "at": [60, 124], "h": 60, "real_cm": 50, "on": "path"},
+  {"id": "fern-far-right", "subject": "potted ferns", "role": "prop", "plane": "mid_props", "depth": 118,
+   "at": [264, 124], "h": 56, "real_cm": 45, "on": "path", "flip": true},
+  {"id": "fern-near", "subject": "potted ferns", "role": "prop", "plane": "foreground_frame", "depth": 10,
+   "at": [24, 176], "h": 84, "real_cm": 60, "on": "path"}
+ ]
+}

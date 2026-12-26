@@ -1,0 +1,16 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 85,
+  "proportions": [{"name": "pile", "parts": ["book-a", "book-b", "book-c", "page-edge"], "h": 90, "w": 85}],
+  "facts": [
+   {"fact": "a stack of old books is a few flat blocks, the largest at the bottom, with page edges on their fore-edges", "source": "own knowledge"}]},
+ "traits": [
+  {"name": "stacked old books", "parts": ["book-a", "book-b", "book-c"]},
+  {"name": "pale page edges", "parts": ["page-edge"]}],
+ "source": {"kind": "drawing", "grid": 40, "outline": true, "parts": [
+  {"id": "book-a", "ramp": "book-red", "shape": {"poly": [[-16, 28], [15, 28], [15, 40], [-16, 40]]}},
+  {"id": "page-edge", "ramp": "page", "shape": {"poly": [[-15, 34], [15, 34], [15, 37], [-15, 37]]}},
+  {"id": "book-b", "ramp": "book-green", "shape": {"poly": [[-14, 21], [13, 21], [13, 28], [-14, 28]]}},
+  {"id": "book-c", "ramp": "book-tan", "shape": {"poly": [[-12, 14], [11, 13], [10, 21], [-12, 21]]}},
+  {"id": "spine-gold", "ramp": "spine-gold", "shape": {"poly": [[-11, 16], [-8, 16], [-8, 20], [-11, 20]]}}
+ ]}
+}

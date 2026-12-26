@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "horizon_y": 118,
+  "canvas_height": 180,
+  "reference_item": "meadow",
+  "entries": [{"id": "meadow", "role": "backdrop", "real_cm": 0, "foot_y": 180, "target_h_px": 64}]
+}

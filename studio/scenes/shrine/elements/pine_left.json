@@ -1,0 +1,35 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "none",
+  "aspect": 44,
+  "proportions": [
+   {"name": "needle fan", "parts": ["mass-low", "mass-mid", "mass-high", "mass-top", "mass-corner"], "h": 77, "w": 44},
+   {"name": "trunk", "parts": ["trunk-left"], "h": 76, "w": 6}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a pine branch is stiff and angles up from a straight trunk, with the needles bunched at the branch tips", "source": "own knowledge"},
+   {"fact": "the branches grow in whorls, so the foliage comes in dark clumps with gaps of sky between them", "source": "own knowledge"},
+   {"fact": "the trunk runs straight up from the bottom edge of the frame, bare at its foot", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "stiff branches fanning up and right", "parts": ["branch-a", "branch-b", "branch-c", "branch-d", "branch-e"]},
+  {"name": "dense dark needle clumps", "parts": ["mass-low", "mass-mid", "mass-high", "mass-top", "mass-corner"]},
+  {"name": "straight trunk at the bottom edge", "parts": ["trunk-left"]}
+ ],
+ "source": {"kind": "drawing", "grid": 64, "parts": [
+  {"id": "trunk-left", "ramp": "wood", "shape": {"blob": [[-8.2, 53.7], [-4.6, 53.7], [-5.0, 43.0], [-4.6, 32.4], [-3.9, 21.7], [-3.2, 11.0], [-2.5, 5.3], [-3.9, 4.6], [-5.0, 11.0], [-5.7, 21.7], [-6.4, 32.4], [-7.1, 43.0]]}},
+  {"id": "branch-a", "ramp": "wood", "shape": {"curve": {"pts": [[-6.0, 47.3], [0.7, 43.0], [7.1, 38.8]], "width": [3, 1]}}},
+  {"id": "branch-b", "ramp": "wood", "shape": {"curve": {"pts": [[-5.3, 39.5], [0.0, 33.8], [5.7, 29.5]], "width": [3, 1]}}},
+  {"id": "branch-c", "ramp": "wood", "shape": {"curve": {"pts": [[-4.6, 30.9], [0.7, 25.2], [5.0, 19.6]], "width": [2.5, 1]}}},
+  {"id": "branch-d", "ramp": "wood", "shape": {"curve": {"pts": [[-3.9, 22.4], [0.0, 16.7], [2.8, 12.4]], "width": [2, 1]}}},
+  {"id": "branch-e", "ramp": "wood", "shape": {"curve": {"pts": [[-3.6, 14.6], [-0.7, 10.3], [1.4, 6.8]], "width": [1.5, 0.8]}}},
+  {"id": "mass-low", "ramp": "pine", "shape": {"blob": [[-2.1, 45.2], [2.1, 42.3], [6.4, 40.2], [10.0, 38.0], [10.7, 40.2], [7.8, 43.0], [4.3, 45.2], [0.7, 47.3], [-2.8, 48.0]]}, "texture": {"leaf": 3}},
+  {"id": "mass-mid", "ramp": "pine", "shape": {"blob": [[-2.1, 35.9], [0.7, 31.6], [4.3, 29.5], [7.8, 27.4], [8.5, 30.2], [5.7, 33.8], [2.8, 35.9], [0.0, 38.0]]}, "texture": {"leaf": 3}},
+  {"id": "mass-high", "ramp": "pine", "shape": {"blob": [[-1.4, 25.2], [0.7, 21.0], [3.6, 18.1], [5.7, 16.0], [6.4, 18.8], [3.6, 22.4], [1.4, 26.0]]}, "texture": {"leaf": 3}},
+  {"id": "mass-top", "ramp": "pine", "shape": {"blob": [[-2.8, 14.6], [-0.7, 11.0], [0.7, 8.2], [2.1, 4.6], [3.6, 7.5], [2.1, 11.0], [0.7, 13.9], [-1.4, 16.0]]}, "texture": {"leaf": 3}},
+  {"id": "mass-corner", "ramp": "pine", "shape": {"blob": [[-10.0, 39.5], [-7.8, 37.3], [-5.7, 40.2], [-6.4, 46.6], [-8.5, 53.7], [-10.0, 53.7]]}, "texture": {"leaf": 3}}
+ ]}
+}

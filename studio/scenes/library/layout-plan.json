@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "brief": "Old library in the afternoon with tall bookshelves, a rolling ladder, a reading desk with a lit lamp, and a dusty sunbeam from a high window",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 150,
+  "time_of_day": "indoor_day",
+  "weather": "dust",
+  "value_planes": {"background": "dark", "main_subject": "light", "foreground": "dark", "accent_color": "orange", "accent_item": "lamp"},
+  "calm_zone": {"x0": 160, "y0": 60, "x1": 236, "y1": 124},
+  "surfaces": [{"id": "floor", "top_y": 150, "x0": 0, "x1": 320}, {"id": "desk-top", "top_y": 100, "x0": 168, "x1": 232}],
+  "elements": [
+    {"id": "wall", "role": "backdrop", "bbox": [0, 0, 320, 180], "depth": 250, "covers_words": ["old", "library"], "full_bleed": true},
+    {"id": "floor", "role": "backdrop", "bbox": [0, 150, 320, 180], "depth": 220, "covers_words": [], "full_bleed": false},
+    {"id": "window", "role": "prop", "bbox": [120, 8, 176, 62], "depth": 200, "supported_by": "air", "covers_words": ["high", "window"]},
+    {"id": "shelf-left", "role": "prop", "bbox": [0, 4, 110, 150], "depth": 170, "supported_by": "floor", "covers_words": ["tall", "bookshelves"]},
+    {"id": "shelf-right", "role": "prop", "bbox": [222, 4, 320, 150], "depth": 170, "supported_by": "floor", "covers_words": ["tall", "bookshelves"]},
+    {"id": "ladder", "role": "prop", "bbox": [84, 20, 124, 150], "depth": 120, "supported_by": "floor", "covers_words": ["rolling", "ladder"]},
+    {"id": "desk", "role": "prop", "bbox": [164, 100, 236, 150], "depth": 60, "supported_by": "floor", "covers_words": ["reading", "desk"]},
+    {"id": "lamp", "role": "secondary", "bbox": [186, 74, 202, 102], "depth": 60, "supported_by": "desk", "covers_words": ["lit", "lamp"]},
+    {"id": "books-near", "role": "near", "bbox": [0, 150, 34, 180], "depth": 10, "supported_by": "floor", "covers_words": []}
+  ],
+  "touches": [
+    {"from_item": "lamp", "from_part": "base", "to_item": "desk", "to_part": "top", "point": [193, 100]}
+  ],
+  "hides": [],
+  "groups": [{"name": "focus", "items": ["desk", "lamp"]}, {"name": "sunbeam", "items": ["window"]}],
+  "expressed_words": {"afternoon": "bright daylight from the high window, long soft shadows", "dusty": "motes hang in the sunbeam", "old": "worn wood, faded spines, dust on the shelves", "sunbeam": "a shaft of light from the window across the floor"}
+}

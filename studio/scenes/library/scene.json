@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "title": "Old library in the afternoon",
+ "brief": "Old library in the afternoon with tall bookshelves, a rolling ladder, a reading desk with a lit lamp, and a dusty sunbeam from a high window",
+ "beat": "Dust hangs in the sunbeam; the desk lamp is still lit; nobody is here.",
+ "expressed": {"afternoon": "daylight through the high window, warm and low", "sunbeam": "a shaft of light across the floor and desk", "dusty": "motes hang in the sunbeam and on the shelves"},
+ "look": {
+  "canvas": [320, 180], "seed": 3, "light": "#ffe0a8", "shade": "#2a2c44", "unity": 25,
+  "materials": {
+   "plaster": {"colors": ["#34302a", "#47403a", "#5e5448", "#75695a"]},
+   "wood-dark": {"colors": ["#241610", "#36221a", "#4a301e", "#5e3f28"]},
+   "wood-mid": {"colors": ["#2e1c10", "#55381f", "#7a5530", "#9a7040", "#c09458"]},
+   "floorwood": {"colors": ["#3a2818", "#55391f", "#6e4f2e", "#86643e"]},
+   "glass": {"colors": ["#7f9ca8", "#a8c4cc", "#c8dde4", "#e4f2f6", "#fffef4"]},
+   "brass": {"colors": ["#5a3e16", "#8c6424", "#c09040", "#e8c070"]},
+   "iron": {"colors": ["#1e1e22", "#34343a", "#4e4e56"]},
+   "shade": {"colors": ["#8a5a24", "#c07a34", "#f0b060"], "glow": true},
+   "bulb": {"colors": ["#ffd060", "#fff0b0"], "glow": true},
+   "page": {"colors": ["#8a7a5a", "#b8a880", "#e0d4b0"]},
+   "book-red": {"colors": ["#3a1010", "#6a2220", "#963a2a"]},
+   "book-green": {"colors": ["#14281e", "#26503a", "#3e7054"]},
+   "book-tan": {"colors": ["#4a3c20", "#7a6434", "#a88e56"]},
+   "spine-gold": {"colors": ["#6a4c18", "#a07c30", "#d8b460"]},
+   "shelf-wood": {"colors": ["#140c08", "#2e1c12", "#5a3c26", "#8a6040", "#c49a6a"]}
+  },
+  "lighting": {
+   "recipe": "indoor_day", "bands": 3, "ambient": 60,
+   "key": {"direction": [-1, 2, 1], "color": "#ffe2a0", "intensity": 255},
+   "points": [{"x": 194, "y": 84, "height": 24, "radius": 40, "color": "#ffb050", "intensity": 170}],
+   "bloom": {"enabled": true, "radius": 5, "intensity": 220, "bands": 3, "threshold": 130},
+   "shafts": [{"origin": [160, 50], "direction": [1, 2], "length": 170, "spread": 14, "intensity": 255, "color": "#fff6dc", "depth_range": [0, 255], "bands": 0}],
+   "dust": {"enabled": true, "count": 400, "seed": 11, "size": 2, "color": "#fffbe6", "depth_range": [0, 255]},
+   "shadows": {"enabled": true, "max_distance": 40, "strength": 120}
+  }
+ },
+ "items": [
+  {"id": "wall", "subject": "old library wall", "role": "backdrop", "plane": "far_silhouette", "depth": 250,
+   "source": {"kind": "ground", "ramp": "plaster", "style": "plain", "rect": [0, 0, 320, 150]}},
+  {"id": "wainscot", "subject": "old library wall panelling", "role": "backdrop", "plane": "far_silhouette", "depth": 240,
+   "source": {"kind": "ground", "ramp": "wood-dark", "style": "boards", "rect": [0, 118, 320, 32]}},
+  {"id": "floor", "subject": "wooden floor boards", "role": "backdrop", "plane": "far_silhouette", "depth": 220,
+   "source": {"kind": "ground", "ramp": "floorwood", "style": "boards", "rect": [0, 150, 320, 30]}},
+  {"id": "window", "subject": "high window", "role": "prop", "plane": "mid_architecture", "depth": 200, "real_cm": 120, "on": "air",
+   "flags": {"is_aperture_mask": true, "casts_shadow": false},
+   "source": {"kind": "arch_windows", "ramp": "glass", "cols": 2, "rows": 2, "round_top": false, "style": "rect", "rect": [128, 8, 64, 56]}},
+  {"id": "window-frame", "subject": "high window frame", "role": "prop", "plane": "mid_architecture", "depth": 199, "real_cm": 120, "on": "air",
+   "flags": {"casts_shadow": false},
+   "source": {"kind": "window_frame", "ramp": "wood-mid", "cols": 2, "rows": 2, "round_top": false, "style": "rect", "rect": [128, 8, 64, 56]}},
+  {"id": "shelf-left", "subject": "tall bookshelves", "role": "prop", "plane": "mid_props", "depth": 170, "real_cm": 220, "on": "floor",
+   "at": [55, 150], "h": 147},
+  {"id": "shelf-right", "subject": "tall bookshelves", "role": "prop", "plane": "mid_props", "depth": 170, "real_cm": 220, "on": "floor", "flip": true,
+   "at": [265, 150], "h": 147},
+  {"id": "ladder", "subject": "rolling ladder", "role": "prop", "plane": "mid_props", "depth": 120, "real_cm": 200, "on": "floor",
+   "at": [104, 150], "h": 133},
+  {"id": "desk", "subject": "reading desk", "role": "prop", "plane": "mid_props", "depth": 60, "real_cm": 75, "on": "floor",
+   "at": [200, 150], "h": 50},
+  {"id": "lamp", "subject": "lit lamp", "role": "prop", "plane": "mid_props", "depth": 60, "real_cm": 40, "on": "desk",
+   "at": [194, 106], "h": 27, "touches": ["base on desk.top"], "flags": {"is_emissive": true}},
+  {"id": "books-near", "subject": "old books on the floor", "role": "prop", "plane": "foreground_frame", "depth": 10, "real_cm": 12, "on": "floor",
+   "at": [17, 180], "h": 36}
+ ]
+}

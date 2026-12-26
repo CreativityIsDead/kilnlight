@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "horizon_y": 120,
+  "canvas_height": 180,
+  "reference_item": "railing",
+  "entries": [
+    {"id": "railing", "role": "prop", "real_cm": 100, "foot_y": 160, "target_h_px": 100},
+    {"id": "lantern", "role": "prop", "real_cm": 50, "foot_y": 152, "target_h_px": 50}
+  ]
+}

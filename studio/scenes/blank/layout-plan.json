@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "brief": "Open meadow under a wide pale sky at noon",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 118,
+  "time_of_day": "day",
+  "weather": "none",
+  "value_planes": {"background": "light", "main_subject": "mid", "foreground": "mid", "accent_color": "yellow", "accent_item": "sky"},
+  "calm_zone": {"x0": 0, "y0": 0, "x1": 320, "y1": 118},
+  "surfaces": [{"id": "meadow", "top_y": 118, "x0": 0, "x1": 320}],
+  "elements": [
+    {"id": "sky", "role": "backdrop", "bbox": [0, 0, 320, 118], "depth": 250, "covers_words": ["wide", "pale", "sky", "noon"], "full_bleed": false},
+    {"id": "meadow", "role": "backdrop", "bbox": [0, 116, 320, 180], "depth": 220, "covers_words": ["open", "meadow"]}
+  ],
+  "touches": [],
+  "hides": [],
+  "groups": [{"name": "scene", "items": ["sky", "meadow"]}],
+  "expressed_words": {"open": "nothing stands on the grass", "noon": "bright light from above, short shadows under things"}
+}

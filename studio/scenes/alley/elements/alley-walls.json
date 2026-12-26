@@ -1,0 +1,14 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 178,
+  "proportions": [{"name": "walls", "parts": ["far-wall", "left-wall", "right-wall"], "h": 100, "w": 100}],
+  "facts": [{"fact": "a narrow alley has brick walls that rise straight up on both sides, with the far end seen between them", "source": "own knowledge"}]},
+ "traits": [{"name": "brick walls", "parts": ["left-wall", "right-wall", "far-wall"]}, {"name": "torn poster", "parts": ["poster"]}],
+ "source": {"kind": "drawing", "grid": 180, "outline": false, "parts": [
+  {"id": "far-wall", "ramp": "brick", "shape": {"poly": [[-92, 40], [92, 40], [92, 152], [-92, 152]]}, "texture": {"bricks": 10}},
+  {"id": "left-wall", "ramp": "brick", "shape": {"poly": [[-178, -12], [-90, -12], [-90, 190], [-178, 190]]}, "texture": {"bricks": 6}},
+  {"id": "right-wall", "ramp": "brick", "shape": {"poly": [[90, -12], [178, -12], [178, 190], [90, 190]]}, "texture": {"bricks": 6}},
+  {"id": "poster-shadow", "ramp": "brick", "shape": {"poly": [[100, 72], [122, 70], [124, 100], [103, 102]]}, "tone": 0},
+  {"id": "poster", "ramp": "paper", "shape": {"poly": [[98, 70], [118, 68], [120, 96], [101, 98]]}, "tone": 4},
+  {"id": "poster-pin", "ramp": "iron", "shape": {"ellipse": [109, 69, 2, 2]}, "tone": 3}
+ ]}
+}

@@ -1,0 +1,33 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 178,
+  "proportions": [
+   {"name": "wall", "parts": ["brick"], "h": 100, "w": 100},
+   {"name": "beam", "parts": ["beam"], "h": 6, "w": 100}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "a tavern back wall is laid in running bond: each brick course is offset by half a brick, so the vertical joints do not line up", "source": "own knowledge"},
+   {"fact": "a heavy timber ceiling beam runs along the top of the wall, dark with age and smoke, and sits lower than the ceiling", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "dark brick wall with staggered courses and thin mortar lines", "parts": ["brick"]},
+  {"name": "heavy dark ceiling beam across the top edge", "parts": ["beam"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 180,
+  "outline": false,
+  "parts": [
+   {"id": "brick", "ramp": "brick", "tone": 1, "texture": {"bricks": 8}, "shape": {"poly": [[-166, -6], [166, -6], [166, 186], [-166, 186]]}},
+   {"id": "post-1", "ramp": "oak", "tone": 1, "shape": {"poly": [[-124, 10], [-116, 10], [-116, 120], [-124, 120]]}},
+   {"id": "post-2", "ramp": "oak", "tone": 1, "shape": {"poly": [[-70, 10], [-62, 10], [-62, 120], [-70, 120]]}},
+   {"id": "post-3", "ramp": "oak", "tone": 1, "shape": {"poly": [[62, 10], [70, 10], [70, 120], [62, 120]]}},
+   {"id": "post-4", "ramp": "oak", "tone": 1, "shape": {"poly": [[116, 10], [124, 10], [124, 120], [116, 120]]}},
+   {"id": "beam", "ramp": "oak", "tone": 0, "shape": {"poly": [[-166, -6], [166, -6], [166, 10], [-166, 10]]}}
+  ]
+ }
+}

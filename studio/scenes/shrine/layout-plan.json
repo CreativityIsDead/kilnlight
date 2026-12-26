@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "brief": "Quiet stone shrine at dawn under a pale sky, a lit lantern beside its mossy steps and a dark frame of pine branches in the foreground",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 112,
+  "time_of_day": "dusk",
+  "weather": "none",
+  "value_planes": {"background": "light", "main_subject": "dark", "foreground": "dark", "accent_color": "orange", "accent_item": "lantern"},
+  "calm_zone": {"x0": 130, "y0": 40, "x1": 240, "y1": 134},
+  "surfaces": [{"id": "floor", "top_y": 124, "x0": 0, "x1": 320}],
+  "elements": [
+    {"id": "sky", "role": "backdrop", "bbox": [0, 0, 320, 112], "depth": 250, "covers_words": ["pale", "sky", "dawn"], "full_bleed": false},
+    {"id": "hills", "role": "backdrop", "bbox": [0, 100, 320, 120], "depth": 200, "covers_words": ["pine"], "full_bleed": false},
+    {"id": "ground", "role": "backdrop", "bbox": [0, 108, 320, 180], "depth": 220, "covers_words": ["mossy"], "full_bleed": false},
+    {"id": "shrine", "role": "subject", "bbox": [136, 40, 236, 130], "depth": 90, "supported_by": "ground", "covers_words": ["quiet", "stone", "shrine", "steps"]},
+    {"id": "lantern", "role": "secondary", "bbox": [98, 104, 122, 150], "depth": 60, "supported_by": "ground", "covers_words": ["lit", "lantern"]},
+    {"id": "pine_left", "role": "near", "bbox": [0, 0, 80, 150], "depth": 0, "covers_words": ["dark", "frame", "pine", "branches", "foreground"]},
+    {"id": "pine_right", "role": "near", "bbox": [228, 0, 320, 70], "depth": 0, "covers_words": ["dark", "frame", "pine", "branches", "foreground"]}
+  ],
+  "touches": [],
+  "hides": [
+    {"near_item": "pine_left", "far_item": "lantern", "below_y": 100, "must_stay_visible": [{"name": "lantern", "bbox": [98, 104, 122, 150]}]},
+    {"near_item": "pine_right", "far_item": "shrine", "below_y": 60, "must_stay_visible": [{"name": "shrine", "bbox": [136, 40, 236, 130]}]}
+  ],
+  "groups": [{"name": "focus", "items": ["shrine", "lantern"]}],
+  "expressed_words": {"quiet": "no figure, still air", "beside": "the lantern stands at the foot of the steps", "foreground": "the pine frame is the nearest layer"}
+}

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "horizon_y": 118,
+  "canvas_height": 180,
+  "reference_item": "fern-far-left",
+  "entries": [
+    {"id": "fern-far-left", "role": "prop", "real_cm": 50, "foot_y": 124, "target_h_px": 60},
+    {"id": "fern-far-right", "role": "prop", "real_cm": 45, "foot_y": 124, "target_h_px": 56},
+    {"id": "fern-near", "role": "prop", "real_cm": 60, "foot_y": 176, "target_h_px": 84},
+    {"id": "lanterns", "role": "prop", "real_cm": 40, "foot_y": 96, "target_h_px": 40}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "horizon_y": 128,
+  "canvas_height": 180,
+  "reference_item": "lantern-left",
+  "entries": [
+    {"id": "lantern-left", "role": "prop", "real_cm": 45, "foot_y": 92, "target_h_px": 92},
+    {"id": "lantern-right", "role": "prop", "real_cm": 45, "foot_y": 92, "target_h_px": 92}
+  ]
+}

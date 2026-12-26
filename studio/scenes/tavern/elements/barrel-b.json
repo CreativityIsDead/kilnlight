@@ -1,0 +1,37 @@
+{
+ "research": {
+  "view": "front",
+  "plan": "none",
+  "aspect": 70,
+  "proportions": [
+   {"name": "barrel body", "parts": ["body", "staves", "hoop-top", "hoop-mid", "hoop-low", "rim-top"], "h": 100, "w": 70}
+  ],
+  "loose": [],
+  "facts": [
+   {"fact": "an upright oak barrel: curved staves held together by iron hoops, with a flat top rim", "source": "own knowledge"},
+   {"fact": "the widest part is the bulge near the middle; the barrel stands on its flat base on the floor", "source": "own knowledge"},
+   {"fact": "three hoops sit at the top, middle and bottom of the staves", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "upright oak barrel", "parts": ["body"]},
+  {"name": "visible oak staves", "parts": ["staves"]},
+  {"name": "three iron hoops", "parts": ["hoop-top", "hoop-mid", "hoop-low"]},
+  {"name": "dark top rim", "parts": ["rim-top"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 40,
+  "outline": true,
+  "form_shade": true,
+  "parts": [
+   {"id": "body", "ramp": "oak", "shape": {"blob": [[-9, 3], [9, 3], [12.5, 12], [13.5, 22], [12.5, 32], [9, 40], [-9, 40], [-12.5, 32], [-13.5, 22], [-12.5, 12]]}},
+   {"id": "staves", "ramp": "oak", "tone": 0, "clip": "body", "repeat": [4, 4.5, 0], "shape": {"line": {"pts": [[-6.75, 6], [-6.75, 39]], "width": [0.5, 0.5]}}},
+   {"id": "sheen", "ramp": "oak", "tone": 4, "clip": "body", "shape": {"poly": [[-10, 10], [-7, 10], [-7, 36], [-10, 36]]}},
+   {"id": "hoop-top", "ramp": "iron", "tone": 3, "shape": {"poly": [[-11.5, 6.5], [11.5, 6.5], [11.5, 8.2], [-11.5, 8.2]]}},
+   {"id": "hoop-mid", "ramp": "iron", "tone": 3, "shape": {"poly": [[-13, 18.5], [13, 18.5], [13, 20.3], [-13, 20.3]]}},
+   {"id": "hoop-low", "ramp": "iron", "tone": 3, "shape": {"poly": [[-12, 32.5], [12, 32.5], [12, 34.2], [-12, 34.2]]}},
+   {"id": "rim-top", "ramp": "oak", "tone": 0, "shape": {"ellipse": [0, 4, 10, 2]}}
+  ]
+ }
+}

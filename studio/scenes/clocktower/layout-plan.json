@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "brief": "Clocktower interior at golden hour with a great clock face, bronze gears, arched windows and hanging lanterns, a dusty sunbeam crossing the wooden floor",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 128,
+  "time_of_day": "golden",
+  "weather": "none",
+  "value_planes": {"background": "dark", "main_subject": "mid", "foreground": "dark", "accent_color": "gold", "accent_item": "clock"},
+  "calm_zone": {"x0": 112, "y0": 26, "x1": 208, "y1": 104},
+  "surfaces": [{"id": "floor", "top_y": 128, "x0": 0, "x1": 320}],
+  "elements": [
+    {"id": "wall", "role": "backdrop", "bbox": [0, 0, 320, 180], "depth": 240, "covers_words": ["clocktower", "interior"], "full_bleed": true},
+    {"id": "windows-left", "role": "backdrop", "bbox": [18, 20, 104, 112], "depth": 225, "covers_words": ["arched", "windows", "golden", "hour"], "full_bleed": false},
+    {"id": "windows-right", "role": "backdrop", "bbox": [216, 20, 302, 112], "depth": 225, "covers_words": ["arched", "windows", "golden", "hour"], "full_bleed": false},
+    {"id": "clock", "role": "backdrop", "bbox": [118, 24, 202, 108], "depth": 200, "covers_words": ["great", "clock", "face"], "full_bleed": false},
+    {"id": "gears", "role": "backdrop", "bbox": [84, 84, 236, 124], "depth": 195, "covers_words": ["bronze", "gears"], "full_bleed": false},
+    {"id": "floor", "role": "backdrop", "bbox": [0, 128, 320, 180], "depth": 120, "supported_by": "wall", "covers_words": ["wooden", "floor"], "full_bleed": false},
+    {"id": "lantern-left", "role": "prop", "bbox": [56, 0, 84, 92], "depth": 60, "supported_by": "air", "covers_words": ["hanging", "lanterns"]},
+    {"id": "lantern-right", "role": "prop", "bbox": [236, 0, 264, 92], "depth": 60, "supported_by": "air", "covers_words": ["hanging", "lanterns"]},
+    {"id": "near-beam", "role": "backdrop", "bbox": [0, 150, 52, 180], "depth": 10, "covers_words": [], "full_bleed": false}
+  ],
+  "touches": [],
+  "hides": [],
+  "groups": [{"name": "focus", "items": ["clock", "gears"]}],
+  "expressed_words": {"golden": "warm low light through the windows", "dusty": "motes hang in the beam", "sunbeam": "two shafts of light from the windows", "crossing": "the beam runs across the floor"}
+}

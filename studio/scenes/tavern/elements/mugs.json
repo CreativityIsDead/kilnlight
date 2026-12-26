@@ -1,0 +1,55 @@
+{
+ "research": {
+  "view": "side",
+  "plan": "none",
+  "aspect": 1500,
+  "proportions": [
+   {"name": "standing mugs", "parts": ["mug-1", "mug-2", "mug-3", "mug-4", "rim-1", "rim-2", "rim-3", "rim-4", "handle-1", "handle-2", "handle-3", "handle-4"], "h": 83, "w": 1027},
+   {"name": "knocked mug and ale", "parts": ["mug-5", "mouth", "ale-pool"], "h": 50, "w": 345}
+  ],
+  "loose": ["mug-1", "mug-2", "mug-3", "mug-4", "rim-1", "rim-2", "rim-3", "rim-4", "handle-1", "handle-2", "handle-3", "handle-4", "base", "base-1", "base-2", "base-4"],
+  "facts": [
+   {"fact": "a pewter mug is a straight-sided cylinder with a flat base, a rim at the top and one handle on the side", "source": "own knowledge"},
+   {"fact": "a mug knocked on its side lies on its flat side, and liquid runs out of its open mouth across the surface", "source": "own knowledge"}
+  ]
+ },
+ "traits": [
+  {"name": "pewter sheen on the mug bodies", "parts": ["mug-1", "mug-2", "mug-3", "mug-4", "rim-1", "rim-2", "rim-3", "rim-4"]},
+  {"name": "handles on the mugs", "parts": ["handle-1", "handle-2", "handle-3", "handle-4"]},
+  {"name": "flat bases standing on the table", "parts": ["base", "base-1", "base-2", "base-4"]},
+  {"name": "knocked mug spilling ale", "parts": ["mug-5", "mouth", "ale-pool", "ale"]}
+ ],
+ "source": {
+  "kind": "drawing",
+  "grid": 12,
+  "outline": true,
+  "form_shade": true,
+  "parts": [
+   {"id": "base-1", "ramp": "pewter", "tone": 1, "shape": {"poly": [[-81.5, 11], [-74.5, 11], [-74.5, 12], [-81.5, 12]]}},
+   {"id": "mug-1", "ramp": "pewter", "shape": {"poly": [[-81, 4], [-75, 4], [-75, 11], [-81, 11]]}},
+   {"id": "rim-1", "ramp": "pewter", "tone": 4, "shape": {"line": {"pts": [[-81, 4.5], [-75, 4.5]], "width": [1, 1]}}},
+   {"id": "handle-1", "ramp": "pewter", "shape": {"line": {"pts": [[-75, 6], [-73, 6], [-73, 9], [-75, 9]], "width": [1, 1]}}},
+
+   {"id": "base-2", "ramp": "pewter", "tone": 1, "shape": {"poly": [[-45.5, 11], [-38.5, 11], [-38.5, 12], [-45.5, 12]]}},
+   {"id": "mug-2", "ramp": "pewter", "shape": {"poly": [[-45, 2], [-39, 2], [-39, 11], [-45, 11]]}},
+   {"id": "rim-2", "ramp": "pewter", "tone": 4, "shape": {"line": {"pts": [[-45, 2.5], [-39, 2.5]], "width": [1, 1]}}},
+   {"id": "handle-2", "ramp": "pewter", "shape": {"line": {"pts": [[-39, 4], [-37, 4], [-37, 8], [-39, 8]], "width": [1, 1]}}},
+
+   {"id": "base", "ramp": "pewter", "tone": 1, "shape": {"poly": [[-3.5, 11], [3.5, 11], [3.5, 12], [-3.5, 12]]}},
+   {"id": "mug-3", "ramp": "pewter", "shape": {"poly": [[-3, 3], [3, 3], [3, 11], [-3, 11]]}},
+   {"id": "rim-3", "ramp": "pewter", "tone": 4, "shape": {"line": {"pts": [[-3, 3.5], [3, 3.5]], "width": [1, 1]}}},
+   {"id": "handle-3", "ramp": "pewter", "shape": {"line": {"pts": [[3, 5], [5, 5], [5, 9], [3, 9]], "width": [1, 1]}}},
+
+   {"id": "base-4", "ramp": "pewter", "tone": 1, "shape": {"poly": [[22.5, 11], [29.5, 11], [29.5, 12], [22.5, 12]]}},
+   {"id": "mug-4", "ramp": "pewter", "shape": {"poly": [[23, 1], [29, 1], [29, 11], [23, 11]]}},
+   {"id": "rim-4", "ramp": "pewter", "tone": 4, "shape": {"line": {"pts": [[23, 1.5], [29, 1.5]], "width": [1, 1]}}},
+   {"id": "handle-4", "ramp": "pewter", "shape": {"line": {"pts": [[29, 3], [31, 3], [31, 7], [29, 7]], "width": [1, 1]}}},
+
+   {"id": "ale-pool", "ramp": "ale", "shape": {"blob": [[51, 10], [54, 11], [66, 12], [80, 12], [88, 11], [90, 10], [88, 9], [78, 10], [66, 9], [55, 8]]}},
+   {"id": "mug-5", "ramp": "pewter", "shape": {"ellipse": [56, 9, 5, 3]}},
+   {"id": "handle-5", "ramp": "pewter", "shape": {"line": {"pts": [[60, 6], [64, 5], [65, 8], [61, 9]], "width": [1, 1]}}},
+   {"id": "mouth", "ramp": "pewter", "tone": 4, "shape": {"ellipse": [52, 9, 1, 3]}},
+   {"id": "ale", "ramp": "ale", "shape": {"line": {"pts": [[89, 11], [89, 12]], "width": [1, 1]}}}
+  ]
+ }
+}

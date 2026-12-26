@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "brief": "Sunlit Victorian greenhouse with iron ribs, potted ferns and warm lanterns, dusty morning sunbeams falling through the glass onto a stone path",
+  "canvas": {"width": 320, "height": 180},
+  "horizon_y": 118,
+  "time_of_day": "golden",
+  "weather": "dust",
+  "value_planes": {"background": "light", "main_subject": "mid", "foreground": "dark", "accent_color": "gold", "accent_item": "lanterns"},
+  "calm_zone": {"x0": 110, "y0": 30, "x1": 210, "y1": 100},
+  "surfaces": [{"id": "path", "top_y": 118, "x0": 0, "x1": 320}],
+  "elements": [
+    {"id": "sky", "role": "backdrop", "bbox": [0, 0, 320, 180], "depth": 250, "covers_words": ["sunlit", "morning"], "full_bleed": true},
+    {"id": "glass", "role": "backdrop", "bbox": [0, 0, 320, 180], "depth": 200, "covers_words": ["greenhouse", "glass", "through"], "full_bleed": true},
+    {"id": "brick-plinth", "role": "backdrop", "bbox": [0, 104, 320, 124], "depth": 180, "covers_words": ["victorian"], "full_bleed": false},
+    {"id": "ribs", "role": "backdrop", "bbox": [48, 0, 272, 118], "depth": 150, "covers_words": ["iron", "ribs"], "full_bleed": false},
+    {"id": "path", "role": "backdrop", "bbox": [0, 118, 320, 180], "depth": 60, "covers_words": ["stone", "path"], "full_bleed": false},
+    {"id": "lanterns", "role": "prop", "bbox": [60, 56, 260, 96], "depth": 90, "supported_by": "air", "covers_words": ["warm", "lanterns"]},
+    {"id": "fern-far-left", "role": "prop", "bbox": [30, 64, 92, 124], "depth": 120, "supported_by": "path", "covers_words": ["potted", "ferns"]},
+    {"id": "fern-far-right", "role": "prop", "bbox": [236, 68, 292, 124], "depth": 118, "supported_by": "path", "covers_words": ["potted", "ferns"]},
+    {"id": "fern-near", "role": "prop", "bbox": [0, 92, 56, 176], "depth": 10, "supported_by": "path", "covers_words": ["ferns"]}
+  ],
+  "touches": [],
+  "hides": [{"near_item": "fern-near", "far_item": "path", "below_y": 150, "must_stay_visible": [{"name": "path", "bbox": [90, 130, 230, 170]}]}],
+  "groups": [{"name": "focus", "items": ["lanterns", "path"]}],
+  "expressed_words": {"sunlit": "warm low sun through the glass", "morning": "gold low light, long shadows", "dusty": "dust motes in the beams", "sunbeams": "bright shafts from the sky-glass", "falling": "beams slant down to the path", "onto": "beams land on the stone path"}
+}

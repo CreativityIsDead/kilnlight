@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "horizon_y": 120,
+  "canvas_height": 180,
+  "reference_item": "hearth",
+  "entries": [
+    {"id": "hearth", "role": "prop", "real_cm": 200, "foot_y": 120, "target_h_px": 90},
+    {"id": "fire", "role": "prop", "real_cm": 60, "foot_y": 120, "target_h_px": 30},
+    {"id": "lantern-a", "role": "prop", "real_cm": 70, "foot_y": 50, "target_h_px": 40},
+    {"id": "lantern-b", "role": "prop", "real_cm": 70, "foot_y": 50, "target_h_px": 40},
+    {"id": "window", "role": "prop", "real_cm": 120, "foot_y": 84, "target_h_px": 44},
+    {"id": "barrel-b", "role": "prop", "real_cm": 90, "foot_y": 124, "target_h_px": 40},
+    {"id": "table", "role": "prop", "real_cm": 80, "foot_y": 160, "target_h_px": 36},
+    {"id": "mugs", "role": "prop", "real_cm": 14, "foot_y": 124, "target_h_px": 12},
+    {"id": "barrel-near", "role": "prop", "real_cm": 90, "foot_y": 180, "target_h_px": 50}
+  ]
+}

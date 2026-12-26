@@ -1,0 +1,21 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 100,
+  "proportions": [
+   {"name": "fronds", "parts": ["frond-left", "frond-right", "frond-up", "frond-left-low", "frond-right-low"], "h": 56, "w": 100},
+   {"name": "pot", "parts": ["pot", "rim"], "h": 36, "w": 38}],
+  "facts": [
+   {"fact": "a potted fern is a clay pot holding soil, with arching fronds that spread from one crown", "source": "own knowledge"}]},
+ "traits": [{"name": "arching fronds", "parts": ["frond-left", "frond-right", "frond-up"]}, {"name": "clay pot", "parts": ["pot", "rim"]}],
+ "source": {"kind": "drawing", "grid": 48, "parts": [
+  {"id": "pot", "ramp": "clay", "tone": 1, "shape": {"poly": [[-9, 34], [9, 34], [7, 47], [-7, 47]]}},
+  {"id": "rim", "ramp": "clay", "tone": 2, "shape": {"poly": [[-11, 30], [11, 30], [11, 35], [-11, 35]]}},
+  {"id": "soil", "ramp": "soil", "shape": {"ellipse": [0, 31, 9, 2]}},
+  {"id": "frond-left-low", "ramp": "fern", "tone": 1, "shape": {"blob": [[-2, 31], [-10, 27], [-19, 24], [-24, 26], [-18, 29], [-10, 33], [-3, 35]]}},
+  {"id": "frond-right-low", "ramp": "fern", "tone": 1, "shape": {"blob": [[2, 31], [10, 27], [19, 24], [24, 26], [18, 29], [10, 33], [3, 35]]}},
+  {"id": "frond-left", "ramp": "fern", "tone": 2, "shape": {"blob": [[-1, 29], [-6, 19], [-13, 12], [-21, 10], [-15, 16], [-9, 23], [-3, 31]]}},
+  {"id": "frond-right", "ramp": "fern", "tone": 2, "shape": {"blob": [[1, 29], [6, 19], [13, 12], [21, 10], [15, 16], [9, 23], [3, 31]]}},
+  {"id": "frond-up", "ramp": "fern", "tone": 3, "shape": {"blob": [[-1, 31], [-3, 16], [0, 8], [3, 16], [1, 31]]}},
+  {"id": "vein-left", "ramp": "fern", "tone": 4, "shape": {"line": {"pts": [[-2, 28], [-11, 15]], "width": [1, 1]}}},
+  {"id": "vein-right", "ramp": "fern", "tone": 4, "shape": {"line": {"pts": [[2, 28], [11, 15]], "width": [1, 1]}}}
+ ]}
+}

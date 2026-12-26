@@ -126,6 +126,8 @@ Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `
 
 Base templates: `blueprint new --template dusk-coast` is a 320 by 180 coast backdrop (sky, far coast, sea). `blank` is 64 by 64 with one sky layer. Plan onto these two only. The other templates keep their layers in the scene.
 
+Finished scenes to start from: `studio/scenes/{greenhouse,clocktower,tavern,shrine,alley,library,blank}/`. Copy the whole folder, change `scene.json` or `elements/`, then run `next --scene <copy>/scene.json`. They need no `--base`. `blueprint new --template` still gives the older templates.
+
 `scene check` renders the lit first frame, the same image the preview shows, and reports:
 
 - `items[].status`: `ok`, `missing_layer`, `empty`, `too_small` (under 24 opaque pixels or a bounding box under 8 rows; backdrops exempt), `hidden` (under 40% of its pixels visible, 10% for a backdrop), `missing_traits`, or `unreadable` (the item's luma p90 minus p10 is under 16; backdrops exempt).

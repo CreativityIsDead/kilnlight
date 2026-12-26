@@ -1,0 +1,58 @@
+{
+ "schema": 1,
+ "title": "Quiet stone shrine at dawn",
+ "brief": "Quiet stone shrine at dawn under a pale sky, a lit lantern beside its mossy steps and a dark frame of pine branches in the foreground",
+ "beat": "The lantern is lit before anyone climbs the steps.",
+ "expressed": {
+  "quiet": "no figure, still air",
+  "beside": "the lantern stands at the foot of the steps",
+  "foreground": "the pine frame is the nearest layer",
+  "frame": "two dark pine branch groups, left and top right",
+  "dark": "the frame and the shrine's shadowed doorway are the darkest things"
+ },
+ "look": {
+  "canvas": [320, 180],
+  "seed": 7,
+  "light": "#ffd8a8",
+  "shade": "#2a2e4c",
+  "unity": 25,
+  "materials": {
+   "dawn": {"colors": ["#b8a8c8", "#ccb8c8", "#e0c8c8", "#ecd4c4", "#f4e0cc", "#f8e8d4"]},
+   "pine": {"colors": ["#1a2a1e", "#22372a", "#2c4634"]},
+   "moss": {"colors": ["#3e5e34", "#557a40", "#6a8a48"]},
+   "stone": {"colors": ["#4a4a58", "#60606e", "#787886", "#8e8e9a"]},
+   "wood": {"colors": ["#3a2a22", "#4e3a2c"]},
+   "paper": {"colors": ["#ffb050"], "glow": true}
+  },
+  "lighting": {
+   "recipe": "dusk",
+   "ambient": 150,
+   "bands": 3,
+   "key": {"direction": [-1, 1, 1], "color": "#ffc8a0", "intensity": 120},
+   "points": [{"x": 110, "y": 122, "height": 20, "radius": 90, "color": "#ffb050", "intensity": 240}],
+   "haze": {"enabled": true, "color": "#e8d8cc", "near": 60, "far": 240, "max_strength": 100},
+   "shadows": {"enabled": true},
+   "bloom": {"enabled": true, "radius": 4, "intensity": 128, "bands": 3, "threshold": 60}
+  }
+ },
+ "items": [
+  {"id": "sky", "subject": "pale dawn sky", "role": "backdrop", "plane": "sky_backdrop",
+   "source": {"kind": "sky", "ramp": "dawn", "bands": 6, "horizon": 112, "stars": 0, "clouds": 3}},
+  {"id": "hills", "subject": "far pine hills", "role": "backdrop", "plane": "far_silhouette", "depth": 230,
+   "source": {"kind": "skyline", "ramp": "pine", "style": "hills", "min_h": 86, "max_h": 98}},
+  {"id": "ground", "subject": "mossy ground", "role": "backdrop", "plane": "far_silhouette", "depth": 220,
+   "source": {"kind": "ground", "ramp": "moss", "style": "grass", "rect": [0, 108, 320, 72]}},
+  {"id": "courtyard", "subject": "stone courtyard", "role": "backdrop", "plane": "far_silhouette", "depth": 215,
+   "source": {"kind": "ground", "ramp": "stone", "style": "paved", "rect": [0, 158, 320, 22]}},
+  {"id": "hedge", "subject": "dark pine hedge behind the lantern", "role": "backdrop", "plane": "mid_architecture", "depth": 150,
+   "source": {"kind": "ground", "ramp": "pine", "style": "grass", "rect": [90, 112, 40, 36]}},
+  {"id": "shrine", "subject": "stone shrine with mossy steps", "role": "prop", "plane": "mid_architecture", "depth": 90,
+   "at": [186, 130], "h": 88, "real_cm": 250, "on": "ground"},
+  {"id": "lantern", "subject": "lit lantern", "role": "prop", "plane": "mid_props", "depth": 60,
+   "at": [110, 148], "h": 44, "real_cm": 100, "on": "ground", "flags": {"is_emissive": true, "casts_shadow": false}},
+  {"id": "pine_left", "subject": "dark pine branches, left", "role": "prop", "plane": "foreground_frame", "depth": 0,
+   "at": [28, 179], "h": 180, "real_cm": 600, "on": "ground"},
+  {"id": "pine_right", "subject": "dark pine branches, right", "role": "prop", "plane": "foreground_frame", "depth": 0,
+   "at": [304, 179], "h": 110, "real_cm": 250, "on": "air"}
+ ]
+}

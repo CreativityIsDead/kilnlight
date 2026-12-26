@@ -1,0 +1,15 @@
+{
+ "research": {"view": "front", "plan": "none", "aspect": 67,
+  "proportions": [{"name": "railing", "parts": ["post-left", "post-right", "top-rail", "bar"], "h": 100, "w": 100}],
+  "facts": [{"fact": "an iron railing is a row of straight upright bars between two posts, with a top rail and a foot rail", "source": "own knowledge"}]},
+ "traits": [{"name": "iron bars", "parts": ["bar"]}, {"name": "top rail", "parts": ["top-rail"]}, {"name": "two posts", "parts": ["post-left", "post-right"]}],
+ "source": {"kind": "drawing", "grid": 60, "outline": true, "parts": [
+  {"id": "post-left", "ramp": "iron", "shape": {"poly": [[-29, 2], [-25, 2], [-25, 60], [-29, 60]]}, "tone": 2},
+  {"id": "post-right", "ramp": "iron", "shape": {"poly": [[24, 2], [28, 2], [28, 60], [24, 60]]}, "tone": 2},
+  {"id": "top-rail", "ramp": "iron", "shape": {"poly": [[-30, 2], [29, 2], [29, 6], [-30, 6]]}, "tone": 4},
+  {"id": "finial-left", "ramp": "iron", "shape": {"poly": [[-28, -4], [-26, -4], [-27, 2], [-28, 2]]}, "tone": 4},
+  {"id": "finial-right", "ramp": "iron", "shape": {"poly": [[25, -4], [27, -4], [26, 2], [25, 2]]}, "tone": 4},
+  {"id": "foot-rail", "ramp": "iron", "shape": {"poly": [[-30, 52], [29, 52], [29, 55], [-30, 55]]}, "tone": 3},
+  {"id": "bar", "ramp": "iron", "shape": {"line": {"pts": [[-16, 8], [-16, 51]], "width": [1, 1]}}, "repeat": [5, 9, 0], "tone": 3}
+ ]}
+}
