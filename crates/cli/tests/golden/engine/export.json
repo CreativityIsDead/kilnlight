@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "tool": "kilnlight 0.1.0",
+  "tool": "kilnlight 0.3.1",
   "frame_width": 12,
   "frame_height": 12,
   "scale": 2,
