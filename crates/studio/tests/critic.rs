@@ -72,16 +72,14 @@ fn built_blank(dir: &Path) -> (PathBuf, PathBuf) {
 
 fn write_report(path: &Path, iter: u8, score: u8, patches: Vec<PatchOp>) {
     let mut notes = BTreeMap::new();
-    if score < 4 || score >= 4 {
-        for axis in [
-            "value_hierarchy",
-            "focal_readability",
-            "lighting_consistency",
-            "pixel_craft",
-            "prompt_fidelity",
-        ] {
-            notes.insert(axis.into(), "raise contrast".into());
-        }
+    for axis in [
+        "value_hierarchy",
+        "focal_readability",
+        "lighting_consistency",
+        "pixel_craft",
+        "prompt_fidelity",
+    ] {
+        notes.insert(axis.into(), "raise contrast".into());
     }
     let report = CriticReport {
         schema: CRITIC_SCHEMA,
