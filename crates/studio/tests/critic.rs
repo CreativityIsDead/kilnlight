@@ -54,6 +54,7 @@ fn empty_state() -> State {
     State {
         max_iterations: 3,
         min_score: 4,
+        patience: 2,
         history: vec![],
         best: None,
         malformed: 0,
@@ -110,6 +111,7 @@ fn decide_table() {
     assert_eq!(max.verdict, Verdict::StopMaxIter);
 
     let mut state = empty_state();
+    state.patience = 1;
     state.history.push(entry(1, 1, 0, 4));
     let stall = decide(&state, &entry(2, 2, 0, 3));
     assert_eq!(stall.verdict, Verdict::StopNoProgress);
@@ -126,6 +128,44 @@ fn decide_table() {
 
     let dirty = [entry(1, 1, 3, 5), entry(2, 2, 1, 2), entry(3, 3, 1, 4)];
     assert_eq!(best_iter(&dirty), Some(3));
+}
+
+#[test]
+fn stops_after_two_rounds_without_progress() {
+    let mut state = empty_state();
+    state.max_iterations = 5;
+    state.history.push(entry(1, 1, 0, 4));
+    let second = decide(&state, &entry(2, 2, 0, 3));
+    assert_eq!(second.verdict, Verdict::Repair);
+    assert!(second.reasons.iter().any(|r| r.contains("--iter 1")), "{second:?}");
+
+    state.history.push(entry(2, 2, 0, 3));
+    let third = decide(&state, &entry(3, 3, 0, 3));
+    assert_eq!(third.verdict, Verdict::StopNoProgress);
+    assert_eq!(third.restore, Some(1));
+}
+
+#[test]
+fn raising_a_low_axis_counts_as_progress() {
+    let scored = |iter: u8, value_hierarchy: u8, focal_readability: u8| {
+        let mut e = entry(iter, u64::from(iter), 0, 3);
+        e.scores.value_hierarchy = value_hierarchy;
+        e.scores.focal_readability = focal_readability;
+        e.composite = e.scores.composite();
+        e
+    };
+    let mut state = empty_state();
+    state.max_iterations = 5;
+    state.patience = 1;
+    state.history.push(scored(1, 2, 5));
+    assert_eq!(decide(&state, &scored(2, 3, 3)).verdict, Verdict::Repair);
+}
+
+#[test]
+fn state_without_patience_loads_as_two() {
+    let text = r#"{"max_iterations":3,"min_score":4,"history":[],"best":null}"#;
+    let state: State = serde_json::from_str(text).unwrap();
+    assert_eq!(state.patience, 2);
 }
 
 #[test]
@@ -226,8 +266,14 @@ fn regression_restores_best() {
 
     write_report(&report, 2, 3, vec![]);
     let g2 = gate(&project, &bp, &report, &state, &snaps).unwrap();
-    assert_eq!(g2["verdict"], "stop_no_progress");
-    assert_eq!(g2["restore"], 1);
+    assert_eq!(g2["verdict"], "repair");
+
+    next.lighting.ambient = next.lighting.ambient.saturating_sub(1);
+    fs::write(&bp, serde_json::to_vec_pretty(&next).unwrap()).unwrap();
+    write_report(&report, 3, 3, vec![]);
+    let g3 = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(g3["verdict"], "stop_max_iter");
+    assert_eq!(g3["restore"], 1);
     restore(&snaps, 1, &project, &bp).unwrap();
     assert_eq!(fs::read(project.join("layers/sky.png")).unwrap(), snap1);
 }

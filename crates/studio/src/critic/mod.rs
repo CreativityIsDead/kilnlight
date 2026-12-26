@@ -238,6 +238,7 @@ pub(crate) fn load_state(path: &Path, bp: &Blueprint) -> Result<State, StudioErr
         return Ok(State {
             max_iterations: max_iterations(bp.quality.max_repair_iterations),
             min_score: bp.quality.min_critic_score,
+            patience: gate::default_patience(),
             history: Vec::new(),
             best: None,
             malformed: 0,

@@ -145,7 +145,7 @@ fn next_leads_from_an_empty_folder_to_done() {
     assert_eq!(v["state"], "repair");
     assert!(v["why"].as_str().unwrap().contains("2 rounds left") && v["why"].as_str().unwrap().contains("Lowest: value_hierarchy (3): the shell"), "{v}");
 
-    // A changed picture needs new eyes and a new report. A worse one ends the loop and brings the best back.
+    // A changed picture needs new eyes and a new report. One worse round does not end the loop.
     edit(&dir.join("scene.json"), |v| v["look"]["lighting"]["ambient"] = 140.into());
     obey(&dir, "preview_stale");
     let second = describe(&dir);
@@ -153,10 +153,19 @@ fn next_leads_from_an_empty_folder_to_done() {
     assert_eq!(state(&dir), "report_missing");
     score(&dir, 2, &second, 2);
     obey(&dir, "gate_missing");
+    assert_eq!(state(&dir), "repair");
+
+    // The third round is the cap: the loop ends and brings the best back.
+    edit(&dir.join("scene.json"), |v| v["look"]["lighting"]["ambient"] = 210.into());
+    obey(&dir, "preview_stale");
+    let third = describe(&dir);
+    assert_eq!(state(&dir), "report_missing");
+    score(&dir, 3, &third, 2);
+    obey(&dir, "gate_missing");
     obey(&dir, "restore");
     obey(&dir, "export_missing");
     let v = next(&dir);
-    assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_no_progress")), "{v}");
+    assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_max_iter")), "{v}");
     assert!(dir.join(v["paths"]["export"].as_str().unwrap()).is_dir());
     let text = kilnlight_studio::next::text(&v);
     assert!(text.starts_with("DONE\n") && text.contains("out/preview/flat.png"), "{text}");

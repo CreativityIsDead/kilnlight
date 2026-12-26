@@ -6,10 +6,17 @@ use serde::{Deserialize, Serialize};
 pub struct State {
     pub max_iterations: u8,
     pub min_score: u8,
+    /// Rounds in a row without progress before the loop stops.
+    #[serde(default = "default_patience")]
+    pub patience: u8,
     pub history: Vec<Entry>,
     pub best: Option<u8>,
     #[serde(default)]
     pub malformed: u8,
+}
+
+pub(crate) fn default_patience() -> u8 {
+    2
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +83,39 @@ fn strictly_better(cur: &Entry, best: &Entry) -> bool {
         || (cur.lint_errors == best.lint_errors && cur.composite > best.composite)
 }
 
+/// Rounds without progress at the end of `history`. A round makes progress when it beats the best before it,
+/// or when it raises an axis that never scored above 2.
+fn idle_rounds(history: &[Entry]) -> u8 {
+    let mut idle = 0u8;
+    for n in 1..history.len() {
+        let (before, cur) = (&history[..n], &history[n]);
+        let best = best_iter(before);
+        let better = before
+            .iter()
+            .find(|e| Some(e.iter) == best)
+            .is_none_or(|b| strictly_better(cur, b));
+        let raised = cur
+            .scores
+            .each()
+            .into_iter()
+            .enumerate()
+            .any(|(axis, (_, score))| {
+                let top = before
+                    .iter()
+                    .map(|e| e.scores.each()[axis].1)
+                    .max()
+                    .unwrap_or(0);
+                top <= 2 && score > top
+            });
+        idle = if better || raised {
+            0
+        } else {
+            idle.saturating_add(1)
+        };
+    }
+    idle
+}
+
 /// Pure decision table. First matching row wins.
 ///
 /// ```
@@ -83,7 +123,7 @@ fn strictly_better(cur: &Entry, best: &Entry) -> bool {
 /// use kilnlight_studio::critic::report::Scores;
 /// let scores = Scores::all(5);
 /// let cur = Entry { iter: 1, blueprint_digest: 1, project_digest: 1, lint_errors: 0, lint_warnings: 0, stray: 0, scores: scores.clone(), composite: scores.composite() };
-/// let state = State { max_iterations: 3, min_score: 4, history: vec![], best: None, malformed: 0 };
+/// let state = State { max_iterations: 3, min_score: 4, patience: 2, history: vec![], best: None, malformed: 0 };
 /// assert_eq!(decide(&state, &cur).verdict, Verdict::Pass);
 /// ```
 pub fn decide(state: &State, cur: &Entry) -> GateOut {
@@ -127,24 +167,25 @@ pub fn decide(state: &State, cur: &Entry) -> GateOut {
             iterations_left: 0,
         };
     }
-    if cur.iter >= 2 {
-        let best_entry = history.iter().find(|e| e.iter == best).unwrap_or(cur);
-        if best_entry.iter != cur.iter && !strictly_better(cur, best_entry) {
-            return GateOut {
-                verdict: Verdict::StopNoProgress,
-                reasons: vec![
-                    "current render is not strictly better than the best snapshot".into(),
-                ],
-                restore: restore(best, cur.iter),
-                best,
-                iterations_left: left,
-            };
-        }
+    let idle = idle_rounds(&history);
+    if idle >= state.patience.max(1) {
+        return GateOut {
+            verdict: Verdict::StopNoProgress,
+            reasons: vec![format!("{idle} rounds in a row without progress")],
+            restore: restore(best, cur.iter),
+            best,
+            iterations_left: left,
+        };
     }
+    let fall_back = (best != cur.iter).then(|| {
+        format!("round {best} is still the best: start again from it with `critic restore --iter {best}`")
+    });
     if cur.lint_errors > 0 {
         return GateOut {
             verdict: Verdict::RepairLint,
-            reasons: vec![format!("{} lint errors", cur.lint_errors)],
+            reasons: std::iter::once(format!("{} lint errors", cur.lint_errors))
+                .chain(fall_back)
+                .collect(),
             restore: None,
             best,
             iterations_left: left,
@@ -152,7 +193,9 @@ pub fn decide(state: &State, cur: &Entry) -> GateOut {
     }
     GateOut {
         verdict: Verdict::Repair,
-        reasons: vec!["scores below the minimum".into()],
+        reasons: std::iter::once("scores below the minimum".to_string())
+            .chain(fall_back)
+            .collect(),
         restore: None,
         best,
         iterations_left: left,
