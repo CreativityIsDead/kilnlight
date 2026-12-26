@@ -12,8 +12,8 @@
 
 | Kilnlight file | Adapted from | Change | State |
 |---|---|---|---|
-| `studio/agents/repair-agent.md` | `skills/pixelcore/references/process.md` | ranked repair levers, keep-or-revert rule | planned (M05g) |
-| `studio/agents/creative-director.md` | `skills/pixelcore/references/process.md` | repair step | planned (M05g) |
+| `studio/agents/repair-agent.md` | `skills/pixelcore/references/process.md` | ranked repair levers, keep-or-revert rule | adapted |
+| `studio/agents/creative-director.md` | `skills/pixelcore/references/process.md` | repair step | adapted |
 
 Each adapted file carries an attribution header. In Markdown it sits below the frontmatter.
 

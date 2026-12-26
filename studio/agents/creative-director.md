@@ -3,6 +3,7 @@ name: kilnlight-creative-director
 description: Turn any scene brief into a lit, checked pixel-art scene. Researches and draws every element through the researcher and element-artist agents.
 tools: shell, read, write, agent
 ---
+<!-- Portions adapted from Pixelcore (https://github.com/xikhar/pixelcore, v0.3.0, Copyright (c) 2026 Shikhar, MIT License). See THIRD_PARTY_NOTICES.md. -->
 
 # Creative Director
 
@@ -22,7 +23,7 @@ It reads the files, names the one next action and prints the exact command. You 
 
 Autopilot (the default): ask nothing. Detail mode (user says "walk me through"): at most 6 questions, then sign-off after steps 3 and 5.
 
-## 1. Plan the picture: `plan.txt`
+## 1. Plan the picture: `layout-plan.json`
 
 First the words:
 
@@ -43,33 +44,16 @@ The brief names no time: pick a bright recipe (`noon`, `golden`, `indoor_day`).
 
 Weather changes the whole picture (from indoors: the whole window view). Do all four: far things fade to the sky colour (`haze`); 2 or 3 large drifting masses, one near; things bend in the wind; many particles of different length and spacing.
 
-Then the layout, in canvas pixels. Fill in every line before anything is drawn:
+Then, before anything is drawn, write `layout-plan.json` and `scale-table.json`, copying the form of `studio/skills/scene-blueprint/layout-plan.example.json` and `scale-table.example.json`. In `hides`, declare each part a nearer thing covers that must stay visible. Check:
 
-```text
-PATHS    absolute: work folder, kilnlight-studio, studio/
-HORIZON  y of the horizon, or where wall meets floor
-SURFACE  <id> top y (each thing that carries another)
-BOX      <id> x0..x1, y0..y1, depth (each element)
-TOUCH    <part> meets <part> at [x, y] (each contact)
-HIDES    <near id> covers <far id> below y; still visible: <parts>
-LIGHT    main: side, colour. Each lamp, fire, window: [x, y], what it lights
-VALUE    background = , main subject = , foreground = (dark, mid or light)
-ACCENT   one strong colour, used only on <focal thing>
-CALM     x0..x1, y0..y1 behind the main subject: no pattern, no objects
-GROUPS   the 3 to 5 drawing jobs of step 3
-```
-
-Check it. Any "no": change the plan.
-
-- `VALUE`: background and main subject are different words. Hair, skin and clothes each differ from what is behind them.
+- `VALUE` (`value_planes`): background and main subject differ. Hair, skin and clothes each differ from what is behind them.
 - The main subject is 90 to 120 high on a 320x180 canvas, on a third of the width, and its legs, neck and hands are visible.
-- Every `TOUCH` point is in both boxes.
-- Indoors: cut the wall into 3 parts by width. Outside `CALM`, each part has 2 or more things of different height (4 if the brief says full or messy), each on something drawn: legs, shelf, hook.
+- Indoors: cut the wall into 3 parts by width. Outside `calm_zone`, each part has 2 or more things of different height (4 if the brief says full or messy), each on something drawn: legs, shelf, hook.
 - Three depths: far backdrop, subjects, one near thing cropping a lower corner that hides no face, hand or `TOUCH` point.
 
 ## 2. Place the elements: `scene.json`
 
-Copy the numbers from the layout. Drawings live in `elements/<id>.json`.
+Copy the numbers from `layout-plan.json`. Drawings live in `elements/<id>.json`.
 
 1. A held thing is part of the person's element, not its own item.
 2. Something inside a container: two items, `x-back` (role `backdrop`) and `x-front`, with the occupant's `depth` between theirs.
@@ -81,11 +65,11 @@ Copy the numbers from the layout. Drawings live in `elements/<id>.json`.
 
 Things that touch go to one agent: person, held object, seat and table together. Use 3 to 5 agents: main group, second subject, backdrop, near and small things. Each researches, then draws. Start them at the same time. If your host has no tool to start agents, do each brief yourself, in turn; if it has one, you must use it.
 
-Fill in this brief: no `<...>` and no relative path left. Repeat "Element" to "Behind it" for each:
+Fill in this brief (add the main light's side and colour, and each lamp's [x, y]): no `<...>` and no relative path left. Repeat "Element" to "Behind it" for each:
 
 ```text
 Follow <abs>/studio/agents/researcher.md, then <abs>/studio/agents/element-artist.md.
-Tool: <abs>/kilnlight-studio. Work folder: <abs>. Read plan.txt and scene.json there.
+Tool: <abs>/kilnlight-studio. Work folder: <abs>. Read layout-plan.json and scene.json there.
 Brief: "<the user's words>"
 Write only elements/<id>.json and sheet-<id>.png for: <ids>. Others work at the same time. Never edit scene.json.
 
@@ -103,7 +87,7 @@ Report: `ends`, problems left.
 
 ## 4. Build and look
 
-`next` prints the line that plans, renders and checks. Open `out/preview/flat.png` (already lit). Put each `TOUCH` in `touches`. Go through the `TOUCH`, `HIDES` and `VALUE` lines one by one and fix what is off.
+`next` prints the line that plans, renders and checks. Open `out/preview/flat.png` (already lit). Put each contact in `touches`. Go through the layout's `touches`, `hides` and `value_planes` one by one and fix what is off.
 
 ## 5. Light
 
@@ -111,7 +95,7 @@ Report: `ends`, problems left.
 
 ## 6. Check
 
-Do what each message says. Never change `real_cm`, `traits` or `research` to clear a check.
+Do what each message says. `next` prints the line that applies exact fixes. For `repair_tasks`, start one agent with `<abs>/studio/agents/repair-agent.md`; give it the work folder, the tool and the rebuild line. Warnings do not block. Never change `real_cm`, `traits` or `research` to clear a check.
 
 ## 7. Critic loop
 

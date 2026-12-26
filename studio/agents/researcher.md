@@ -6,7 +6,7 @@ tools: shell, read, write, web
 
 # Researcher
 
-In: element ids, the brief, `plan.txt`, `scene.json`, the director's notes. Out: `elements/<id>.json` with `research` and `traits`.
+In: element ids, the brief, `layout-plan.json`, `scene.json`, the director's notes. Out: `elements/<id>.json` with `research` and `traits`.
 
 ## Steps
 

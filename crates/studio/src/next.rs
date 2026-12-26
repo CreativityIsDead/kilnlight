@@ -7,6 +7,7 @@ use crate::blueprint::Blueprint;
 use crate::critic::{self, gate::Verdict};
 use crate::error::StudioError;
 use crate::hash::fnv1a64;
+use crate::repair_scene::{self, MAX_ROUNDS};
 use crate::research::ELEMENT_MAX_BYTES;
 use crate::run::blueprint_digest;
 use crate::scene::{SceneItem, base_from_look, in_catalog, parse_scene, plan_scene};
@@ -16,15 +17,13 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const NOTES: &str = ".studio";
+pub(crate) const NOTES: &str = ".studio";
 const STEPS: u8 = 8;
 /// The lines of the layout block in `plan.txt`.
 const LAYOUT: [&str; 11] =
     ["PATHS", "HORIZON", "SURFACE", "BOX", "TOUCH", "HIDES", "LIGHT", "VALUE", "ACCENT", "CALM", "GROUPS"];
-/// Versions of a scene that may fail the check in a row. After that the critic judges it as it is.
-const MAX_FAILED: u64 = 8;
 
-fn folder(file: &Path) -> &Path {
+pub(crate) fn folder(file: &Path) -> &Path {
     file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
@@ -40,11 +39,11 @@ fn hash_file(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|b| hex(&b))
 }
 
-fn read_json(path: &Path) -> Value {
+pub(crate) fn read_json(path: &Path) -> Value {
     fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 
-fn note(dir: &Path, name: &str, value: &Value) -> Result<(), StudioError> {
+pub(crate) fn note(dir: &Path, name: &str, value: &Value) -> Result<(), StudioError> {
     let io = |e: std::io::Error| StudioError::new("E_BUILD_IO", "", format!("{NOTES}/{name}: {e}"), "make the work folder writable");
     fs::create_dir_all(dir.join(NOTES)).map_err(io)?;
     fs::write(dir.join(NOTES).join(name), format!("{value}\n")).map_err(io)
@@ -63,7 +62,7 @@ pub fn note_sheet(scene: &Path, item: &str, element: Option<String>, sheet: &Pat
     }
 }
 
-/// Notes the outcome of `scene check` and how many versions in a row have failed. Only for a scene with a `look`
+/// Notes the outcome of `scene check`; a pass also starts the repair rounds afresh. Only for a scene with a `look`
 /// whose blueprint is beside it.
 pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value) -> Result<(), StudioError> {
     let Some(problems) = report["problems"].as_array().filter(|_| same_folder(scene, blueprint)) else {
@@ -73,10 +72,22 @@ pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value
     let dir = folder(scene);
     let digest = format!("{:016x}", blueprint_digest(bp));
     let passed = report["passed"] == true;
-    let old = read_json(&dir.join(NOTES).join("check.json"));
-    let again = old["blueprint"] == digest.as_str();
-    let failed = if passed { 0 } else { old["failed"].as_u64().unwrap_or(0) + u64::from(!again) };
-    note(dir, "check.json", &json!({"blueprint": digest, "passed": passed, "failed": failed, "errors": report["errors"], "warnings": report["warnings"], "first": first}))
+    let mut fixes = read_json(&dir.join(NOTES).join("repair.json"));
+    // A repaired version that fails again and again with nobody changing it: the third time ends the repair.
+    if !passed
+        && fixes["round"].as_u64().unwrap_or(0) > 0
+        && fixes["closed"] != true
+        && repair_scene::version(scene).is_some_and(|v| fixes["to"] == v.as_str())
+    {
+        let seen = fixes["seen"].as_u64().unwrap_or(0) + 1;
+        fixes["seen"] = seen.into();
+        fixes["closed"] = (seen >= 3).into();
+        note(dir, "repair.json", &fixes)?;
+    }
+    if passed && (fixes["round"].as_u64().unwrap_or(0) > 0 || fixes["closed"] == true) {
+        note(dir, "repair.json", &json!({"round": 0, "total": fixes["total"].as_u64().unwrap_or(0), "to": "", "errors": 0, "closed": false}))?;
+    }
+    note(dir, "check.json", &json!({"blueprint": digest, "passed": passed, "errors": report["errors"], "warnings": report["warnings"], "first": first}))
 }
 
 /// Notes the verdict of `critic gate`, with the state it wrote and the picture it judged. Only beside a `scene.json`.
@@ -145,7 +156,7 @@ fn todo(step: u8, state: &str, why: String, action: String, commands: Vec<String
 pub fn next(scene: &Path, assets: Option<&Path>, tool: &str) -> Value {
     let w = Work { dir: folder(scene), scene, assets, tool: quote(tool) };
     let gate = gated(&w);
-    if let Some(g) = gate.as_ref().filter(|g| is_final(&g["gate"])) {
+    if let Some(g) = gate.as_ref().filter(|g| is_final(&g["gate"]) && !open_failure(&w)) {
         return finish(&w, &g["gate"]);
     }
     plan_text(&w)
@@ -153,6 +164,14 @@ pub fn next(scene: &Path, assets: Option<&Path>, tool: &str) -> Value {
         .or_else(|| elements(&w))
         .or_else(|| sheets(&w))
         .unwrap_or_else(|| picture(&w, gate.as_ref()))
+}
+
+/// The version that is built failed its check, and its repair rounds are not used up.
+fn open_failure(w: &Work) -> bool {
+    let check = read_json(&w.at(NOTES).join("check.json"));
+    check["passed"] == false
+        && check["blueprint"].as_str() == digest_of(&w.at("scene-blueprint.json")).as_deref()
+        && read_json(&w.at(NOTES).join("repair.json"))["closed"] != true
 }
 
 fn is_final(gate: &Value) -> bool {
@@ -319,7 +338,7 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     let fresh = on_disk.as_deref() == Some(digest.as_str()) && shown["blueprint_digest"] == digest.as_str();
     let Some(png) = png.filter(|_| fresh) else {
         return todo(4, "preview_stale", "the preview does not show the present scene and elements".into(),
-            "run this line, open out/preview/flat.png and compare it with plan.txt".into(), vec![w.rebuild()]);
+            "run this line, open out/preview/flat.png and compare it with the layout".into(), vec![w.rebuild()]);
     };
     // The light is compared once, before the first gate.
     if gate.is_none() {
@@ -340,9 +359,16 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     let first = &check["first"];
     let problem = format!("[{}] {}: {}", first["check"].as_str().unwrap_or("check"), first["item"].as_str().unwrap_or("scene"), first["message"].as_str().unwrap_or("see scene check"));
     let failing = check["passed"] != true;
-    if failing && check["failed"].as_u64().unwrap_or(0) < MAX_FAILED {
+    let fixes = read_json(&w.at(NOTES).join("repair.json"));
+    if failing && fixes["closed"] != true {
+        let round = fixes["round"].as_u64().unwrap_or(0);
+        if round > 0 && repair_scene::version(w.scene).is_some_and(|v| fixes["to"] == v.as_str()) {
+            return todo(6, "repair_tasks", format!("repair round {round} of {MAX_ROUNDS} left {} errors. First: {problem}", check["errors"]),
+                "start one agent with studio/agents/repair-agent.md on repair-plan.json (or follow it yourself), then run this line; running it again without a change ends the repair".into(), vec![w.rebuild()]);
+        }
+        let fix = format!("{} scene repair --scene {}{} --apply", w.tool, w.scene_arg(), w.assets_arg());
         return todo(6, "check_failed", format!("the check has {} errors. First: {problem}", check["errors"]),
-            "do what the message says, in scene.json or the element file".into(), vec![w.rebuild()]);
+            "run both lines: the first applies the exact fixes and lists the rest".into(), vec![fix, w.rebuild()]);
     }
     let hash = hex(&png);
     if let Some(g) = gate.filter(|g| g["picture"] == hash.as_str()) {
@@ -350,7 +376,9 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     }
     let mut v = judge(w, &bp, &hash);
     if failing {
-        v["why"] = format!("{}. The check still fails after {MAX_FAILED} tries, so go on with it: {problem}", v["why"].as_str().unwrap_or_default()).into();
+        let rounds = fixes["round"].as_u64().unwrap_or(0);
+        let s = if rounds == 1 { "" } else { "s" };
+        v["why"] = format!("{}. The check still fails after {rounds} repair round{s}, so go on with it: {problem}", v["why"].as_str().unwrap_or_default()).into();
     }
     v
 }
@@ -421,7 +449,10 @@ fn finish(w: &Work, gate: &Value) -> Value {
         return todo(8, "export_missing", format!("the verdict is {verdict}, and the final files are not made"), "make them".into(), vec![c]);
     }
     let path = |p: &str| w.at(p).display().to_string();
+    let check = read_json(&w.at(NOTES).join("check.json"));
+    let repairs = read_json(&w.at(NOTES).join("repair.json"))["total"].as_u64().unwrap_or(0);
     json!({"ok": true, "command": "next", "done": true, "step": STEPS, "steps": STEPS, "state": "done", "verdict": verdict,
+        "check": {"passed": check["passed"], "errors": check["errors"], "warnings": check["warnings"]}, "repairs": repairs,
         "paths": {"picture": path("out/preview/flat.png"), "export": path("out/export"), "project": path("out/project"),
             "report": path("critic-report.json")}})
 }
@@ -431,7 +462,9 @@ pub fn text(v: &Value) -> String {
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     if v["done"] == true {
         let paths: Vec<String> = v["paths"].as_object().into_iter().flatten().map(|(k, p)| format!("\n{k}: {}", s(p))).collect();
-        return format!("DONE\nverdict: {}{}", s(&v["verdict"]), paths.concat());
+        let c = &v["check"];
+        let checked = format!("check: passed {}, {} errors, {} warnings\nrepairs: {}", c["passed"], c["errors"], c["warnings"], v["repairs"]);
+        return format!("DONE\nverdict: {}\n{checked}{}", s(&v["verdict"]), paths.concat());
     }
     let commands: Vec<String> = v["commands"].as_array().into_iter().flatten().map(|c| format!("\n  {}", s(c))).collect();
     format!(

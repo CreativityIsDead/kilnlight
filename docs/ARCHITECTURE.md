@@ -106,6 +106,25 @@ regions }], summary: { errors, warnings, infos, ok } }`. Every check is always l
 (ADR 0006). The generated contract is [`schemas/lint.v1.schema.json`](../schemas/lint.v1.schema.json); see
 [`docs/LINT.md`](LINT.md).
 
+## Severity
+`scene check` grades each problem of a scene with a `look` as a warning or an error. Near misses of a limit warn;
+structural faults are always errors. The scene passes when it has no errors, and warnings are still listed, errors
+first. Scenes without a `look` have no severity and keep their earlier status, tone and brief failures.
+
+## Plan-check
+`kilnlight-studio scene plan-check --layout layout-plan.json --scale scale-table.json` finds faults of a layout before
+anything is drawn. The layout holds the drawn boxes, depths, contacts, hidden parts, calm zone and covered words; the
+scale table holds true sizes against one reference item. The two are joined by element id, and `next` runs the check
+whenever `layout-plan.json` exists. It trusts the declared boxes, so a wrong box is only caught later by `scene check`.
+
+## Repair
+`kilnlight-studio scene repair --scene scene.json [--assets <dir>] [--apply]` works on a failed check of a scene with a
+`look`. It tries the exact fixes the check spells out, one at a time, keeps only those that lower the number of errors,
+and lists the rest in `repair-plan.json` as agent tasks. A later round that does not lower the count puts the better
+version back. After three rounds, or at the third failed check of a repaired version that nobody changed, the loop
+closes and the critic goes on with the failure named. Without `--apply`
+the scene and repair records are not changed.
+
 ## Agent interface
 Typed ops with JSON Schemas first. `kilnlight-mcp` (stdio) calls the CLI library's command functions; tool inputs
 are generated from the same Rust types as the published schemas; all paths are confined to `--root` (ADR 0007,

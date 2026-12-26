@@ -41,6 +41,7 @@ commands:
   scene sheet --scene <s.json> --item <id> --out <png>   (one element with its problems; needs a look, no blueprint)
   scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
   scene plan-check --layout <layout-plan.json> --scale <scale-table.json>   (faults of the layout, before drawing)
+  scene repair --scene <s.json> [--assets <dir>] [--apply]   (applies the exact fixes of a failed check, lists the rest)
   scene validate --scene <s.json> [--item <id>]   (every fault of the scene and element files at once, no drawing)
   scene schema
   scene bodies   (every body plan with its joints, part ids, ramps and variants)
@@ -193,6 +194,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "scene plan-check",
         "kilnlight-studio scene plan-check --layout layout-plan.json --scale scale-table.json\nkilnlight-studio --json scene plan-check --layout layout-plan.json --scale scale-table.json",
+    ),
+    (
+        "scene repair",
+        "kilnlight-studio scene repair --scene scene.json\nkilnlight-studio scene repair --scene scene.json --apply",
     ),
     (
         "scene validate",
@@ -532,10 +537,16 @@ fn critic_cmd(args: &[String]) -> Result<Value, Fail> {
 fn scene_cmd(args: &[String]) -> Result<Value, Fail> {
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err(Fail::Usage(
-            "scene needs plan, sheet, check, plan-check, validate, bodies or schema".into(),
+            "scene needs plan, sheet, check, plan-check, repair, validate, bodies or schema".into(),
         ));
     };
     match cmd {
+        "repair" => {
+            let path = Path::new(need(args, "--scene")?);
+            let assets = flag(args, "--assets").map(Path::new);
+            let apply = args.iter().any(|a| a == "--apply");
+            kilnlight_studio::repair_scene::repair(path, assets, apply).map_err(Fail::Studio)
+        }
         "plan-check" => {
             let layout = Path::new(need(args, "--layout")?);
             let scale = Path::new(need(args, "--scale")?);

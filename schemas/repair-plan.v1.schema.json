@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepairPlan",
+  "description": "What `scene repair` writes to `repair-plan.json`.",
+  "type": "object",
+  "properties": {
+    "agent_tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Task"
+      }
+    },
+    "attempt": {
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
+    },
+    "auto_applied": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Applied"
+      }
+    },
+    "max_attempts": {
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "source_blueprint_digest": {
+      "type": "string"
+    },
+    "warnings_ignored": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Ignored"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "attempt",
+    "max_attempts",
+    "source_blueprint_digest",
+    "auto_applied",
+    "agent_tasks",
+    "warnings_ignored"
+  ],
+  "$defs": {
+    "Applied": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "new_value": true,
+        "old_value": true,
+        "target_file": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "check",
+        "item",
+        "target_file",
+        "field",
+        "old_value",
+        "new_value"
+      ]
+    },
+    "Ignored": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "check",
+        "item",
+        "message"
+      ]
+    },
+    "Kind": {
+      "type": "string",
+      "enum": [
+        "backdrop_coverage",
+        "brief_coverage",
+        "redraw_contact",
+        "redraw_element",
+        "relight"
+      ]
+    },
+    "Lever": {
+      "type": "string",
+      "enum": [
+        "figures",
+        "cloth",
+        "focal",
+        "plain",
+        "light",
+        "framing"
+      ]
+    },
+    "Task": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "message": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "suggested_lever": {
+          "$ref": "#/$defs/Lever"
+        },
+        "target_file": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "priority",
+        "check",
+        "item",
+        "target_file",
+        "message",
+        "suggested_lever"
+      ]
+    }
+  }
+}

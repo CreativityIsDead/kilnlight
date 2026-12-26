@@ -163,7 +163,7 @@ pub(crate) fn take_aims(
             Some((_, Spot::Wrong(why))) => return Err(bad(&why)),
             Some((on, Spot::Waiting(why))) if spots.is_empty() => {
                 let text = format!(
-                    "{name}: on {on:?} has no place yet, because {why}: add `at` [x, y] from the TOUCH line of plan.txt, which counts until then"
+                    "{name}: on {on:?} has no place yet, because {why}: add `at` [x, y] from the touches of the layout, which counts until then"
                 );
                 waiting.push(problem("reach", &name, "targets", 0, 1, text));
                 continue;

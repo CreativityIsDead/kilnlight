@@ -16,7 +16,7 @@ You see what you meant to draw, even when it is not there. Someone else looks fi
 Open <absolute path of look-N.png>. Read no other file. Say what you see: each thing, what each figure does and with which hand, the place, time of day, weather, where the light comes from. Say "unsure" where you are. Then name the 3 things that look most wrong.
 ```
 
-3. Copy the answers into `stranger.txt`, below the line `PICTURE <hash>` that `next` prints. If your host has no tool to start agents, answer yourself; if it has one, you must use it. Answering yourself, do it before you read the brief or `plan.txt` again.
+3. Copy the answers into `stranger.txt`, below the line `PICTURE <hash>` that `next` prints. If your host has no tool to start agents, answer yourself; if it has one, you must use it. Answering yourself, do it before you read the brief or `layout-plan.json` again.
 4. Compare with the brief, word by word. Whatever was not named, named wrongly or unsure is a fault. List them.
 
 ## 2. Picture checks

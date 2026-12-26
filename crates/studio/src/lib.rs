@@ -14,6 +14,7 @@ mod num;
 pub mod patch;
 pub mod plan_check;
 pub mod quantize;
+pub mod repair_scene;
 pub mod research;
 pub mod rig;
 pub mod run;

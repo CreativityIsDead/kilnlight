@@ -132,7 +132,10 @@ fn next_leads_from_an_empty_folder_to_done() {
     let v = next(&dir);
     assert_eq!(v["state"], "check_failed");
     assert!(v["why"].as_str().unwrap().contains("[scale] lantern: "), "{v}");
-    fs::write(dir.join("scene.json"), good).unwrap();
+    // The printed lines repair it, and the check passes.
+    obey(&dir, "check_failed");
+    picture(&dir);
+    fs::write(dir.join("scene.json"), &good).unwrap();
     obey(&dir, "preview_stale");
 
     let first = describe(&dir);
@@ -167,34 +170,63 @@ fn next_leads_from_an_empty_folder_to_done() {
     let v = next(&dir);
     assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_max_iter")), "{v}");
     assert!(dir.join(v["paths"]["export"].as_str().unwrap()).is_dir());
+    assert_eq!(v["repairs"], 1, "{v}");
+    // A final verdict does not end the work on a version that failed its check. Round 1, the good scene, was restored.
+    fs::write(dir.join("scene.json"), &good).unwrap();
+    let log: Value = serde_json::from_slice(&fs::read(dir.join("out/run-log.json")).unwrap()).unwrap();
+    edit(&dir.join(".studio/check.json"), |v| {
+        v["blueprint"] = log["blueprint_digest"].clone();
+        v["passed"] = false.into();
+    });
+    assert_eq!(state(&dir), "check_failed");
+    edit(&dir.join(".studio/check.json"), |v| v["passed"] = true.into());
     let text = kilnlight_studio::next::text(&v);
     assert!(text.starts_with("DONE\n") && text.contains("out/preview/flat.png"), "{text}");
     fs::remove_dir_all(dir.join("out/export")).unwrap();
     assert_eq!(state(&dir), "export_missing");
 }
 
-/// A check that cannot be satisfied does not hold the work up for ever.
-#[test]
-fn after_eight_failed_versions_the_critic_goes_on() {
-    let dir = scratch("stuck");
+/// The example with a word in the brief that nothing shows, so no patch can fix it; built, not yet checked.
+fn unfixable(name: &str) -> PathBuf {
+    let dir = scratch(name);
     let files = example();
     fs::write(dir.join("plan.txt"), PLAN).unwrap();
     fs::write(dir.join("elements/lantern.json"), &files[1]).unwrap();
     fs::write(dir.join("elements/snail.json"), &files[2]).unwrap();
     fs::write(dir.join("before.png"), "another picture").unwrap();
     fs::write(dir.join("scene.json"), &files[0]).unwrap();
-    edit(&dir.join("scene.json"), |v| v["items"][3]["at"] = json!([4, 166]));
+    edit(&dir.join("scene.json"), |v| v["brief"] = "A snail resting by a paper lantern at night, trumpet".into());
     obey(&dir, "sheets_stale");
-    for n in 1..=8 {
-        edit(&dir.join("scene.json"), |v| v["look"]["seed"] = n.into());
-        obey(&dir, "preview_stale");
-        if n < 8 {
-            assert_eq!(state(&dir), "check_failed");
-        }
+    obey(&dir, "preview_stale");
+    dir
+}
+
+#[test]
+fn rebuilds_without_a_change_end_the_repair() {
+    let dir = unfixable("unchanged");
+    obey(&dir, "check_failed");
+    for _ in 0..2 {
+        assert_eq!(state(&dir), "repair_tasks");
+        obey(&dir, "repair_tasks");
     }
     let v = next(&dir);
-    assert_eq!(v["state"], "stranger_missing");
-    assert!(v["why"].as_str().unwrap().contains("still fails after 8 tries"), "{v}");
+    assert_eq!(v["state"], "stranger_missing", "{v}");
+    assert!(v["why"].as_str().unwrap().contains("still fails after 1 repair round,"), "{v}");
+}
+
+#[test]
+fn after_three_repair_rounds_the_critic_goes_on() {
+    let dir = unfixable("stuck");
+    for n in 1..=3 {
+        obey(&dir, "check_failed");
+        assert_eq!(state(&dir), "repair_tasks");
+        edit(&dir.join("scene.json"), |v| v["look"]["seed"] = (10 + n).into());
+        obey(&dir, "preview_stale");
+    }
+    obey(&dir, "check_failed");
+    let v = next(&dir);
+    assert_eq!(v["state"], "stranger_missing", "{v}");
+    assert!(v["why"].as_str().unwrap().contains("still fails after 3 repair rounds"), "{v}");
 }
 
 #[test]
