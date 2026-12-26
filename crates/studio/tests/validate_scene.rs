@@ -38,6 +38,18 @@ fn a_sound_scene_has_no_faults() {
 }
 
 #[test]
+fn an_element_file_may_hang_cloth_between_the_hands() {
+    let mut e = element();
+    e["research"]["proportions"][0]["parts"] = json!(["silk"]);
+    e["traits"][0]["parts"] = json!(["silk"]);
+    e["source"] = json!({"kind": "drawing", "body": "biped",
+        "parts": [{"id": "silk", "ramp": "rock", "cloth": {"span": ["hand-near", "hand-far"], "drop": 22}}]});
+    let faults = validate_scene(&write("cloth", &scene(), &e), None).unwrap();
+    assert!(faults.iter().all(|f| !f["message"].as_str().unwrap().contains("cloth")), "{faults:#?}");
+    assert!(faults.iter().all(|f| !f["message"].as_str().unwrap().contains("shape")), "{faults:#?}");
+}
+
+#[test]
 fn a_rig_that_is_not_the_body_plans_is_a_fault() {
     let mut e = element();
     e["rig"] = json!({"head": [0, 0]});

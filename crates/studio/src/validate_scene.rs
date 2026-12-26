@@ -267,6 +267,8 @@ fn body_part() -> Value {
     part["properties"]["on"] = json!({"type": "string"});
     part["properties"]["behind"] = json!({"type": ["boolean", "string"]});
     part["properties"]["level"] = json!({"type": "boolean"});
+    // `rig` checks what is inside.
+    part["properties"]["cloth"] = json!({"type": "object"});
     part
 }
 
