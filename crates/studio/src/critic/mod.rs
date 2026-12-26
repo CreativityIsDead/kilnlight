@@ -7,6 +7,7 @@ use crate::blueprint::Blueprint;
 use crate::critic::gate::{Entry, GateOut, State, best_iter, decide, max_iterations};
 use crate::critic::report::{AXES, CRITIC_SCHEMA, CriticReport, MAX_NOTE};
 use crate::error::StudioError;
+use crate::next::quote;
 use crate::patch::{Whitelist, apply_patch};
 use crate::run::{blueprint_digest, project_digest};
 use crate::validate::parse_and_validate;
@@ -36,6 +37,13 @@ pub fn gate(
     snapshots: &Path,
 ) -> Result<Value, StudioError> {
     let bp = parse_and_validate(&fs::read(blueprint).map_err(io_err)?).map_err(first)?;
+    let restore_command = |n: u8| {
+        let q = |p: &Path| quote(&p.display().to_string());
+        format!(
+            "kilnlight-studio critic restore --snapshots {} --iter {n} --project {} --blueprint {}",
+            q(snapshots), q(project), q(blueprint)
+        )
+    };
     let mut state = load_state(state_path, &bp)?;
     state.max_iterations = max_iterations(bp.quality.max_repair_iterations);
     state.min_score = bp.quality.min_critic_score;
@@ -56,7 +64,7 @@ pub fn gate(
                     "restore": state.best.filter(|b| *b != 0),
                     "best": best,
                     "iterations_left": 0,
-                    "next": finish(state.best.filter(|b| *b != 0)),
+                    "next": finish(state.best.filter(|b| *b != 0).map(restore_command)),
                 }));
             }
             return Err(err);
@@ -94,6 +102,8 @@ pub fn gate(
     let snap = snapshots.join(format!("iter_{}", cur.iter));
     keep_replaced(snapshots, &[&snap])?;
     write_snapshot(&snap, blueprint, project)?;
+    // Kept with its round, so a restored round can be shown with its own report.
+    fs::copy(report_path, snap.join("critic-report.json")).map_err(io_err)?;
 
     let mut out = decide(&state, &cur);
     let effect_fails = lighting_effect_failures(&bp, &doc);
@@ -113,6 +123,9 @@ pub fn gate(
         out.reasons
             .push(format!("lint clean with {} warnings", cur.lint_warnings));
     }
+    let short = format!("`critic restore --iter {}`", out.best);
+    let full = format!("`{}`", restore_command(out.best));
+    out.reasons.iter_mut().for_each(|r| *r = r.replace(&short, &full));
     let (axis, score) = cur.scores.each().into_iter().min_by_key(|&(_, s)| s).expect("five axes");
     let fault = if score < state.min_score {
         format!("Lowest: {axis} ({score})")
@@ -121,11 +134,12 @@ pub fn gate(
     };
     let next = match out.verdict {
         gate::Verdict::Repair | gate::Verdict::RepairLint => format!(
-            "NOT FINISHED: {} rounds left. {fault}. Fix that, then plan, run preview, scene check, new stranger, and gate again with iteration {}.",
+            "NOT FINISHED: {} round{} left. {fault}. Fix that, then plan, run preview, scene check, new stranger, and gate again with iteration {}.",
             out.iterations_left,
+            if out.iterations_left == 1 { "" } else { "s" },
             cur.iter + 1
         ),
-        _ => finish(out.restore),
+        _ => finish(out.restore.map(restore_command)),
     };
     state.history.push(cur);
     state.best = best_iter(&state.history);
@@ -135,9 +149,9 @@ pub fn gate(
     Ok(value)
 }
 
-fn finish(restore: Option<u8>) -> String {
-    let first = restore.map_or_else(String::new, |n| format!("run `critic restore --iter {n}`, then "));
-    format!("Finish: {first}run ... --stage all")
+fn finish(restore: Option<String>) -> String {
+    let first = restore.map_or_else(String::new, |c| format!("run `{c}`, then "));
+    format!("Finish: {first}run `next`, which prints what is left.")
 }
 
 /// Puts the blueprint, the project and, when snapshotted, `scene.json` and `elements/` back as they were at

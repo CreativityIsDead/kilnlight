@@ -508,14 +508,16 @@ impl Faults {
                         })
                         .collect();
                     let allowed = names.join(", ");
-                    self.add(
-                        file,
-                        path,
-                        "E_SCENE_PARSE",
-                        format!("{} is not one of the allowed forms", brief(value)),
-                        Some(allowed),
-                        "use one of the allowed names".into(),
-                    );
+                    // A listed name written bare: it takes a value.
+                    let bare = value.as_str().filter(|v| names.iter().any(|n| n == v));
+                    let (message, fix) = match bare {
+                        Some(n) => (
+                            format!("\"{n}\" needs a value"),
+                            format!("write it as an object, {{\"{n}\": <value>}}, for example \"texture\": {{\"speckle\": 5}}"),
+                        ),
+                        None => (format!("{} is not one of the allowed forms", brief(value)), "use one of the allowed names".into()),
+                    };
+                    self.add(file, path, "E_SCENE_PARSE", message, Some(allowed), fix);
                 }
             }
             return;

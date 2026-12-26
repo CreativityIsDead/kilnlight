@@ -167,13 +167,14 @@ fn next_leads_from_an_empty_folder_to_done() {
     obey(&dir, "gate_missing");
     obey(&dir, "restore");
     obey(&dir, "export_missing");
+    // The last check was of round 3, so the restored round 1 is checked before DONE.
+    obey(&dir, "check_missing");
     let v = next(&dir);
     assert_eq!((v["done"].as_bool(), v["verdict"].as_str()), (Some(true), Some("stop_max_iter")), "{v}");
     assert!(dir.join(v["paths"]["export"].as_str().unwrap()).is_dir());
     assert_eq!(v["repairs"], 1, "{v}");
-    // The last check was of round 3; the restored round 1 is not reported with its result.
-    assert!(v["check"]["passed"].is_null(), "{v}");
-    assert!(kilnlight_studio::next::text(&v).contains("check: not checked"), "{v}");
+    assert_eq!(v["check"]["passed"], true, "{v}");
+    assert!(v["paths"]["report"].as_str().unwrap().ends_with("snapshots/iter_1/critic-report.json"), "{v}");
     // A final verdict does not end the work on a version that failed its check. Round 1, the good scene, was restored.
     fs::write(dir.join("scene.json"), &good).unwrap();
     let log: Value = serde_json::from_slice(&fs::read(dir.join("out/run-log.json")).unwrap()).unwrap();
@@ -214,7 +215,7 @@ fn rebuilds_without_a_change_end_the_repair() {
     }
     let v = next(&dir);
     assert_eq!(v["state"], "stranger_missing", "{v}");
-    assert!(v["why"].as_str().unwrap().contains("still fails after 1 repair round,"), "{v}");
+    assert!(v["why"].as_str().unwrap().contains("still fails with no change to the files"), "{v}");
 }
 
 #[test]
@@ -237,7 +238,8 @@ fn changing_and_undoing_ends_the_repair_at_the_sixth_check() {
 #[test]
 fn after_three_repair_rounds_the_critic_goes_on() {
     let dir = unfixable("stuck");
-    for n in 1..=3 {
+    // The first repair only lists the tasks; each of the next three follows an attempt on them.
+    for n in 1..=4 {
         obey(&dir, "check_failed");
         assert_eq!(state(&dir), "repair_tasks");
         edit(&dir.join("scene.json"), |v| v["look"]["seed"] = (10 + n).into());

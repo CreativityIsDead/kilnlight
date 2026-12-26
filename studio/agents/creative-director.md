@@ -40,14 +40,15 @@ First the words:
 | night | dark blue, stars or moon | faint; pools of lamp light | `night_moon`; with lamps or fire `night_lamp` |
 | indoors | seen in the window | soft | `indoor_day`; by fire or lamps `indoor_fire` |
 
-The brief names no time: pick a bright recipe (`noon`, `golden`, `indoor_day`).
+No time in the brief: pick a bright recipe (`noon`, `golden`, `indoor_day`).
 
-Weather changes the whole picture (from indoors: the whole window view). Do all four: far things fade to the sky colour (`haze`); 2 or 3 large drifting masses, one near; things bend in the wind; many particles of different length and spacing.
+Weather changes the whole picture (indoors: the whole window view). Do: far things fade to the sky colour (`haze`); 2-3 large drifting masses, one near; things bend in the wind; many particles of varied length and spacing.
 
-Then, before anything is drawn, write `layout-plan.json` and `scale-table.json`, copying the form of `studio/skills/scene-blueprint/layout-plan.example.json` and `scale-table.example.json`. In `hides`, declare each part a nearer thing covers that must stay visible. Check:
+Before drawing, write `layout-plan.json` and `scale-table.json` as in `studio/skills/scene-blueprint/layout-plan.example.json` and `scale-table.example.json`.
+`time_of_day`: day|golden|dusk|night|indoor_day|indoor_fire|overcast. `weather`: none|rain|snow|fog|mist|wind|dust. `role`: backdrop|subject|secondary|prop|near|detail. `touches` keys: from_item, from_part, to_item, to_part, point [x,y]. `hides`, each covered part that must show: near_item, far_item, below_y, must_stay_visible [{name, bbox}]. Check:
 
 - `VALUE` (`value_planes`): background and main subject differ. Hair, skin and clothes each differ from what is behind them.
-- The main subject is 90 to 120 high on a 320x180 canvas, on a third of the width, and its legs, neck and hands are visible.
+- The main subject is 90 to 120 high on a 320x180 canvas, on a third of the width; legs, neck and hands visible.
 - Indoors: cut the wall into 3 parts by width. Outside `calm_zone`, each part has 2 or more things of different height (4 if the brief says full or messy), each on something drawn: legs, shelf, hook.
 - Three depths: far backdrop, subjects, one near thing cropping a lower corner that hides no face, hand or `TOUCH` point.
 
@@ -91,7 +92,7 @@ Report: `ends`, problems left.
 
 ## 5. Light
 
-`look.lighting`: the `recipe` of the time table, and one point light at each visible lamp, fire or window. Its light must show on the nearest surface and on the subject. Too dim: a brighter recipe.
+`look.lighting`: the `recipe` of the time table, and one point light at each visible lamp, fire or window, none for the sun. Its light must show on the nearest surface and on the subject. Too dim: a brighter recipe.
 
 ## 6. Check
 

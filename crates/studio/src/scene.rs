@@ -651,12 +651,13 @@ pub fn check_scene(
                         format!("trait \"{name}\" does not show: {}", parts.join("; "))
                     })
                     .collect();
+                let all = item.traits.len() as i64;
                 problems.push(problem(
                     "missing_traits",
                     &names,
-                    "traits",
-                    lost.len() as i64,
-                    0,
+                    "traits_shown",
+                    all - lost.len() as i64,
+                    all,
                     why.join(". "),
                 ));
             }
@@ -810,9 +811,8 @@ fn next_step(report: &Value) -> String {
         } else {
             format!(" Warnings, fix them if it is easy: {}.", warned.join(", "))
         };
-        return format!(
-            "PASSED.{also} Run preview, have a new stranger name the picture, then critic gate."
-        );
+        // `next` knows whether a stranger, the gate or nothing is left.
+        return format!("PASSED.{also} Run `next`.");
     }
     let first = report["problems"][0]["check"].as_str().map_or_else(
         || "the statuses that are not `ok`".to_string(),
@@ -829,6 +829,12 @@ fn next_step(report: &Value) -> String {
 /// One element alone, without the rest of the scene: its sheet, its `status` and its `problems`. `small`,
 /// `merged` and the composition checks are left out, since they need the full scene.
 pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioError>> {
+    // A light shaft needs the opening it shines through, which one item alone does not have.
+    let mut spec = spec.clone();
+    if let Some(light) = spec.look.as_mut().and_then(|l| l.lighting.as_mut()) {
+        light.shafts.clear();
+    }
+    let spec = &spec;
     let base = match &spec.look {
         Some(look) => {
             look.palette("scene-look")?;
@@ -1271,14 +1277,9 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
                     }
                 }
             }
-            tiles.push((
-                if solid {
-                    "SHAPE".to_string()
-                } else {
-                    item.id.clone()
-                },
-                tile,
-            ));
+            // No ids: the art critic shows these sheets to a stranger.
+            let n = 1 + spec.items.iter().position(|i| i.id == item.id).unwrap_or(0);
+            tiles.push((if solid { "SHAPE".to_string() } else { n.to_string() }, tile));
         }
     }
     if tiles.is_empty() {

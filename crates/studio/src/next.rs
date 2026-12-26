@@ -75,7 +75,8 @@ pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value
     let mut fixes = read_json(&dir.join(NOTES).join("repair.json"));
     // A repaired version that fails again with nobody changing it: the third time in a row ends the repair. The sixth
     // time in all does too, so that changing and undoing cannot go on for ever.
-    if !passed && fixes["round"].as_u64().unwrap_or(0) > 0 && fixes["closed"] != true {
+    let repaired = fixes["to"].as_str().is_some_and(|t| !t.is_empty());
+    if !passed && repaired && fixes["closed"] != true {
         let same = repair_scene::version(scene).is_some_and(|v| fixes["to"] == v.as_str());
         let seen = if same { fixes["seen"].as_u64().unwrap_or(0) + 1 } else { 0 };
         let checks = fixes["checks"].as_u64().unwrap_or(0) + u64::from(same);
@@ -84,7 +85,7 @@ pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value
         fixes["closed"] = (seen >= 3 || checks >= 6).into();
         note(dir, "repair.json", &fixes)?;
     }
-    if passed && (fixes["round"].as_u64().unwrap_or(0) > 0 || fixes["closed"] == true) {
+    if passed && (repaired || fixes["closed"] == true) {
         note(dir, "repair.json", &json!({"round": 0, "total": fixes["total"].as_u64().unwrap_or(0), "to": "", "errors": 0, "closed": false}))?;
     }
     note(dir, "check.json", &json!({"blueprint": digest, "passed": passed, "errors": report["errors"], "warnings": report["warnings"], "first": first}))
@@ -134,7 +135,7 @@ impl Work<'_> {
     }
 }
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+=:@%,~".contains(c);
     if !s.is_empty() && s.chars().all(plain) { s.into() } else { format!("'{}'", s.replace('\'', "'\\''")) }
 }
@@ -198,7 +199,7 @@ fn plan_text(w: &Work) -> Option<Value> {
         return Some(todo(1, "plan_check_failed", why, "fix layout-plan.json or scale-table.json; the command lists all".into(), vec![command]));
     }
     let Ok(bytes) = fs::read(w.at("plan.txt")) else {
-        return Some(todo(1, "plan_missing", "layout-plan.json is missing".into(), "write layout-plan.json and scale-table.json (step 1); plan.txt alone is accepted until the next minor version".into(), vec![]));
+        return Some(todo(1, "plan_missing", "layout-plan.json is missing".into(), "write layout-plan.json and scale-table.json (step 1)".into(), vec![]));
     };
     let missing = missing_lines(&String::from_utf8_lossy(&bytes));
     (!missing.is_empty()).then(|| {
@@ -362,8 +363,8 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     let fixes = read_json(&w.at(NOTES).join("repair.json"));
     if failing && fixes["closed"] != true {
         let round = fixes["round"].as_u64().unwrap_or(0);
-        if round > 0 && repair_scene::version(w.scene).is_some_and(|v| fixes["to"] == v.as_str()) {
-            return todo(6, "repair_tasks", format!("repair round {round} of {MAX_ROUNDS} left {} errors. First: {problem}", check["errors"]),
+        if repair_scene::version(w.scene).is_some_and(|v| fixes["to"] == v.as_str()) {
+            return todo(6, "repair_tasks", format!("repair round {} of {MAX_ROUNDS} left {} errors. First: {problem}", round.max(1), check["errors"]),
                 "start one agent with studio/agents/repair-agent.md on repair-plan.json (or follow it yourself), then run this line; running it again without a change ends the repair".into(), vec![w.rebuild()]);
         }
         let fix = format!("{} scene repair --scene {}{} --apply", w.tool, w.scene_arg(), w.assets_arg());
@@ -377,8 +378,12 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     let mut v = judge(w, &bp, &hash);
     if failing {
         let rounds = fixes["round"].as_u64().unwrap_or(0);
-        let s = if rounds == 1 { "" } else { "s" };
-        v["why"] = format!("{}. The check still fails after {rounds} repair round{s}, so go on with it: {problem}", v["why"].as_str().unwrap_or_default()).into();
+        let after = match rounds {
+            0 => "with no change to the files".into(),
+            1 => "after 1 repair round".into(),
+            n => format!("after {n} repair rounds"),
+        };
+        v["why"] = format!("{}. The check still fails {after}, so go on with it: {problem}", v["why"].as_str().unwrap_or_default()).into();
     }
     v
 }
@@ -425,7 +430,9 @@ fn repair(w: &Work, gate: &Value) -> Value {
         format!("Lowest: {axis} ({n}): {}", report["notes"][axis].as_str().unwrap_or("no note"))
     });
     let reasons: Vec<&str> = gate["reasons"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    todo(7, "repair", format!("the gate says {}, {} rounds left ({}). {axis}", gate["verdict"].as_str().unwrap_or("repair"), gate["iterations_left"], reasons.join("; ")),
+    let left = gate["iterations_left"].as_u64().unwrap_or(0);
+    let s = if left == 1 { "" } else { "s" };
+    todo(7, "repair", format!("the gate says {}, {left} round{s} left ({}). {axis}", gate["verdict"].as_str().unwrap_or("repair"), reasons.join("; ")),
         "make one visible change that fixes this (redraw, size, place, material or light)".into(), vec![w.rebuild()])
 }
 
@@ -450,15 +457,26 @@ fn finish(w: &Work, gate: &Value) -> Value {
     }
     let path = |p: &str| w.at(p).display().to_string();
     let mut check = read_json(&w.at(NOTES).join("check.json"));
-    // A restore can bring back a version other than the one checked last.
+    // A restore can bring back a version other than the one checked last. `scene check` notes this blueprint, so
+    // this is asked once; a scene that no longer loads cannot be checked and ends as "not checked".
     if check["blueprint"].as_str() != now.as_deref() {
+        if load_scene(w.scene, None).is_ok() {
+            let c = format!("{} scene check --scene {} --blueprint {}{}", w.tool, w.scene_arg(), w.arg("scene-blueprint.json"), w.assets_arg());
+            return todo(8, "check_missing", "the final version has not been checked".into(), "run the check".into(), vec![c]);
+        }
         check = Value::Null;
     }
+    // After a restore the report in the work folder is the last round's; the snapshot keeps the best round's.
+    let report = gate["restore"]
+        .as_u64()
+        .map(|n| format!("snapshots/iter_{n}/critic-report.json"))
+        .filter(|p| w.at(p).is_file())
+        .unwrap_or_else(|| "critic-report.json".into());
     let repairs = read_json(&w.at(NOTES).join("repair.json"))["total"].as_u64().unwrap_or(0);
     json!({"ok": true, "command": "next", "done": true, "step": STEPS, "steps": STEPS, "state": "done", "verdict": verdict,
         "check": {"passed": check["passed"], "errors": check["errors"], "warnings": check["warnings"]}, "repairs": repairs,
         "paths": {"picture": path("out/preview/flat.png"), "export": path("out/export"), "project": path("out/project"),
-            "report": path("critic-report.json")}})
+            "report": path(&report)}})
 }
 
 /// The result as text: `NOT DONE (step k of n): ...`, or `DONE` with the paths.

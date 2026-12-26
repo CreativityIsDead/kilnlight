@@ -5,7 +5,7 @@ use kilnlight_studio::build::build_document;
 use kilnlight_studio::generators::drawing::{Cell, cells};
 use kilnlight_studio::look::ramp_of;
 use kilnlight_studio::scene::{
-    SceneSpec, base_from_look, check_scene, element_sheet, parse_scene, plan_scene,
+    SceneSpec, base_from_look, check_item, check_scene, element_sheet, parse_scene, plan_scene,
 };
 use kilnlight_studio::validate::parse_and_validate;
 use serde_json::{Value, json};
@@ -198,6 +198,30 @@ fn a_covered_trait_and_an_unexplained_word_fail_the_check() {
     assert_eq!(report["brief"]["unclaimed_words"], json!(["midnight"]));
     assert_eq!(report["items"][5]["status"], "missing_traits");
     assert_eq!(report["items"][5]["missing_traits"], json!(["stalk eyes"]));
+    let lost = report["items"][5]["problems"].as_array().unwrap().iter().find(|p| p["check"] == "missing_traits").unwrap();
+    assert_eq!((lost["got"].as_i64(), lost["want"].as_i64()), (Some(2), Some(3)), "{lost}");
+}
+
+#[test]
+fn one_item_gets_its_sheet_in_a_scene_with_light_shafts() {
+    let mut v = octopus();
+    v["look"]["lighting"]["shafts"] = json!([{"origin": [40, 0], "direction": [1, 2], "length": 120, "intensity": 90}]);
+    v["items"] = json!([v["items"][5]]);
+    v["items"][0]["on"] = "air".into();
+    let spec = parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap();
+    assert!(check_item(&spec).is_ok(), "{:?}", check_item(&spec).err());
+}
+
+#[test]
+fn a_sheet_does_not_name_its_item() {
+    let sheet = |id: &str| {
+        let mut v = octopus();
+        v["items"] = json!([v["items"][5]]);
+        v["items"][0]["on"] = "air".into();
+        v["items"][0]["id"] = id.into();
+        check_item(&parse_scene(&serde_json::to_vec(&v).unwrap()).unwrap()).unwrap().0
+    };
+    assert!(sheet("crab") == sheet("heron"), "the caption gives the subject away");
 }
 
 #[test]

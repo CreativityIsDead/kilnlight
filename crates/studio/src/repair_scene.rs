@@ -2,7 +2,7 @@
 //! lists the rest as tasks. Works on a copy in `.studio/`; the scene and element files are written once, at the end.
 
 use crate::blueprint::is_slug;
-use crate::checks::is_error;
+use crate::checks::{cut_off, is_error};
 use crate::error::StudioError;
 use crate::hash::fnv1a64;
 use crate::next::{NOTES, folder, note, read_json};
@@ -191,6 +191,8 @@ struct Checked {
     ambient: u8,
     errors: usize,
     report: Value,
+    /// Pixels the canvas cuts off each item.
+    cut: Vec<usize>,
 }
 
 fn evaluate(work: &Path, scene: &str, files: &Files, assets: Option<&Path>) -> Result<Checked, Vec<StudioError>> {
@@ -203,7 +205,8 @@ fn evaluate(work: &Path, scene: &str, files: &Files, assets: Option<&Path>) -> R
     let bp = plan_scene(&spec, &base, assets)?;
     let report = check_scene(&spec, &bp, assets)?;
     let errors = report["errors"].as_u64().unwrap_or(0) as usize;
-    Ok(Checked { digest: format!("{:016x}", blueprint_digest(&bp)), ambient: bp.lighting.ambient, errors, report })
+    let cut = spec.items.iter().map(|i| cut_off(i, (bp.canvas.width, bp.canvas.height))).collect();
+    Ok(Checked { digest: format!("{:016x}", blueprint_digest(&bp)), ambient: bp.lighting.ambient, errors, report, cut })
 }
 
 #[derive(Clone, PartialEq)]
@@ -362,11 +365,13 @@ pub fn repair(scene: &Path, assets: Option<&Path>, apply: bool) -> Result<Value,
     let was: Note = serde_json::from_value(read_json(&notes.join("repair.json"))).unwrap_or_default();
     let mut now = evaluate(&work, &name, &files, assets)?;
     let source = now.digest.clone();
-    let idle = now.errors == 0 || was.closed || (was.round > 0 && hash(&files) == was.to);
+    let idle = now.errors == 0 || was.closed || (!was.to.is_empty() && hash(&files) == was.to);
+    // Files that differ from what the last repair left are an attempt on its tasks.
+    let attempted = !was.to.is_empty() && hash(&files) != was.to;
     let closing = was.round >= MAX_ROUNDS;
     // The names of the present version, if it is put aside for the best one.
     let mut rejected: Option<BTreeSet<String>> = None;
-    if !idle && was.round > 0 && now.errors >= was.errors && best.join(&name).is_file() {
+    if !idle && !was.to.is_empty() && now.errors >= was.errors && best.join(&name).is_file() {
         // A best version that can no longer be read or planned is not restored.
         let kept = read_files(&best, &name).map_err(one).and_then(|kept| {
             let checked = evaluate(&work, &name, &kept, assets)?;
@@ -389,16 +394,19 @@ pub fn repair(scene: &Path, assets: Option<&Path>, apply: bool) -> Result<Value,
         let Some((target_file, field, old_value, new_value)) = put(&mut changed, &name, &patch) else { continue };
         // A patch that cannot be planned is as bad as one that does not help.
         let Ok(after) = evaluate(&work, &name, &changed, assets) else { continue };
-        if after.errors < now.errors {
+        if after.errors < now.errors && after.cut.iter().zip(&now.cut).all(|(a, b)| a <= b) {
             let text = |v: &Value| v.as_str().unwrap_or("scene").to_string();
             applied.push(Applied { check: text(&p["check"]), item: text(&p["item"]), target_file, field, old_value, new_value });
             (files, now) = (changed, after);
         }
     }
     clear(&work).map_err(one)?;
-    let round = if idle || closing { was.round } else { was.round + 1 };
-    let closed = was.closed || (closing && !idle);
     let reverted = rejected.is_some();
+    // A round is used by a fix, a revert or an attempt on the tasks, not by only listing them.
+    let used = !idle && !closing && (!applied.is_empty() || reverted || attempted);
+    let round = was.round + u8::from(used);
+    let changed = apply && (!applied.is_empty() || reverted);
+    let closed = was.closed || (closing && !idle);
     let plan = plan_of(&now, &files, &name, round, source, applied);
     if apply && !idle {
         if let Some(present) = &rejected {
@@ -417,7 +425,7 @@ pub fn repair(scene: &Path, assets: Option<&Path>, apply: bool) -> Result<Value,
         fs::rename(&next_best, &best).map_err(|e| vec![io(e)])?;
         let text = serde_json::to_string_pretty(&plan).expect("json");
         fs::write(dir.join("repair-plan.json"), format!("{text}\n")).map_err(|e| vec![io(e)])?;
-        let total = was.total + u32::from(!closing);
+        let total = was.total + u32::from(used);
         let state = Note { round, total, to: hash(&files), errors: now.errors, closed, seen: 0 };
         note(dir, "repair.json", &json!(state)).map_err(one)?;
     }
@@ -425,7 +433,7 @@ pub fn repair(scene: &Path, assets: Option<&Path>, apply: bool) -> Result<Value,
         "ok": true,
         "passed": now.errors == 0,
         "command": "scene repair",
-        "applied": apply,
+        "applied": changed,
         "round": round,
         "rounds": MAX_ROUNDS,
         "reverted": reverted,

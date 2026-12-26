@@ -193,7 +193,7 @@ pub fn decide(state: &State, cur: &Entry) -> GateOut {
     }
     GateOut {
         verdict: Verdict::Repair,
-        reasons: std::iter::once("scores below the minimum".to_string())
+        reasons: std::iter::once(format!("scores below the minimum of {}", state.min_score))
             .chain(fall_back)
             .collect(),
         restore: None,

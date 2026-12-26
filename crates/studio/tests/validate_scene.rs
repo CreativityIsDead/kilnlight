@@ -46,6 +46,16 @@ fn a_rig_that_is_not_the_body_plans_is_a_fault() {
 }
 
 #[test]
+fn a_texture_name_without_its_size_shows_the_form_to_write() {
+    let mut e = element();
+    e["source"]["parts"][0]["texture"] = "speckle".into();
+    let faults = validate_scene(&write("speckle", &scene(), &e), None).unwrap();
+    let fault = faults.iter().find(|f| f["path"] == "/source/parts/0/texture").expect("a texture fault");
+    assert_eq!(fault["message"], "\"speckle\" needs a value", "{faults:#?}");
+    assert!(fault["fix"].as_str().unwrap().contains("{\"speckle\": 5}"), "{fault}");
+}
+
+#[test]
 fn every_fault_is_reported_at_once_with_file_path_and_fix() {
     let (mut s, mut e) = (scene(), element());
     s["items"][0]["grid"] = 8.into();

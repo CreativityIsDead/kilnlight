@@ -637,8 +637,9 @@ fn gate_says_the_next_step_and_restore_brings_the_scene_back() {
     write_report(&report, 1, 3, vec![]);
     let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
     let next = g["next"].as_str().unwrap();
-    assert!(next.starts_with("NOT FINISHED: 1 rounds left") || next.starts_with("NOT FINISHED: 2 rounds left"), "{g}");
+    assert!(next.starts_with("NOT FINISHED: 1 round left") || next.starts_with("NOT FINISHED: 2 rounds left"), "{g}");
     assert!(next.contains("(3)") && next.ends_with("iteration 2."), "{next}");
+    assert!(g["reasons"][0].as_str().unwrap().starts_with("scores below the minimum of "), "{g}");
 
     fs::write(dir.join("scene.json"), "two").unwrap();
     fs::write(dir.join("elements/a.json"), "two").unwrap();
@@ -657,6 +658,22 @@ fn gate_says_the_next_step_and_restore_brings_the_scene_back() {
     write_report(&report, 2, 5, vec![]);
     let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
     assert!(g["next"].as_str().unwrap().starts_with("Finish:"), "{g}");
+}
+
+#[test]
+fn the_gate_prints_a_complete_restore_command_and_keeps_each_report() {
+    let dir = scratch("critic-restore-line");
+    let (bp, project) = built_blank(&dir);
+    let (state, snaps, report) = (dir.join("state.json"), dir.join("snapshots"), dir.join("critic-report.json"));
+    write_report(&report, 1, 3, vec![]);
+    gate(&project, &bp, &report, &state, &snaps).unwrap();
+    write_report(&report, 2, 2, vec![]);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    let next = g["next"].as_str().unwrap();
+    for want in ["critic restore --snapshots ", " --iter 1 ", " --project ", " --blueprint "] {
+        assert!(next.contains(want), "{want}: {next}");
+    }
+    assert!(snaps.join("iter_1/critic-report.json").is_file());
 }
 
 /// A glowing lamp with its own point light on it: the pool already lifts what the glow would.

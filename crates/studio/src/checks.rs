@@ -250,6 +250,19 @@ fn floating(
     }
 }
 
+/// Painted pixels of one drawing that the canvas cuts off. Repair never raises it, even within the check's limit.
+pub(crate) fn cut_off(item: &SceneItem, (cw, ch): (u32, u32)) -> usize {
+    let Some(Source::Drawing(d)) = &item.source else {
+        return 0;
+    };
+    let (cells, w, _, x0, y0) = whole(d);
+    let outside = |i: usize| {
+        let (x, y) = (i64::from(x0) + (i as u32 % w) as i64, i64::from(y0) + (i as u32 / w) as i64);
+        x < 0 || y < 0 || x >= i64::from(cw) || y >= i64::from(ch)
+    };
+    cells.iter().enumerate().filter(|(i, c)| c.is_some() && outside(*i)).count()
+}
+
 fn off_canvas(
     out: &mut Vec<Value>,
     item: &SceneItem,

@@ -181,6 +181,8 @@ kilnlight-studio scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> 
 kilnlight-studio scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
 kilnlight-studio scene sheet --scene <s.json> --item <id> --out <png>
 kilnlight-studio scene check --scene <s.json> --blueprint <bp.json> [--assets <dir>]
+kilnlight-studio scene plan-check --layout <layout-plan.json> --scale <scale-table.json>
+kilnlight-studio scene repair --scene <s.json> [--assets <dir>] [--apply]
 kilnlight-studio scene validate --scene <s.json> [--item <id>]
 kilnlight-studio scene schema
 kilnlight-studio scene bodies
@@ -207,7 +209,7 @@ Exit codes match `kilnlight`: 0 ok, 1 failed, 2 bad arguments, 3 lint/validation
 | 5 light | `light_unproven`, `light_unchanged` (`before.png` equals the preview); only before the first gate |
 | 6 check | `check_missing`, `check_failed` (first problem). After 8 failed versions in a row it goes on to the critic |
 | 7 critic | `stranger_missing`, `report_missing`, `gate_missing`, `repair` |
-| 8 finish | `restore`, `export_missing`, then `done` |
+| 8 finish | `restore`, `export_missing`, `check_missing` (the last check was of another version, e.g. after a restore), then `done` |
 
 `stranger.txt` belongs to a picture by its line `PICTURE <hash>`, and `critic-report.json` by its optional `picture`. Three commands leave notes in `.studio/` of the work folder: `scene sheet --item` (hash of the element file), `scene check` (blueprint digest, first problem, failed versions) and `critic gate` (verdict, and the hashes of the state and the picture). They do so only when their files lie beside `scene.json`, and for `scene check` only with a `look`. A final verdict is final: `next` then only restores and exports. It cannot see whether a stranger was really asked or a picture opened, only that the texts name the present picture.
 

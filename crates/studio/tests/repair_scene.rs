@@ -115,6 +115,8 @@ fn what_no_patch_fixes_becomes_a_task() {
     add_trumpet(&dir);
     let v = run(&dir, true);
     assert_eq!(v["auto_applied"], json!([]), "{v}");
+    // Listing tasks changes no file and uses no round.
+    assert_eq!((v["applied"].as_bool(), v["round"].as_u64()), (Some(false), Some(0)), "{v}");
     assert_eq!(checks(&v["agent_tasks"]), ["brief"], "{v}");
     let task = &v["agent_tasks"][0];
     assert_eq!((task["kind"].as_str(), task["target_file"].as_str()), (Some("brief_coverage"), Some("scene.json")));
@@ -139,8 +141,21 @@ fn a_framing_task_is_done_in_the_scene_file() {
 fn the_same_version_does_not_use_a_round() {
     let dir = work("same");
     add_trumpet(&dir);
-    assert_eq!(run(&dir, true)["round"], 1);
-    assert_eq!(run(&dir, true)["round"], 1);
+    assert_eq!(run(&dir, true)["round"], 0);
+    assert_eq!(run(&dir, true)["round"], 0);
+}
+
+#[test]
+fn a_fix_never_cuts_an_item_off_the_canvas() {
+    let dir = work("cut");
+    // Too small, and so high up that growing it where it is would push its top off the canvas.
+    edit(&dir.join("scene.json"), |v| {
+        v["items"][2]["h"] = 20.into();
+        v["items"][2]["at"] = json!([224, 35]);
+    });
+    run(&dir, true);
+    let lantern = read(&dir.join("scene.json"))["items"][2].clone();
+    assert!(lantern["at"][1].as_i64() >= lantern["h"].as_i64(), "{lantern}");
 }
 
 #[test]
@@ -151,9 +166,9 @@ fn a_version_that_is_no_better_is_put_aside() {
     let best = read(&dir.join("scene.json"));
     edit(&dir.join("scene.json"), |v| v["look"]["seed"] = 9.into());
     let v = run(&dir, true);
-    assert_eq!((v["reverted"].as_bool(), v["round"].as_u64()), (Some(true), Some(2)), "{v}");
+    assert_eq!((v["reverted"].as_bool(), v["round"].as_u64()), (Some(true), Some(1)), "{v}");
     assert_eq!(read(&dir.join("scene.json")), best);
-    assert_eq!(read(&dir.join(".studio/repair-rejected-1/scene.json"))["look"]["seed"], 9);
+    assert_eq!(read(&dir.join(".studio/repair-rejected-0/scene.json"))["look"]["seed"], 9);
 }
 
 #[test]
@@ -169,7 +184,7 @@ fn a_better_version_is_kept() {
         v["traits"].as_array_mut().unwrap().pop();
     });
     let v = run(&dir, true);
-    assert_eq!((v["reverted"].as_bool(), v["round"].as_u64(), v["errors"].as_u64()), (Some(false), Some(2), Some(1)), "{v}");
+    assert_eq!((v["reverted"].as_bool(), v["round"].as_u64(), v["errors"].as_u64()), (Some(false), Some(1), Some(1)), "{v}");
     assert_eq!(read(&dir.join("elements/lantern.json"))["traits"].as_array().unwrap().len(), 3);
 }
 
