@@ -760,8 +760,19 @@
           "maximum": 255,
           "minimum": 0
         },
+        "dim": {
+          "description": "With `form_shade`: one tone darker, for a limb on the far side.",
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
+        },
+        "join": {
+          "description": "With `form_shade`: shade as one mass with this part, without a seam between them.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "mirror": {
           "description": "Also paint the copy mirrored about this `u`.",
@@ -2562,6 +2573,10 @@
               "type": "boolean",
               "default": false
             },
+            "form_shade": {
+              "description": "Shade every part by its own thickness and draw a seam where one part passes in front of another.",
+              "type": "boolean"
+            },
             "grid": {
               "description": "Design units from top to ground, 8..=512.",
               "type": "number",
@@ -2722,6 +2737,38 @@
           "additionalProperties": false,
           "required": [
             "speckle"
+          ]
+        },
+        {
+          "description": "Wide patches one tone apart: quiet walls, sky, grass.",
+          "type": "object",
+          "properties": {
+            "soft": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "soft"
+          ]
+        },
+        {
+          "description": "Broken level dashes, closer together towards the top: water, wet floors.",
+          "type": "object",
+          "properties": {
+            "streaks": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "streaks"
           ]
         }
       ]

@@ -683,3 +683,19 @@ fn a_tool_drawn_as_its_own_item_is_advised_into_the_holders_element() {
     tool["on"] = "back".into();
     assert!(!advised(&tool));
 }
+
+#[test]
+fn a_head_too_small_for_a_face_is_advice() {
+    let advised = |head: i32, face: bool| {
+        let mut parts = vec![rect("body", "pale", [-10, 0, 10, 40]), rect("head", "dark", [-4, 2, 4, 2 + head])];
+        if face {
+            parts.push(rect("eye", "pale", [0, 3, 2, 5]));
+        }
+        let report = check(&scene(&[item("a", "character", [160, 170], 60, json!(parts))]));
+        report["items"][1]["advice"].as_array().unwrap().iter().any(|a| a["check"] == "face_small")
+    };
+    assert!(advised(3, true));
+    assert!(!advised(8, true));
+    // Seen from behind, or masked.
+    assert!(!advised(3, false));
+}

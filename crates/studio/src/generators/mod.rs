@@ -1,6 +1,9 @@
 pub mod arch;
 pub mod creature;
+mod calm;
+pub(crate) mod cloth;
 pub mod drawing;
+mod figure_shade;
 pub mod figure;
 pub mod prims;
 pub mod props;

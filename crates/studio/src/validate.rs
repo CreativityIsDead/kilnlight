@@ -613,6 +613,9 @@ fn check_bbox(e: &mut Vec<StudioError>, i: usize, layer: &BpLayer, w: u32, h: u3
                 if p.clip.as_ref().is_some_and(|c| !d.parts[..j].iter().any(|q| &q.id == c)) {
                     fail("clip", "clip must name an earlier part".into());
                 }
+                if p.join.as_ref().is_some_and(|c| !d.parts.iter().any(|q| &q.id == c)) {
+                    fail("join", "join must name a part of this drawing".into());
+                }
             }
         }
         Source::Empty => {}

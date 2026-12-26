@@ -28,10 +28,11 @@ Has a body plan? Name it in `body` and move its joints. Never copy its parts: li
 | `parts` | parts to add, or to replace (same id) |
 | `remove` | part ids, or joint names (children stay: list each, such as `arm-far`, `forearm-far`, `hand-far`) |
 | `flip`, `outline` | face left; dark edge line |
+| `form_shade` | `true`: rounder tones, seams |
 
 ### `variant`: choose the form first
 
-The plain plan is nobody in particular. Compare your subject's outline with these forms and pick one in every slot that differs. Then pose.
+Pick a form in every slot that differs. Then pose.
 
 | plan | slot: forms |
 |---|---|
@@ -64,7 +65,7 @@ Hair and beard forms use the ramp `hair`: map it.
 | hips | [0, 35] | | hind paws near, far | [-14, 64], [-6, 63] |
 | soles near, far | [-4, 64], [11, 63] | | tail base | [-16, 28] |
 
-Arms reach about 21 units, biped legs 24. The sheet prints `ends`: hands, feet, tips on the canvas.
+Arms reach about 21 units, biped legs 24. The sheet prints `ends` (hands, feet, tips on the canvas) and shows hands at 4x.
 
 Example `pose`: `{"pose": {"hand-far": {"tip": "ladle", "on": "pot.rim", "at": [212, 118]}}}`
 
@@ -82,20 +83,19 @@ Write an added part in **rest** coordinates (table above), as if nobody had move
 
 - New parts paint on top. To keep the near arm over a coat: `"behind": "arm-near-upper"`.
 - Sleeves and trousers are the plan's limbs: colour them with `ramps`.
-- Long garment: top `on` `torso`, skirt `on` `hips`.
 - A held thing goes in this element, around the rest hand.
+- Cloth in two hands: aim both arms, then `cloth`, not `shape`: `{"id": "silk", "ramp": "silk", "behind": "arm-near-upper", "cloth": {"span": ["hand-near", "hand-far"], "drop": 22, "folds": 3}}`
 
 ## Example 1: walking with a lantern
 
 ```json
-{"kind": "drawing", "body": "biped", "ramps": {"main": "coat", "accent": "leather", "dark": "trousers"},
+{"kind": "drawing", "body": "biped", "form_shade": true, "ramps": {"main": "coat", "accent": "leather", "dark": "trousers"},
 "pose": {"torso": {"turn": 8}, "head": {"turn": 5}, "arm-far": {"to": [24, 32]}, "arm-near": {"to": [-14, 37]}, "leg-near": {"to": [10, 64]}, "leg-far": {"to": [-9, 63]}},
 "parts": [
   {"id": "coat", "on": "torso", "behind": "arm-near-upper", "ramp": "coat", "shape": {"blob": [[-11, 18], [0, 15], [11, 19], [8, 28], [9, 35], [-9, 35], [-8, 28]]}},
   {"id": "coat-skirt", "on": "hips", "behind": "arm-near-upper", "ramp": "coat", "shape": {"poly": [[-8, 31], [8, 31], [12, 47], [-12, 47]]}},
   {"id": "hat", "on": "head", "ramp": "leather", "shape": {"blob": [[-9, 5], [-4, 4], [-3, 0], [5, 0], [7, 4], [12, 5], [12, 7], [-9, 7]]}},
-  {"id": "lantern", "on": "hand-far", "level": true, "behind": "hips", "ramp": "brass", "shape": {"poly": [[1, 39], [11, 39], [12, 50], [0, 50]]}},
-  {"id": "lantern-cap", "on": "hand-far", "level": true, "behind": "hips", "ramp": "iron", "shape": {"poly": [[0, 40], [4, 35], [8, 35], [12, 40]]}},
+  {"id": "lantern", "on": "hand-far", "level": true, "behind": "hips", "ramp": "brass", "shape": {"poly": [[4, 35], [8, 35], [12, 50], [0, 50]]}},
   {"id": "lantern-glass", "on": "hand-far", "level": true, "behind": "hips", "ramp": "glass", "shape": {"poly": [[3, 41], [9, 41], [9, 48], [3, 48]]}, "tone": 4}
 ]}
 ```
@@ -129,9 +129,8 @@ Write an added part in **rest** coordinates (table above), as if nobody had move
 - Parts paint in order: far things first, held things last.
 - No `tone`: shaded automatically. `tone` 0 (dark) to 4 (light) only for flat details.
 - `clip`: paint only on that earlier part. `repeat`: `[count, du, dv]`. `spin`: `[count, cu, cv]`. `mirror`: axis `u`.
-- `texture`: `planks`, `boards`, `bricks`, `scales`, `fur`, `leaf` or `speckle`, for example `{"bricks": 6}`. Large surfaces only.
+- `texture`: `planks`, `boards`, `bricks`, `scales`, `fur`, `leaf`, `speckle`, `soft` (calm) or `streaks` (water), for example `{"bricks": 6}`. Large surfaces only.
 - `outline`: false for rooms, ground, weather.
-- Ids are unique lower-case slugs. At most 160 parts, 48 points each.
 
 These fields also work under `body`.
 

@@ -14,6 +14,10 @@
 |---|---|---|---|
 | `studio/agents/repair-agent.md` | `skills/pixelcore/references/process.md` | ranked repair levers, keep-or-revert rule | adapted |
 | `studio/agents/creative-director.md` | `skills/pixelcore/references/process.md` | repair step | adapted |
+| `crates/studio/src/generators/figure_shade.rs` | `skills/pixelcore/assets/engine/anim/figure.js` | thickness shading, seams and occlusion in integers, over Kilnlight parts | ported |
+| `crates/studio/src/generators/cloth.rs` | `skills/pixelcore/assets/engine/anim/cloth.js` | hanging cloth written out as polygon parts | adapted |
+| `crates/studio/src/generators/calm.rs` | `skills/pixelcore/assets/engine/paint/calm.js` | soft patches and streaks as integer textures | adapted |
+| `crates/studio/src/checks.rs` (`small_head`) | `skills/pixelcore/assets/engine/anim/readable.js` | smallest figure and head that can hold a face | adapted |
 
 Each adapted file carries an attribution header. In Markdown it sits below the frontmatter.
 

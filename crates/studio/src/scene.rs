@@ -1282,6 +1282,22 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
             tiles.push((if solid { "SHAPE".to_string() } else { n.to_string() }, tile));
         }
     }
+    // One element alone also shows its true size, and its hands and tools close up. The labels name no subject.
+    // It has no tiles when it is left out above.
+    if let ([item], false) = (&spec.items[..], tiles.is_empty()) {
+        if let Some(layer) = doc.layers.iter().find(|l| l.name == item.id) {
+            if let Some((x0, y0, x1, y1)) = opaque_box(&layer.pixels) {
+                let middle = [i64::from(x0 + x1) / 2, i64::from(y0 + y1) / 2];
+                let shot = |at, k| window(&layer.pixels, at, side, k).map_err(|e| fail(e.to_string()));
+                tiles.push(("1X".into(), shot(middle, 1)?));
+                let ends = item.rigged.iter().flat_map(|r| &r.ends);
+                for e in ends.filter(|e| e.tool || !e.foot) {
+                    let label = if e.tool { "TOOL 4X" } else { "HAND 4X" };
+                    tiles.push((label.into(), shot(e.at, 4)?));
+                }
+            }
+        }
+    }
     if tiles.is_empty() {
         return Err(StudioError::new(
             "E_SCENE_SHEET",
@@ -1291,6 +1307,22 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
         ));
     }
     label_grid(&tiles, 4).map_err(|e| fail(e.to_string()))
+}
+
+/// The part of `from` around `at`, every pixel `k` times as large, on a `side` x `side` tile.
+fn window(from: &PixelBuffer, at: [i64; 2], side: u32, k: u32) -> kilnlight_core::error::Result<PixelBuffer> {
+    let mut tile = PixelBuffer::new(side, side)?;
+    let half = i64::from(side / k / 2);
+    for y in 0..side {
+        for x in 0..side {
+            let (u, v) = (at[0] - half + i64::from(x / k), at[1] - half + i64::from(y / k));
+            let (Ok(u), Ok(v)) = (u32::try_from(u), u32::try_from(v)) else { continue };
+            if let Some(p) = from.get(u, v).filter(|p| p.a != 0) {
+                tile.set(x, y, p)?;
+            }
+        }
+    }
+    Ok(tile)
 }
 
 fn opaque_box(buf: &PixelBuffer) -> Option<(u32, u32, u32, u32)> {

@@ -310,3 +310,82 @@ fn a_tiny_element_still_gets_a_sheet() {
         assert!(element_sheet(&spec, &bp).unwrap().width() > 0, "h {h}");
     }
 }
+
+fn formed(parts: Value) -> Drawing {
+    serde_json::from_value(json!({"x": 40, "y": 79, "h": 80, "grid": 80, "outline": false, "form_shade": true, "parts": parts})).unwrap()
+}
+
+fn tones(d: &Drawing) -> Vec<Option<(u16, u8)>> {
+    cells(80, 80, d, (-1, 0)).iter().map(|c| c.map(|c| (c.part, c.level))).collect()
+}
+
+#[test]
+fn form_shade_gives_thin_parts_fewer_tones_than_wide_ones() {
+    let bar = |w: i64| {
+        let d = formed(json!([{"id": "bar", "ramp": "r", "shape": {"poly": [[-w, 10], [w, 10], [w, 70], [-w, 70]]}}]));
+        tones(&d).into_iter().flatten().map(|c| c.1).collect::<BTreeSet<_>>().len()
+    };
+    assert_eq!([bar(1), bar(3), bar(12)], [2, 4, 5]);
+}
+
+#[test]
+fn form_shade_draws_a_seam_unless_the_parts_are_joined() {
+    let scene = |join: bool| {
+        let mut front = json!({"id": "front", "ramp": "r", "shape": {"poly": [[-4, 30], [4, 30], [4, 50], [-4, 50]]}});
+        if join {
+            front["join"] = json!("back");
+        }
+        tones(&formed(json!([{"id": "back", "ramp": "r", "shape": {"poly": [[-20, 10], [20, 10], [20, 70], [-20, 70]]}}, front])))
+    };
+    let dark = |t: &[Option<(u16, u8)>]| t.iter().filter(|c| **c == Some((0, 0)) ).count();
+    let (apart, one) = (scene(false), scene(true));
+    // Just above the front part, away from the edges of the back one.
+    let above = 40 + 80 * 29;
+    assert_eq!((apart[above], one[above]), (Some((0, 0)), Some((0, 2))));
+    assert!(dark(&apart) > dark(&one));
+}
+
+#[test]
+fn parts_that_join_each_other_are_one_mass() {
+    let scene = |back: Option<&str>| {
+        let shape = |w: i64, a: i64, b: i64| json!({"poly": [[-w, a], [w, a], [w, b], [-w, b]]});
+        tones(&formed(json!([{"id": "back", "ramp": "r", "join": back, "shape": shape(20, 10, 70)},
+            {"id": "front", "ramp": "r", "join": "back", "shape": shape(4, 30, 50)}])))
+    };
+    assert_eq!(scene(Some("front")), scene(None));
+}
+
+#[test]
+fn a_backdrop_alone_that_is_no_drawing_has_no_sheet() {
+    let (spec, bp) = plan(&json!({"schema": 1, "title": "t", "brief": "sky", "beat": "still", "expressed": {},
+        "look": {"canvas": [64, 64], "light": "#ffc878", "shade": "#161a3c",
+            "materials": {"wall": {"colors": ["#203040", "#304860", "#406080", "#5078a0"]}}},
+        "items": [{"id": "wall", "subject": "wall", "role": "backdrop", "plane": "sky_backdrop",
+            "source": {"kind": "sky", "ramp": "wall", "bands": 2}}]}));
+    assert_eq!(element_sheet(&spec, &bp).err().unwrap().code, "E_SCENE_SHEET");
+}
+
+#[test]
+fn a_marking_takes_the_form_of_the_part_under_it() {
+    let bar = json!({"id": "bar", "ramp": "r", "shape": {"poly": [[-12, 10], [12, 10], [12, 70], [-12, 70]]}});
+    let plain = tones(&formed(json!([bar])));
+    let striped = tones(&formed(json!([bar, {"id": "band", "ramp": "s", "clip": "bar", "shape": {"poly": [[-14, 30], [14, 30], [14, 40], [-14, 40]]}}])));
+    assert!(plain.iter().zip(&striped).all(|(a, b)| a.map(|c| c.1) == b.map(|c| c.1)));
+    assert!(striped.iter().flatten().any(|c| c.0 == 1));
+}
+
+#[test]
+fn calm_textures_have_few_tones_and_no_single_specks() {
+    for (texture, count) in [("soft", 2), ("streaks", 3)] {
+        let d: Drawing = serde_json::from_value(json!({"x": 80, "y": 159, "h": 160, "grid": 160, "outline": false, "quiet": true,
+            "parts": [{"id": "wall", "ramp": "r", "tone": 2, "texture": {texture: 12}, "shape": {"poly": [[-90, -5], [90, -5], [90, 165], [-90, 165]]}}]})).unwrap();
+        let t: Vec<u8> = cells(160, 160, &d, (-1, -1)).iter().flatten().map(|c| c.level).collect();
+        assert_eq!(t.iter().collect::<BTreeSet<_>>().len(), count, "{texture}");
+        let at = |x: usize, y: usize| t[y * 160 + x];
+        for y in 0..160 {
+            for x in 1..159 {
+                assert!(at(x, y) == 2 || at(x - 1, y) == at(x, y) || at(x + 1, y) == at(x, y), "{texture} {x},{y}");
+            }
+        }
+    }
+}

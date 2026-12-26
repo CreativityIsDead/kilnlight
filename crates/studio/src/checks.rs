@@ -1,9 +1,13 @@
+// Portions ported from Pixelcore (https://github.com/xikhar/pixelcore, v0.3.0, commit 8c77ab4)
+// Source: skills/pixelcore/assets/engine/anim/readable.js
+// Original work Copyright (c) 2026 Shikhar, licensed under the MIT License (see THIRD_PARTY_NOTICES.md).
+
 //! Geometry and picture checks for scenes with a `look` (plan 0019). Each problem states the measured value,
 //! the wanted value and the fix, so a small model can act without judging the picture. Integer-only.
 
 use crate::blueprint::{Drawing, Part, Plane, Shape, Source};
 use crate::generators::drawing::{Cell, whole};
-use crate::research::{PLANS, Proportion, Research};
+use crate::research::{PLANS, Proportion, Research, View};
 use crate::rig::Rigged;
 use crate::scene::{Role, SceneItem};
 use crate::staging::{body, far_plane, least_height};
@@ -96,11 +100,40 @@ pub(crate) fn geometry(item: &SceneItem, canvas: (u32, u32)) -> (Vec<Value>, Vec
             None => out.extend(clearly_wrong(proportions(d, r, rig))),
         }
     }
+    advice.extend(small_head(item, d, r));
     match rig {
         Some(g) => unchanged_body(&mut out, g, r),
         None => unchanged_plan(&mut out, d, r),
     }
     (out, advice)
+}
+
+/// A face needs 7 px of head. Only for a character at least 24 px tall: a smaller one is read by its outline.
+const FACE_FIGURE: i64 = 24;
+const FACE_HEAD: i64 = 7;
+
+/// `face_small`, advice: the head of a character with a face is too small to show it.
+fn small_head(item: &SceneItem, d: &Drawing, r: &Research) -> Option<Value> {
+    if item.role != Role::Character || far_plane(item) || r.view == View::Top {
+        return None;
+    }
+    // No eyes and no face drawn: seen from behind, or masked.
+    let faced = |p: &Part| p.id.starts_with("eye") || p.id.starts_with("face");
+    let head = d.parts.iter().find(|p| p.id == "head")?;
+    d.parts.iter().find(|p| faced(p))?;
+    let (_, tall) = size(d, None);
+    let (_, face) = size(d, Some(std::slice::from_ref(&head.id)));
+    (tall >= FACE_FIGURE && face < FACE_HEAD).then(|| {
+        let h = (i64::from(d.h) * FACE_HEAD + face - 1) / face.max(1);
+        problem(
+            "face_small",
+            "head",
+            "h",
+            face,
+            FACE_HEAD,
+            format!("the head is {face} px tall and a face needs {FACE_HEAD}: set h to {h}, or `scale` the head"),
+        )
+    })
 }
 
 /// A hand-drawn size further than this from research, in percent of the smaller, is a fault: 1.6 times.

@@ -5,6 +5,7 @@
 use crate::aim::{Aim, Frame, Place, take_aims, tip_of};
 use crate::blueprint::{Drawing, Part, Shape};
 use crate::checks::problem;
+use crate::generators::cloth;
 use crate::generators::drawing::{ONE, extent, sin_cos};
 use crate::generators::prims::{SUB, ellipse_pts};
 use crate::research::PLANS;
@@ -171,6 +172,8 @@ pub(crate) struct Posed {
     outline: Option<bool>,
     #[serde(default)]
     flip: bool,
+    #[serde(default)]
+    form_shade: bool,
     #[serde(default, deserialize_with = "crate::num::round")]
     #[schemars(with = "Option<f64>")]
     x: Option<i32>,
@@ -188,6 +191,27 @@ pub(crate) struct Placed {
     pub(crate) part: Part,
     pub(crate) joint: Option<usize>,
     level: bool,
+    cloth: Option<Cloth>,
+}
+
+/// Cloth held between two joints, on an added part in place of `shape`. Lengths are body units.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Cloth {
+    span: [String; 2],
+    drop: i64,
+    #[serde(default = "three")]
+    folds: i64,
+    /// Where `span` stands in the joint list.
+    #[serde(skip)]
+    held: [usize; 2],
+}
+
+/// Most cloth parts on one body: each becomes up to 18 drawing parts.
+const MAX_CLOTH: usize = 8;
+
+fn three() -> i64 {
+    3
 }
 
 fn body(name: &str) -> Result<Body, Fault> {
@@ -257,7 +281,7 @@ pub(crate) fn expand(
 ) -> Result<(Drawing, Rigged), Fault> {
     let mut spec: Posed = serde_json::from_value(source).map_err(|e| {
         format!(
-            "{e}: a `source` with `body` takes only kind, body, ramps, variant, pose, remove, parts, outline, flip; \
+            "{e}: a `source` with `body` takes only kind, body, ramps, variant, pose, remove, parts, outline, flip, form_shade; \
              a pose entry takes turn, scale, stretch, move, to, at, on, tip, bend"
         )
     })?;
@@ -376,7 +400,10 @@ pub(crate) fn expand(
                 .any(|q| q.id == p.part.id && q.shape == p.part.shape)
         })
         .count();
-    let parts = recolour(&spec, &body, placed, materials)?;
+    let mut parts = recolour(&spec, &body, placed, materials)?;
+    if spec.form_shade {
+        one_limb(&mut parts, joints);
+    }
 
     let ground = i64::from(body.source.grid) * SUB;
     for a in &mut aims {
@@ -529,6 +556,7 @@ pub(crate) fn expand(
         outline: spec.outline.or(body.source.outline).unwrap_or(true),
         flip: spec.flip,
         quiet: false,
+        form_shade: spec.form_shade,
     };
     let posed = !spec.pose.is_empty() || !chosen.is_empty();
     Ok((
@@ -626,6 +654,7 @@ fn collect(
             part: p.clone(),
             joint: joint_of(&p.id).or(root),
             level: false,
+            cloth: None,
         })
         .collect();
     let mut gone = BTreeSet::new();
@@ -662,6 +691,10 @@ fn collect(
         }
         keep
     });
+    let cloths = out.iter().filter(|p| p.cloth.is_some()).count();
+    if cloths > MAX_CLOTH {
+        return Err(format!("{cloths} parts have `cloth`, at most {MAX_CLOTH} may: remove some, or draw them with `shape`"));
+    }
     Ok(out)
 }
 
@@ -710,9 +743,27 @@ fn change(
             Some(Value::Bool(v)) => Some(v),
             Some(_) => return Err("`level` on a part is true or false".into()),
         };
+        let cloth = match entry.remove("cloth") {
+            None => None,
+            Some(v) => {
+                let id = entry.get("id").cloned().unwrap_or_default();
+                let bad = |e: String| format!("part {id}: cloth: {e}: it takes span [joint, joint], drop 4..=128 and folds 1..=8, instead of `shape`, without mirror, repeat or spin");
+                let mut c: Cloth = serde_json::from_value(v).map_err(|e| bad(e.to_string()))?;
+                let refused = ["shape", "mirror", "repeat", "spin"].iter().any(|k| entry.contains_key(*k));
+                if refused || !(4..=128).contains(&c.drop) || !(1..=8).contains(&c.folds) {
+                    return Err(bad("bad value".into()));
+                }
+                for (at, name) in c.held.iter_mut().zip(&c.span) {
+                    *at = joints.iter().position(|j| &j.name == name).ok_or_else(|| unknown_joint(name))?;
+                }
+                // Replaced by the drape once the joints are posed.
+                entry.insert("shape".into(), json!({"ellipse": [0, 0, 1, 1]}));
+                Some(c)
+            }
+        };
         let part: Part = serde_json::from_value(Value::Object(entry.clone())).map_err(|e| {
             format!(
-                "part {}: {e}: a part takes id, ramp, shape, tone, texture, clip, mirror, repeat, spin, cover, on, behind, level",
+                "part {}: {e}: a part takes id, ramp, shape, tone, texture, clip, mirror, repeat, spin, cover, join, dim, on, behind, level, cloth",
                 entry.get("id").map_or_else(|| "without id".into(), Value::to_string)
             )
         })?;
@@ -731,7 +782,7 @@ fn change(
         let old = out.iter().position(|p| p.part.id == part.id);
         let joint = joint.or_else(|| old.and_then(|i| out[i].joint)).or(root);
         let level = level.unwrap_or_else(|| old.is_some_and(|i| out[i].level));
-        let new = Placed { part, joint, level };
+        let new = Placed { part, joint, level, cloth };
         let at = match behind {
             None | Some(Value::Bool(false)) => None,
             Some(Value::Bool(true)) => Some(0),
@@ -781,6 +832,26 @@ fn behind_all(parts: &[Map<String, Value>], id: &str) -> bool {
         p.get("id").and_then(Value::as_str) == Some(id)
             && p.get("behind") == Some(&Value::Bool(true))
     })
+}
+
+/// Elbows and knees get no seam, and limbs on the far side are one tone darker.
+fn one_limb(parts: &mut [Placed], joints: &[Joint]) {
+    for j in joints {
+        let Some(limb) = &j.limb else { continue };
+        let lower = joints.iter().find(|l| l.name == limb.lower);
+        let ids = lower.map_or(&[][..], |l| &l.parts);
+        // A limb whose upper part was removed has nothing to join.
+        let upper = j.parts.first().filter(|id| parts.iter().any(|p| &p.part.id == *id)).cloned();
+        let ends = || joints.iter().filter(|e| e.parent.as_ref() == Some(&limb.lower));
+        let far = j.name.split('-').any(|w| w == "far");
+        for p in parts.iter_mut() {
+            let low = ids.contains(&p.part.id);
+            if low && p.part.join.is_none() {
+                p.part.join.clone_from(&upper);
+            }
+            p.part.dim |= far && (low || j.parts.contains(&p.part.id) || ends().any(|e| e.parts.contains(&p.part.id)));
+        }
+    }
 }
 
 /// Renames ramps and checks that every part ends up with a material of the scene.
@@ -1130,6 +1201,18 @@ pub(crate) fn carried(p: &Placed, xf: &[Xf]) -> Xf {
 fn posed_parts(parts: &[Placed], xf: &[Xf], drop: i64, fine: i64) -> Result<Vec<Part>, Fault> {
     let mut out = Vec::with_capacity(parts.len());
     for p in parts {
+        if let Some(c) = &p.cloth {
+            let grip = c.held.map(|j| {
+                let t = &xf[j];
+                let (x, y) = t.point((t.from.0 + t.axis.0 / 2, t.from.1 + t.axis.1 / 2));
+                (x, y + drop)
+            });
+            let round = |v: i64| small((v * fine + SUB / 2).div_euclid(SUB));
+            out.extend(cloth::drape(&p.part, (grip[0], grip[1]), c.drop * SUB, c.folds, fine, |(x, y)| {
+                Ok::<_, Fault>([round(x)?, round(y)?])
+            })?);
+            continue;
+        }
         let t = carried(p, xf);
         let part = &p.part;
         let mut copies = vec![part.clone()];

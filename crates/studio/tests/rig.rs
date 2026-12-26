@@ -653,3 +653,117 @@ fn a_target_on_an_element_that_is_not_there_yet() {
     let e = load("on-both", &on(json!({"to": [20, 30], "at": [190, 110]}))).unwrap_err();
     assert!(e.contains("not both"), "{e}");
 }
+
+fn held_cloth() -> Value {
+    json!({"id": "cloth", "ramp": "scarf", "behind": "arm-near-upper",
+        "cloth": {"span": ["hand-near", "hand-far"], "drop": 22, "folds": 3}})
+}
+
+fn two_hands() -> Value {
+    json!({"arm-near": {"to": [-20, 26]}, "arm-far": {"to": [20, 26]}})
+}
+
+/// Pixels of one part that show, without the outline.
+fn shows(d: &Drawing, id: &str) -> usize {
+    cells(320, 180, d, (-1, -1))
+        .iter()
+        .flatten()
+        .filter(|c| c.body && d.parts[usize::from(c.part)].id == id)
+        .count()
+}
+
+#[test]
+fn a_cloth_hangs_between_both_hands_and_under_them() {
+    let spec = load("cloth", &biped(two_hands(), json!([held_cloth()]))).unwrap();
+    let mut d = drawing(&spec).clone();
+    let Shape::Poly(edge) = &d.parts.iter().find(|p| p.id == "cloth").unwrap().shape else {
+        panic!("a polygon")
+    };
+    let wide = edge.iter().map(|p| p[0]).max().unwrap() - edge.iter().map(|p| p[0]).min().unwrap();
+    assert!((36 * FINE..=48 * FINE).contains(&i64::from(wide)), "{wide}");
+    let hands = ["hand-near", "hand-far"].map(|h| shows(&d, h));
+    d.parts.retain(|p| !p.id.starts_with("cloth"));
+    let free = ["hand-near", "hand-far"].map(|h| shows(&d, h));
+    // Nearer than the cloth: nothing of either hand is lost.
+    assert_eq!(hands, free);
+}
+
+#[test]
+fn a_cloth_needs_known_joints_and_no_shape() {
+    let mut bad = held_cloth();
+    bad["cloth"]["span"][1] = json!("paw");
+    let e = load("cloth-joint", &biped(json!({}), json!([bad]))).unwrap_err();
+    assert!(e.contains("paw") && e.contains("hand-far"), "{e}");
+    let mut bad = held_cloth();
+    bad["shape"] = json!({"ellipse": [0, 0, 4, 4]});
+    let e = load("cloth-shape", &biped(json!({}), json!([bad]))).unwrap_err();
+    assert!(e.contains("instead of `shape`"), "{e}");
+}
+
+#[test]
+fn a_cloth_takes_no_copies() {
+    for (key, value) in [("mirror", json!(0)), ("repeat", json!([2, 3, 0])), ("spin", json!([2, 0, 0]))] {
+        let mut bad = held_cloth();
+        bad[key] = value;
+        let e = load(&format!("cloth-{key}"), &biped(json!({}), json!([bad]))).unwrap_err();
+        assert!(e.contains("without mirror, repeat or spin"), "{key}: {e}");
+    }
+}
+
+#[test]
+fn a_body_holds_at_most_eight_cloths() {
+    let cloths = |n: usize| -> Value {
+        (0..n)
+            .map(|i| {
+                let mut c = held_cloth();
+                c["id"] = json!(format!("cloth-{i}"));
+                c
+            })
+            .collect()
+    };
+    assert!(load("cloths-8", &biped(json!({}), cloths(8))).is_ok());
+    let e = load("cloths-9", &biped(json!({}), cloths(9))).unwrap_err();
+    assert!(e.contains("9 parts have `cloth`, at most 8"), "{e}");
+}
+
+#[test]
+fn a_cloth_hem_is_two_body_units_wide() {
+    let spec = load("cloth-hem", &biped(two_hands(), json!([held_cloth()]))).unwrap();
+    let hem = drawing(&spec).parts.iter().find(|p| p.id == "cloth-hem").unwrap();
+    let Shape::Line { width, .. } = &hem.shape else {
+        panic!("a line")
+    };
+    assert_eq!(width.map(i64::from), [2 * FINE; 2]);
+}
+
+#[test]
+fn form_shade_reports_an_unknown_join_of_the_element() {
+    let mut source = biped(json!({}), json!([{"id": "badge", "on": "torso", "ramp": "brass", "join": "torsoo",
+        "shape": {"ellipse": [0, 25, 2, 2]}}]));
+    source["form_shade"] = json!(true);
+    let e = check_item(&load("bad-join", &source).unwrap()).err().unwrap();
+    assert!(e.iter().any(|e| e.message.contains("join must name a part")), "{e:?}");
+}
+
+#[test]
+fn a_limb_without_its_upper_part_joins_nothing() {
+    let mut source = biped(json!({}), json!([]));
+    source["form_shade"] = json!(true);
+    source["remove"] = json!(["arm-near-upper"]);
+    let spec = load("no-upper", &source).unwrap();
+    let lower = drawing(&spec).parts.iter().find(|p| p.id == "arm-near-lower").unwrap();
+    assert_eq!(lower.join, None);
+}
+
+#[test]
+fn form_shade_joins_limbs_and_dims_the_far_side() {
+    let mut source = biped(json!({}), json!([]));
+    assert!(drawing(&load("plain", &source).unwrap()).parts.iter().all(|p| p.join.is_none() && !p.dim));
+    source["form_shade"] = json!(true);
+    let spec = load("formed", &source).unwrap();
+    let part = |id: &str| drawing(&spec).parts.iter().find(|p| p.id == id).unwrap().clone();
+    assert_eq!(part("arm-far-lower").join.as_deref(), Some("arm-far-upper"));
+    assert!(part("arm-far-upper").dim && part("leg-far-lower").dim);
+    assert!(part("hand-far").dim && part("foot-far").dim && !part("hand-near").dim);
+    assert!(!part("arm-near-lower").dim && part("torso").join.is_none());
+}

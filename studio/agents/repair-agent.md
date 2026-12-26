@@ -32,7 +32,7 @@ In rank order, for when `suggested_lever` fails.
 | lever | one thing to do |
 |---|---|
 | `figures` | move a limb with `pose` (`at`, `on`, `tip`) so the hand or foot lands on what it touches, clear of the body |
-| `cloth` | draw the hanging or held cloth as its own `blob` part on a joint, with one darker `tone` part for a fold |
+| `cloth` | held in two hands: a `cloth` part with `span` between them. Hanging: its own `blob` part on a joint, with one darker `tone` part for a fold |
 | `focal` | add the missing named thing, or build up the main one, with parts in 2 materials that stand out from what is behind |
 | `plain` | widen the backdrop to the edges, or break its biggest flat area into 2 to 4 large shapes of different value |
 | `light` | in `look.lighting`, pick a brighter `recipe` or add one point light at a lamp, fire or window you can see |

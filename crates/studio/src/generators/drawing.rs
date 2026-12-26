@@ -1,6 +1,8 @@
 //! Generic drawing: a subject described as data (shaded parts), so any subject can be drawn without new Rust.
 //! Integer-only and seeded, so the same parts always give the same bytes.
 
+use super::calm;
+use super::figure_shade::shade_forms;
 use super::prims::{SUB, ellipse_pts, fill_poly, shade};
 use crate::blueprint::{Drawing, Part, Shape, Texture};
 use crate::hash::fnv1a64;
@@ -124,6 +126,7 @@ fn painted(
     mut tilt: Option<&mut Vec<Option<Pt>>>,
 ) -> Vec<Option<Cell>> {
     let mut out: Vec<Option<Cell>> = vec![None; (w * h) as usize];
+    let mut mass = d.form_shade.then(|| vec![None; out.len()]);
     each_copy(d, &Space::of(d), |i, part, polys| {
         let clip = part
             .clip
@@ -140,8 +143,12 @@ fn painted(
             light,
             d.quiet,
             tilt.as_deref_mut(),
+            mass.as_deref_mut(),
         );
     });
+    if let Some(mass) = &mass {
+        shade_forms(&mut out, mass, &d.parts, (w.into(), h.into()), light);
+    }
     if d.outline {
         ring(&mut out, w, h);
     }
@@ -187,6 +194,7 @@ pub(crate) fn extent(parts: &[Part]) -> (i64, i64) {
         outline: false,
         flip: false,
         quiet: false,
+        form_shade: false,
     };
     // One design unit per pixel, so the positions come out as design units.
     let space = Space {
@@ -377,6 +385,7 @@ fn paint(
     light: (i64, i64),
     quiet: bool,
     tilt: Option<&mut Vec<Option<Pt>>>,
+    mass: Option<&mut [Option<u16>]>,
 ) {
     let mut mask = PixelBuffer::new(w, h).expect("canvas");
     for p in polys {
@@ -404,16 +413,21 @@ fn paint(
     let (lit, spec, dark, core) = (edge(6, 3), edge(16, 12), edge(4, 3), edge(12, 14));
     let toward =
         |x: i64, y: i64, n: i64| solid_or_edge(&solid, x + light.0 * n, y + light.1 * n, wi, hi);
+    let rows = match part.texture {
+        Some(Texture::Streaks(s)) if s >= 2 => calm::streak_rows(y1 - y0 + 1, i64::from(s)),
+        _ => Vec::new(),
+    };
     let level = |x: i64, y: i64| -> u8 {
         let base = match part.tone.or(part.cover.map(|_| 3)) {
             Some(t) => i64::from(t),
+            None if mass.is_some() => 2,
             None if spec > 0 && !toward(x, y, spec) => 4,
             None if lit > 0 && !toward(x, y, lit) => 3,
             None if core > 0 && !toward(x, y, -core) => 0,
             None if dark > 0 && !toward(x, y, -dark) => 1,
             None => 2,
         };
-        (base + grain(part.texture, x - x0, y - y0, index, quiet)).clamp(0, i64::from(LEVELS) - 1)
+        (base + grain(part.texture, x - x0, y - y0, &rows, index, quiet)).clamp(0, i64::from(LEVELS) - 1)
             as u8
     };
     let fade = part
@@ -453,7 +467,7 @@ fn paint(
         }
     }
     // Contact shade: what the part sits on gets darker around it, so parts of one ramp stay apart.
-    if clip.is_none() && part.tone.is_none() && part.cover.is_none() {
+    if mass.is_none() && clip.is_none() && part.tone.is_none() && part.cover.is_none() {
         for y in (y0 - 1).max(0)..=(y1 + 1).min(hi - 1) {
             for x in (x0 - 1).max(0)..=(x1 + 1).min(wi - 1) {
                 let near = [(1, 0), (-1, 0), (0, 1), (0, -1)]
@@ -467,6 +481,14 @@ fn paint(
             }
         }
     }
+    // Markings and small details lie flat on what is under them.
+    let detail = part.clip.is_some() || side < 5 || part.tone.is_some() && side < 12;
+    if let Some(mass) = mass {
+        let flat = part.clip.is_some() || part.tone.is_some() && side < 12;
+        for &(i, c) in touched.iter().filter(|(_, c)| !c.soft) {
+            mass[i] = mass[i].filter(|_| flat).or(Some(c.part));
+        }
+    }
     if let Some(tilt) = tilt {
         let depth = depths(&solid, (x0, y0, x1, y1), (wi, hi));
         let deep = |x: i64, y: i64| {
@@ -477,7 +499,6 @@ fn paint(
             }
         };
         let round = depth.iter().copied().max().unwrap_or(1).max(1);
-        let detail = part.clip.is_some() || side < 5 || part.tone.is_some() && side < 12;
         for &(i, _) in &touched {
             if detail && tilt[i].is_some() {
                 continue;
@@ -572,28 +593,30 @@ fn density(x: i64, y: i64, depth: i64, side: i64, cover: u8, salt: u16) -> u8 {
     }
 }
 
+/// Integer value noise in 0..100 on a lattice of `cw` x `ch` pixels.
+pub(super) fn octave(x: i64, y: i64, (cw, ch): (i64, i64), salt: u16) -> i64 {
+    let lattice = |i: i64, j: i64| {
+        ((fnv1a64(&[
+            &i.to_le_bytes(),
+            &j.to_le_bytes(),
+            &salt.to_le_bytes(),
+            &cw.to_le_bytes(),
+        ]) >> 24)
+            % 100) as i64
+    };
+    let ease = |f: i64, n: i64| f * f * (3 * n - 2 * f) * 256 / (n * n * n);
+    let (i, j) = (x.div_euclid(cw), y.div_euclid(ch));
+    let (fx, fy) = (ease(x.rem_euclid(cw), cw), ease(y.rem_euclid(ch), ch));
+    let top = lattice(i, j) * (256 - fx) + lattice(i + 1, j) * fx;
+    let low = lattice(i, j + 1) * (256 - fx) + lattice(i + 1, j + 1) * fx;
+    (top * (256 - fy) + low * fy) / (256 * 256)
+}
+
 /// A value in 0..100 that swells and sinks slowly over wide, flat billows: two octaves of integer value noise.
 fn haze(x: i64, y: i64, salt: u16) -> i64 {
-    let octave = |x: i64, y: i64, (cw, ch): (i64, i64)| {
-        let lattice = |i: i64, j: i64| {
-            ((fnv1a64(&[
-                &i.to_le_bytes(),
-                &j.to_le_bytes(),
-                &salt.to_le_bytes(),
-                &cw.to_le_bytes(),
-            ]) >> 24)
-                % 100) as i64
-        };
-        let ease = |f: i64, n: i64| f * f * (3 * n - 2 * f) * 256 / (n * n * n);
-        let (i, j) = (x.div_euclid(cw), y.div_euclid(ch));
-        let (fx, fy) = (ease(x.rem_euclid(cw), cw), ease(y.rem_euclid(ch), ch));
-        let top = lattice(i, j) * (256 - fx) + lattice(i + 1, j) * fx;
-        let low = lattice(i, j + 1) * (256 - fx) + lattice(i + 1, j + 1) * fx;
-        (top * (256 - fy) + low * fy) / (256 * 256)
-    };
     // Rows slide sideways, so the billows trail instead of standing in a grid.
     let u = x + y;
-    let v = (octave(u, y, (30, 11)) * 2 + octave(u, y, (13, 6))) / 3;
+    let v = (octave(u, y, (30, 11), salt) * 2 + octave(u, y, (13, 6), salt)) / 3;
     (50 + (v - 50) * 3 / 2).clamp(0, 99)
 }
 
@@ -603,7 +626,8 @@ fn solid_or_edge(solid: &dyn Fn(i64, i64) -> bool, x: i64, y: i64, w: i64, h: i6
 }
 
 /// Tone change of a texture at a pixel, relative to the part's top-left corner. Marks are at least two pixels.
-fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
+/// `rows` are the [`calm::streak_rows`] of a part with streaks.
+fn grain(t: Option<Texture>, x: i64, y: i64, rows: &[Option<i64>], salt: u16, quiet: bool) -> i64 {
     let Some(t) = t else { return 0 };
     // Sizes below 2 are refused by validation with the part's path; painting must not divide by them first.
     if t.size() < 2 {
@@ -616,7 +640,7 @@ fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
         );
         // Seams stay, one tone deep; the tint of whole rows and bricks goes.
         if laid {
-            return -i64::from(grain(Some(t), x, y, salt, false) == -2);
+            return -i64::from(grain(Some(t), x, y, rows, salt, false) == -2);
         }
     }
     let noise = |a: i64, b: i64| {
@@ -692,6 +716,8 @@ fn grain(t: Option<Texture>, x: i64, y: i64, salt: u16, quiet: bool) -> i64 {
                 0
             }
         }
+        Texture::Soft(s) => calm::soft(x, y, i64::from(s), salt),
+        Texture::Streaks(s) => calm::streaks(x, y, rows, i64::from(s), salt),
     }
 }
 

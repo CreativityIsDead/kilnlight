@@ -417,6 +417,9 @@ pub struct Drawing {
     /// sets it on backdrops of scenes with a `look`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+    /// Shade every part by its own thickness and draw a seam where one part passes in front of another.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub form_shade: bool,
 }
 
 impl Drawing {
@@ -461,6 +464,12 @@ pub struct Part {
     /// light beams, glass. Flat tone (default 3), no contact shade, no outline, no cast shadow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<u8>,
+    /// With `form_shade`: shade as one mass with this part, without a seam between them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<String>,
+    /// With `form_shade`: one tone darker, for a limb on the far side.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dim: bool,
 }
 
 /// Coordinates are design units `[u, v]`.
@@ -512,13 +521,18 @@ pub enum Texture {
     Fur(u8),
     Leaf(u8),
     Speckle(u8),
+    /// Wide patches one tone apart: quiet walls, sky, grass.
+    Soft(u8),
+    /// Broken level dashes, closer together towards the top: water, wet floors.
+    Streaks(u8),
 }
 
 impl Texture {
     pub fn size(self) -> u8 {
         match self {
             Texture::Planks(s) | Texture::Boards(s) | Texture::Bricks(s) | Texture::Scales(s)
-            | Texture::Fur(s) | Texture::Leaf(s) | Texture::Speckle(s) => s,
+            | Texture::Fur(s) | Texture::Leaf(s) | Texture::Speckle(s) | Texture::Soft(s)
+            | Texture::Streaks(s) => s,
         }
     }
 }
