@@ -38,6 +38,14 @@ fn a_sound_scene_has_no_faults() {
 }
 
 #[test]
+fn a_rig_that_is_not_the_body_plans_is_a_fault() {
+    let mut e = element();
+    e["rig"] = json!({"head": [0, 0]});
+    let faults = validate_scene(&write("rig", &scene(), &e), None).unwrap();
+    assert!(faults.iter().any(|f| f["code"] == "E_ELEMENT_RIG" && f["file"] == "elements/pebble.json"), "{faults:#?}");
+}
+
+#[test]
 fn every_fault_is_reported_at_once_with_file_path_and_fix() {
     let (mut s, mut e) = (scene(), element());
     s["items"][0]["grid"] = 8.into();
@@ -136,7 +144,8 @@ fn verdict(path: &std::path::Path) -> (bool, Value) {
     let sheets = scene["items"].as_array().unwrap().iter().map(|item| {
         let sheet = cli(&["scene", "sheet", "--scene", name, "--item", item["id"].as_str().unwrap(), "--out", out]);
         // A backdrop without a drawing has no sheet.
-        let fine = sheet["command"] == "scene sheet" || sheet["errors"][0]["code"] == "E_SCENE_SHEET";
+        let fine = sheet["command"] == "scene sheet"
+            || (item["role"] == "backdrop" && sheet["errors"][0]["code"] == "E_SCENE_SHEET");
         (fine, sheet)
     });
     let sheets: Vec<_> = sheets.collect();

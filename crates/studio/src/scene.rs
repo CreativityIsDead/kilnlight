@@ -1212,7 +1212,8 @@ pub fn base_from_look(spec: &SceneSpec) -> Option<Blueprint> {
     })
 }
 
-/// Element sheet: every drawn item alone, lit tone and solid silhouette side by side, before composition.
+/// Element sheet: every item alone (a backdrop only if it is a drawing), lit tone and solid silhouette side by
+/// side, before composition.
 /// Tiles share one square size; each drawing is scaled by a whole number to fill it.
 pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, StudioError> {
     // Wide enough for a full-canvas drawing, so nothing is cut off on ordinary canvases.
@@ -1228,7 +1229,7 @@ pub fn element_sheet(spec: &SceneSpec, bp: &Blueprint) -> Result<PixelBuffer, St
     let doc = build_document(bp, None)?;
     let mut tiles = Vec::new();
     for item in &spec.items {
-        if !matches!(item.source, Some(Source::Drawing(_))) {
+        if item.role == Role::Backdrop && !matches!(item.source, Some(Source::Drawing(_))) {
             continue;
         }
         let Some(layer) = doc.layers.iter().find(|l| l.name == item.id) else {
@@ -1880,6 +1881,20 @@ fn names(word: &str, name: &str) -> bool {
 /// The first list fails the check. The second is advice: the checker cannot know which words are subjects.
 fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
     let brief = words(&spec.brief);
+    // What an item visibly has also counts. A catalog figure has no parts, so its held item is named here.
+    let evidence = spec.items.iter().flat_map(|i| {
+        let mut found: Vec<Vec<String>> = i.traits.iter().map(|t| words(&t.name)).collect();
+        if let Some(Source::Drawing(d)) = &i.source {
+            found.extend(d.parts.iter().map(|p| words(&p.id)));
+        }
+        if let (None, Some(Entry::Figure { held, .. })) = (&i.source, catalog_entry(&i.subject)) {
+            if held != Held::None {
+                let held = serde_json::to_value(held).ok();
+                found.extend(held.and_then(|v| v.as_str().map(words)));
+            }
+        }
+        found
+    });
     // `omit` entries claim words the same way item subjects do, so synonyms and plurals apply to both.
     let subjects: Vec<Vec<String>> = spec
         .items
@@ -1887,6 +1902,7 @@ fn brief_gaps(spec: &SceneSpec) -> (Vec<String>, Vec<String>) {
         .map(|i| words(&i.subject))
         .chain(spec.omit.iter().map(|o| words(o)))
         .chain(spec.expressed.keys().map(|k| words(k)))
+        .chain(evidence)
         .collect();
     // A phrase such as "seated figure" matches consecutive words; only the last word may be plural.
     let has = |text: &[String], phrase: &str| {

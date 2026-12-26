@@ -1,5 +1,7 @@
 use kilnlight_studio::blueprint::Blueprint;
-use kilnlight_studio::scene::{base_from_look, check_scene, parse_scene, plan_scene};
+use kilnlight_studio::scene::{
+    base_from_look, check_scene, element_sheet, parse_scene, plan_scene,
+};
 use kilnlight_studio::validate::parse_and_validate;
 use kilnlight_studio::validate_scene::load_scene;
 use serde_json::{Value, json};
@@ -272,6 +274,45 @@ fn omit_applies_synonyms_and_plurals_to_both_brief_lists() {
     let brief = check(&v, None)["brief"].clone();
     assert_eq!(brief["missing_subjects"], json!([]));
     assert_eq!(brief["unclaimed_words"], json!(["figure", "hooded", "two"]));
+}
+
+#[test]
+fn a_sheet_of_a_whole_catalog_scene_is_drawn() {
+    for name in ["night-camp", "pirate-cove"] {
+        let read = |end: &str| fs::read(root().join(format!("studio/scenes/{name}{end}"))).unwrap();
+        let spec = parse_scene(&read(".scene.json")).unwrap();
+        let base = parse_and_validate(&read(".base.blueprint.json")).unwrap();
+        let bp = plan_scene(&spec, &base, Some(&assets())).unwrap();
+        let sheet = element_sheet(&spec, &bp);
+        assert!(sheet.is_ok(), "{name}: {sheet:?}");
+    }
+}
+
+#[test]
+fn what_a_catalog_figure_holds_covers_its_brief_word() {
+    let read = |name: &str| fs::read(root().join("studio/scenes").join(name)).unwrap();
+    let spec = parse_scene(&read("night-camp.scene.json")).unwrap();
+    let base = parse_and_validate(&read("night-camp.base.blueprint.json")).unwrap();
+    let bp = plan_scene(&spec, &base, Some(&assets())).unwrap();
+    let report = check_scene(&spec, &bp, Some(&assets())).unwrap();
+    let unclaimed = report["brief"]["unclaimed_words"].as_array().unwrap();
+    assert!(!unclaimed.contains(&json!("lantern")), "{unclaimed:?}");
+}
+
+#[test]
+fn a_part_id_covers_its_brief_word() {
+    let mut v = scene_value();
+    v["brief"] = "A porter with a lantern and an octopus".into();
+    v["items"].as_array_mut().unwrap().push(json!({
+        "id": "porter", "subject": "porter", "role": "character", "plane": "mid_props",
+        "source": {"kind": "drawing", "x": 100, "y": 160, "h": 30, "grid": 8, "parts": [
+            {"id": "lantern", "ramp": "gold", "shape": {"ellipse": [0, 4, 4, 4]}}]}
+    }));
+    let brief = check(&v, None)["brief"].clone();
+    assert_eq!(brief["missing_subjects"], json!([]));
+    let unclaimed = brief["unclaimed_words"].as_array().unwrap();
+    assert!(!unclaimed.contains(&json!("lantern")), "{unclaimed:?}");
+    assert!(unclaimed.contains(&json!("octopus")), "{unclaimed:?}");
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use kilnlight_studio::error::StudioError;
 use kilnlight_studio::research::{PLANS, load_elements};
 use kilnlight_studio::scene::{SceneSpec, base_from_look, parse_scene, plan_scene};
 use serde_json::{Value, json};
@@ -119,6 +120,39 @@ fn element_file_faults_have_stable_codes() {
     load_elements(&mut s, &d).unwrap();
     let errors = plan_scene(&s, &base_from_look(&s).unwrap(), None).unwrap_err();
     assert!(errors.iter().any(|e| e.code == "E_SCENE_NO_SOURCE" && e.message.contains("crab")), "{errors:?}");
+}
+
+/// Loads the octopus scene with the biped body file, changed by `edit`, as the crab's element file.
+fn load_biped_copy(name: &str, edit: impl FnOnce(&mut Value)) -> Result<(), Vec<StudioError>> {
+    let (d, v) = split(name);
+    let (_, text) = PLANS.iter().find(|(n, _)| *n == "biped").unwrap();
+    let mut element: Value = serde_json::from_str(text).unwrap();
+    edit(&mut element);
+    fs::write(d.join("elements/crab.json"), element.to_string()).unwrap();
+    load_elements(&mut spec(&v), &d)
+}
+
+#[test]
+fn an_unchanged_copy_of_the_body_rig_loads() {
+    let got = load_biped_copy("rig-same", |e| assert!(e["rig"].is_object()));
+    assert!(got.is_ok(), "{got:?}");
+}
+
+#[test]
+fn a_changed_joint_is_rejected() {
+    let errors = load_biped_copy("rig-changed", |e| {
+        e["rig"]["joints"][0]["at"] = json!([0, 36]);
+    })
+    .unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].code, "E_ELEMENT_RIG");
+}
+
+#[test]
+fn a_rig_without_a_body_plan_is_rejected() {
+    let errors = load_biped_copy("rig-none", |e| e["research"]["plan"] = "none".into()).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].code, "E_ELEMENT_RIG");
 }
 
 #[test]

@@ -97,10 +97,10 @@ pub(crate) struct Element {
     traits: Vec<Trait>,
     #[serde(default)]
     source: Option<Value>,
-    /// Joints, when the file is a copy of a body plan. `source.body` uses the built-in ones.
-    #[serde(default, rename = "rig")]
-    #[schemars(with = "Option<Value>")]
-    _rig: Option<serde::de::IgnoredAny>,
+    /// Joints, when the file is a copy of a body plan: they must be the plan's. `source.body` uses the built-in
+    /// ones.
+    #[serde(default)]
+    rig: Option<Value>,
 }
 
 /// Fills every item without a `source` from `<dir>/elements/<id>.json`, when that file exists. The item's
@@ -245,6 +245,26 @@ pub(crate) fn merge(
         )
     };
     let element: Element = serde_json::from_slice(bytes).map_err(parse)?;
+    if let Some(rig) = &element.rig {
+        let plan = element
+            .source
+            .as_ref()
+            .and_then(|s| s["body"].as_str())
+            .or(element.research.as_ref().map(|r| r.plan.as_str()));
+        let same = PLANS
+            .iter()
+            .find(|(name, _)| Some(*name) == plan)
+            .and_then(|(_, text)| serde_json::from_str::<Value>(text).ok())
+            .is_some_and(|body| body["rig"] == *rig);
+        if !same {
+            return Err(StudioError::new(
+                "E_ELEMENT_RIG",
+                &name,
+                format!("item {:?}: `rig` is not that of its body plan", item.id),
+                "remove `rig`: joints come from `source.body`; move them with `source.pose`",
+            ));
+        }
+    }
     // A file without a drawing yet leaves the item missing; the catalog must not stand in for it.
     let mut source = Source::Empty;
     if let Some(mut value) = element.source {
