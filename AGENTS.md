@@ -45,6 +45,8 @@ Full policy: `planning/clean-room/POLICY.md`. Skill: `/clean-room-check`.
   status and diffs do not include them. Keep changing milestone state in `planning/STATUS.md`, not in this file.
 - **Small, verifiable steps.** One task = one reviewable change with a test or a measurable check.
 - **Run only tests for code you changed** unless asked for a full run (the owner's standing preference).
+- **Testing and art generation run on Claude Haiku 5.5 at medium effort** (owner's standing preference). This covers
+  test, end-to-end and art-generation agents, live acceptance runs and every subagent those runs start.
 - **Ask when ambiguous** about product scope; do not invent features outside the brief's v1 scope.
 
 ## Architecture rules (summary; details in `docs/ARCHITECTURE.md`)

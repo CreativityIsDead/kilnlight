@@ -1,7 +1,9 @@
 ---
 name: art-tester
 description: Run isolated generic Kilnlight scene-art generation tests and preserve complete evidence.
-model: mai-code-2-flash
+model: claude-haiku-5.5
+modelPolicy: required
+reasoningEffort: medium
 tools: [read, edit, search, shell, web]
 ---
 
