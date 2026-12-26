@@ -126,7 +126,7 @@ Catalog: `captain`, `sailor`, `cook`, `customer`, `wanderer`, `seated figure`, `
 
 Base templates: `blueprint new --template dusk-coast` is a 320 by 180 coast backdrop (sky, far coast, sea). `blank` is 64 by 64 with one sky layer. Plan onto these two only. The other templates keep their layers in the scene.
 
-Finished scenes to start from: `studio/scenes/{greenhouse,clocktower,tavern,shrine,alley,library,blank}/`. Copy the whole folder, change `scene.json` or `elements/`, then run `next --scene <copy>/scene.json`. They need no `--base`. `blueprint new --template` still gives the older templates.
+Finished scenes to start from: `studio/scenes/{greenhouse,clocktower,tavern,shrine,alley,library,blank}/`. Copy the whole folder, change `scene.json` or `elements/`, then run `next --scene <copy>/scene.json`. They need no `--base`. A finished scene has no `before.png`, so `next` first asks for one and then for a lighting change that differs from it; that is not a fault in the scene. `blueprint new --template` still gives the older templates.
 
 `scene check` renders the lit first frame, the same image the preview shows, and reports:
 
@@ -242,11 +242,11 @@ ffmpeg -stream_loop 3 -i loop/loop.gif -c:v libx264 -crf 12 -pix_fmt yuv420p -mo
 | 3 draw | `elements_missing`, `elements_invalid`, `sheets_stale` |
 | 4 preview | `preview_stale`: `scene-blueprint.json` and `out/run-log.json` must have the digest that the scene plans to now |
 | 5 light | `light_unproven`, `light_unchanged` (`before.png` equals the preview); only before the first gate |
-| 6 check | `check_missing`, `check_failed` (first problem). After 8 failed versions in a row it goes on to the critic |
+| 6 check | `check_missing`, `check_failed` (first problem; run `scene repair --apply`), `repair_tasks` (what repair left, from `repair-plan.json`). Repair has at most 3 rounds and ends early when nothing changes; `next` then goes on to the critic with the failure noted |
 | 7 critic | `stranger_missing`, `report_missing`, `gate_missing`, `repair` |
 | 8 finish | `restore`, `export_missing`, `check_missing` (the last check was of another version, e.g. after a restore), then `done` |
 
-`stranger.txt` belongs to a picture by its line `PICTURE <hash>`, and `critic-report.json` by its optional `picture`. Three commands leave notes in `.studio/` of the work folder: `scene sheet --item` (hash of the element file), `scene check` (blueprint digest, first problem, failed versions) and `critic gate` (verdict, and the hashes of the state and the picture). They do so only when their files lie beside `scene.json`, and for `scene check` only with a `look`. A final verdict is final: `next` then only restores and exports. It cannot see whether a stranger was really asked or a picture opened, only that the texts name the present picture.
+`stranger.txt` belongs to a picture by its line `PICTURE <hash>`, and `critic-report.json` by its optional `picture`. Three commands leave notes in `.studio/` of the work folder: `scene sheet --item` (hash of the element file), `scene check` (blueprint digest and first problem) and `critic gate` (verdict, and the hashes of the state and the picture). They do so only when their files lie beside `scene.json`, and for `scene check` only with a `look`. A final verdict is final: `next` then only restores and exports. It cannot see whether a stranger was really asked or a picture opened, only that the texts name the present picture.
 
 ## Critic loop
 
