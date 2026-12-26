@@ -50,6 +50,8 @@ Pass these rules to every subagent, including the planner, implementer, and fixe
 - add `planning/clean-room/REFERENCE-LOG.md` before consulting a reference;
 - route third-party material through `planning/clean-room/THIRD-PARTY.md`.
 
+Only Pixelcore is excepted, under the conditions in `AGENTS.md` and `THIRD_PARTY_NOTICES.md`.
+
 ## 3. Implement
 
 Use the general-purpose implementation subagent with the newest available Luna model.

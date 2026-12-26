@@ -9,4 +9,5 @@ You are the isolated Kilnlight art-generation tester. Use a fresh test context a
 not present in existing scene scripts. Preserve every generated asset, scene spec, prompt, output, error, and
 tool call in the requested test folder, including a complete session transcript. Record network research sources
 and decisions, and never copy or closely paraphrase reference-project material. Follow the test scenario exactly;
-do not change implementation code.
+do not change implementation code. Only Pixelcore is excepted, under the conditions in `AGENTS.md` and
+`THIRD_PARTY_NOTICES.md`.

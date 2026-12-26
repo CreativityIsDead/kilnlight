@@ -13,5 +13,5 @@
 | project folder | `project.kiln.json` plus the layer and normal-map strips it names, by paths relative to the folder |
 | render | derived output from document + seed; never written back to layers |
 | lint | read-only quality report over an image or animation |
-| clean room | working rule that keeps reference projects' code/text/assets out of this repo |
+| clean room | working rule that keeps reference projects' code/text/assets out of this repo; Pixelcore is the one exception (`AGENTS.md`, `THIRD_PARTY_NOTICES.md`) |
 | ADR | architecture decision record |

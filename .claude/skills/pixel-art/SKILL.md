@@ -6,7 +6,8 @@ description: Create small original pixel-art fixtures as deterministic .aseprite
 # Pixel art fixtures
 
 1. Use only original shapes and colours, or art the owner explicitly supplied. Never copy, trace or recolour art,
-   palettes or sample files from a reference project or any third party.
+   palettes or sample files from a reference project or any third party. The Pixelcore exception in `AGENTS.md` and
+   `THIRD_PARTY_NOTICES.md` covers code and text, not fixture art.
 2. Write a scenario JSON (format: `scripts/art/README.md`) or reuse a built-in one. Keep sprites tiny (≤ 16 × 16,
    ≤ 4 frames) so a reviewer can read every pixel in the JSON.
 3. Generate with `python3 scripts/art/generate_aseprite_fixture.py --spec <file> --output crates/io/tests/fixtures/aseprite`.

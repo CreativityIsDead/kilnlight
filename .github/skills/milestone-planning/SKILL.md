@@ -18,6 +18,7 @@ Read `planning/STATUS.md`, `planning/00-product-brief.md`,
 `planning/plans/README.md`, `docs/ARCHITECTURE.md`, and relevant open ADRs.
 Do not consult reference-project source or paraphrase its design. Add a
 `planning/clean-room/REFERENCE-LOG.md` row before any reference is consulted.
+Only Pixelcore is excepted, under the conditions in `AGENTS.md` and `THIRD_PARTY_NOTICES.md`.
 
 ## Complexity routing
 

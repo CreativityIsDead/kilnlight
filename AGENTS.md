@@ -14,8 +14,13 @@ Read first, in order: `planning/00-product-brief.md` â†’ `planning/STATUS.md` â†
 
 ## Hard rule: clean room (read before touching anything)
 
-This project is an independent work under its own MIT licence and copyright. A third-party project
-(`../pixelcore`, MIT, by someone else) was studied **for problem analysis only**.
+This project is an independent work under its own MIT licence and copyright. Reference projects are studied **for problem
+analysis only**, with one exception.
+
+**Exception: Pixelcore** (https://github.com/xikhar/pixelcore, MIT). Its code and text may be ported or adapted (ADR 0014) when:
+the file carries the attribution header, `THIRD_PARTY_NOTICES.md` lists it, and `planning/clean-room/REFERENCE-LOG.md` has a row
+**before** the source is opened. Its name and branding are not used for our features. Rules 1 to 3 below apply to every other
+reference project.
 
 1. Never copy, paraphrase closely, translate or port code, prose, docs, examples, images, shader text, names of
    internal APIs or distinctive branding from any reference project.

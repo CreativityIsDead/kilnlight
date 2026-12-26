@@ -5,7 +5,8 @@ The canonical rules are in `AGENTS.md` at the repo root. Read it, then `planning
 Non-negotiables (summary):
 
 1. **Clean room.** Never copy or closely paraphrase code, docs, examples, images or API names from any reference
-   project (including `../pixelcore`). Log any consultation in `planning/clean-room/REFERENCE-LOG.md`.
+   project. Log any consultation in `planning/clean-room/REFERENCE-LOG.md`. The one exception is Pixelcore, under the
+   conditions in `AGENTS.md` and `THIRD_PARTY_NOTICES.md`.
 2. **Plan first.** Non-trivial work needs a plan in `planning/plans/` with exact files and code; do not build an
    unapproved plan.
 3. **Core is pure and deterministic**: no DOM, no global state, no `Math.random`/`Date.now()` in core logic.

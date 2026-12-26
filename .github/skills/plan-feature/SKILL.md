@@ -37,6 +37,7 @@ One plan = one folder `planning/plans/NNNN-<slug>/` (next zero-padded number):
 ## 5. Clean-room pass
 No reference-derived names, numbers, text or structure. If a spec or reference must be read, the plan includes the
 REFERENCE-LOG row to add **before** reading it.
+Only Pixelcore is excepted, under the conditions in `AGENTS.md` and `THIRD_PARTY_NOTICES.md`.
 
 ## 6. Finish
 Status `proposed`; hard-to-reverse choices drafted as ADRs (`/record-decision`); `planning/STATUS.md` next tasks
