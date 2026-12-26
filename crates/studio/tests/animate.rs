@@ -169,6 +169,28 @@ fn a_bad_motion_file_names_every_fault_and_writes_nothing() {
 }
 
 #[test]
+fn a_loop_too_big_for_memory_is_refused() {
+    let (mut bp, dir) = (octopus(), out("big"));
+    let flicker = motion(json!([{"kind": "flicker", "light": 0, "amount": 9}]));
+    (bp.canvas.width, bp.canvas.height) = (1024, 1024);
+    let refused = |bp: &Blueprint| {
+        let e = animate(bp, &flicker, None, &dir).unwrap_err();
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].code, "E_MOTION");
+        e[0].message.clone()
+    };
+
+    bp.canvas.export_scale = 16;
+    bp.layers.truncate(1);
+    assert!(refused(&bp).contains("export_scale"));
+
+    bp.canvas.export_scale = 1;
+    bp.layers.resize(24, bp.layers[0].clone());
+    assert!(refused(&bp).contains("layers"));
+    assert!(!dir.exists());
+}
+
+#[test]
 fn schema_is_current() {
     let path = root().join("schemas/animation.v1.schema.json");
     let generated = serde_json::to_string_pretty(&schemars::schema_for!(Animation)).unwrap() + "\n";

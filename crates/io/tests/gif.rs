@@ -114,6 +114,21 @@ fn every_frame_comes_back_exactly() {
 }
 
 #[test]
+fn a_hole_in_any_frame_clears_after_every_frame() {
+    let flags = |frames: &[PixelBuffer]| -> Vec<u8> {
+        let gif = encode_gif(frames, 80).unwrap();
+        gif.windows(4)
+            .filter(|w| w[..3] == [0x21, 0xf9, 4])
+            .map(|w| w[3])
+            .collect()
+    };
+    let solid = noise(4, 2, |_| false);
+    let holed = noise(4, 2, |i| i == 0);
+    assert_eq!(flags(&[solid.clone(), holed]), [0x08, 0x09]);
+    assert_eq!(flags(&[solid.clone(), solid]), [0x04, 0x04]);
+}
+
+#[test]
 fn what_a_gif_cannot_hold_is_refused() {
     let many = (0..300u32)
         .flat_map(|i| [i as u8, (i >> 8) as u8, 0, 255])

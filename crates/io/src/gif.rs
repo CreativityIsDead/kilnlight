@@ -30,6 +30,12 @@ pub fn encode_gif(frames: &[PixelBuffer], delay_ms: u32) -> Result<Vec<u8>> {
     out.extend(&size);
     out.extend([0x70, 0, 0]);
     out.extend(b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00");
+    // Disposal says what happens before the next frame, the first one again included: with a hole anywhere,
+    // clear after every frame, else old pixels show through.
+    let holes = frames
+        .iter()
+        .any(|f| f.as_bytes().chunks_exact(4).any(|p| p[3] == 0));
+    let disposal = if holes { 0x08 } else { 0x04 };
     for (i, frame) in frames.iter().enumerate() {
         // Transparent pixels share one entry, which sorts first.
         let keys = || {
@@ -48,9 +54,8 @@ pub fn encode_gif(frames: &[PixelBuffer], delay_ms: u32) -> Result<Vec<u8>> {
         let index: HashMap<[u8; 4], u8> =
             colors.iter().zip(0..=255).map(|(c, i)| (*c, i)).collect();
         let bits = colors.len().next_power_of_two().trailing_zeros().max(1) as u8;
-        // Clear a frame with holes before the next one, else the old pixels show through.
-        let clear = colors[0][0] == 0;
-        out.extend([0x21, 0xf9, 4, if clear { 0x09 } else { 0x04 }]);
+        let transparent = u8::from(colors[0][0] == 0);
+        out.extend([0x21, 0xf9, 4, disposal | transparent]);
         out.extend(delay.to_le_bytes());
         out.extend([0, 0, 0x2c, 0, 0, 0, 0]);
         out.extend(&size);

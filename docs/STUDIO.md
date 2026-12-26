@@ -217,7 +217,9 @@ Exit codes match `kilnlight`: 0 ok, 1 failed, 2 bad arguments, 3 lint/validation
 | `scroll` | The whole layer runs through the canvas `turns` times per loop, `[across, down]`, and comes in again on the other side. Not for ground shadows or see-through (`cover`) parts |
 | `flicker` | The point light `light` (its place in `lighting.points`) rises and falls unevenly by up to `amount` |
 
-Without `phase`, the first frame is exactly the still picture. Contact shadows, light pools and dust stay where they are, and the scene checks look at the still only, so keep feet and touching hands still.
+Without `phase`, the first frame is exactly the still picture. Contact shadows, light pools and dust stay where they are, and the scene checks look at the still only, so keep feet and touching hands still. Ground shadows and `cover` parts take their tint from what lies beneath before a scroll is applied: a tinted layer built from a scrolled layer's old position does not move with it.
+
+A loop is refused with `E_MOTION` when `width * height * export_scale² * frames` or `width * height * layers * frames` is over 134217728 (2^27).
 
 `<out>` gets `loop.gif` at the blueprint's `export_scale`, the lit sprite sheets of `kilnlight export` at scale 1 (`flat.png`, `layers/`, `export.json`, see [EXPORT.md](EXPORT.md)), and `loop.json`: one hash per frame, and in `changed_px` how many pixels change from each frame to the next. Its last number is the step back to the first frame. The same files give the same bytes on every run.
 
@@ -268,7 +270,7 @@ It prints the mean absolute error and bias of the totals, the quadratic weighted
 
 ## Error codes
 
-`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_EVAL_INPUT`, `E_MOTION` (motion file, exit code 3), `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
+`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_EVAL_INPUT`, `E_MOTION` (motion file or a loop too large, exit code 3), `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
 
 ## Agent install
 

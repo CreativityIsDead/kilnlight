@@ -22,6 +22,8 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 const MAX_BYTES: usize = 64 * 1024;
+/// Most pixels held at once: the upscaled frames of the GIF, and the layers of all frames.
+const MAX_PIXELS: u64 = 1 << 27;
 
 /// A loop over one blueprint.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -112,6 +114,20 @@ fn parse(bytes: &[u8], bp: &Blueprint) -> Result<Animation, Vec<StudioError>> {
         (8..=24).contains(&anim.frames),
         "/frames".into(),
         "frames must be 8..=24",
+    );
+    let canvas = &bp.canvas;
+    let area = u64::from(canvas.width).saturating_mul(canvas.height.into());
+    let pixels = area.saturating_mul(anim.frames.into());
+    let scale2 = u64::from(canvas.export_scale).saturating_pow(2);
+    check(
+        pixels.saturating_mul(scale2) <= MAX_PIXELS,
+        "/frames".into(),
+        "width * height * export_scale^2 * frames is over 134217728: lower export_scale, frames or the canvas",
+    );
+    check(
+        pixels.saturating_mul(bp.layers.len() as u64) <= MAX_PIXELS,
+        "/frames".into(),
+        "width * height * layers * frames is over 134217728: use fewer layers or frames, or a smaller canvas",
     );
     check(
         (20..=1000).contains(&anim.duration_ms) && anim.duration_ms % 10 == 0,
