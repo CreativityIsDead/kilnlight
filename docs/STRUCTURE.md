@@ -29,7 +29,7 @@ kilnlight/
 ├─ studio/                        agent, skills, blueprint fixtures, benchmarks
 ├─ studio/tools/pixelcore/        vendored picture measurements (optional, Node; ADR 0014); do not edit
 ├─ web/                           static browser viewer page (M9)
-├─ schemas/                       generated JSON Schemas (document, op, export, blueprint, critic); do not hand-edit
+├─ schemas/                       generated JSON Schemas (document, op, export, blueprint, critic, animation); do not hand-edit
 ├─ scripts/art/                   stdlib Python fixture generator, offline tooling only
 └─ scripts/web/build.sh           builds the viewer WASM bundle (M9)
 ```

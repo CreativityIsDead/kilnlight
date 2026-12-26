@@ -14,6 +14,7 @@ fn every_variant() -> Vec<Error> {
         },
         Error::PngDecode("bad".into()),
         Error::PngEncode("bad".into()),
+        Error::Gif("bad".into()),
         Error::ImageTooLarge {
             width: 16_385,
             height: 1,

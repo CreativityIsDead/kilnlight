@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Animation",
+  "description": "A loop over one blueprint.",
+  "type": "object",
+  "properties": {
+    "duration_ms": {
+      "description": "How long each frame shows: 20..=1000, a multiple of 10.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "frames": {
+      "description": "8..=24.",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
+    },
+    "motions": {
+      "description": "1..=32.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Motion"
+      }
+    },
+    "schema": {
+      "description": "1.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "frames",
+    "duration_ms",
+    "motions"
+  ],
+  "$defs": {
+    "Motion": {
+      "oneOf": [
+        {
+          "description": "Parts of a drawing swing to one side, back, and to the other side: arms, tails, branches, boats. Sways of\nthe same part add up in file order: the hand before the arm, the arm before the whole figure.",
+          "type": "object",
+          "properties": {
+            "about": {
+              "description": "Canvas pixel the turn is about, such as a shoulder. Needed with `turn`.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "default": null,
+              "items": {
+                "type": "integer",
+                "format": "int16",
+                "maximum": 32767,
+                "minimum": -32768
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "cycles": {
+              "description": "Swings per loop, at most a quarter of the frames.",
+              "type": "integer",
+              "format": "uint8",
+              "default": 1,
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "sway"
+            },
+            "layer": {
+              "description": "Id of a layer with a `drawing` source.",
+              "type": "string"
+            },
+            "move": {
+              "description": "Canvas pixels `[x, y]` moved at the far end, -64..=64.",
+              "type": "array",
+              "default": [
+                0,
+                0
+              ],
+              "items": {
+                "type": "integer",
+                "format": "int8",
+                "maximum": 127,
+                "minimum": -128
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "parts": {
+              "description": "Part ids; parts clipped to them come along. Empty: the whole drawing.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            },
+            "phase": {
+              "description": "Head start in degrees, 0..360, so that things do not move in step.",
+              "type": "integer",
+              "format": "uint16",
+              "default": 0,
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "turn": {
+              "description": "Degrees at the far end of the swing, -45..=45; positive starts clockwise.",
+              "type": "integer",
+              "format": "int8",
+              "default": 0,
+              "maximum": 127,
+              "minimum": -128
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "layer"
+          ]
+        },
+        {
+          "description": "A whole layer runs through the canvas and comes in again on the other side: rain.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "scroll"
+            },
+            "layer": {
+              "type": "string"
+            },
+            "turns": {
+              "description": "Canvas widths and heights per loop, -8..=8.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int8",
+                "maximum": 127,
+                "minimum": -128
+              },
+              "maxItems": 2,
+              "minItems": 2
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "layer",
+            "turns"
+          ]
+        },
+        {
+          "description": "A lamp or fire burns unevenly.",
+          "type": "object",
+          "properties": {
+            "amount": {
+              "description": "Most the light's `intensity` rises or falls.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "flicker"
+            },
+            "light": {
+              "description": "Place in `lighting.points`, from 0.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "light",
+            "amount"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -174,7 +174,13 @@ fn each_copy(d: &Drawing, space: &Space, mut f: impl FnMut(usize, &Part, Vec<Vec
                     let u = cu * SUB + (a * cos - b * sin) / ONE + du * k * SUB;
                     let v = cv * SUB + (a * sin + b * cos) / ONE + dv * k * SUB;
                     let u = if mirrored { 2 * axis * SUB - u } else { u };
-                    space.map(u, v)
+                    part.sway.iter().fold(space.map(u, v), |(x, y), s| {
+                        let ((sin, cos), (a, b)) = (s.sin_cos, (x - s.about.0, y - s.about.1));
+                        (
+                            s.about.0 + s.by.0 + (a * cos - b * sin) / ONE,
+                            s.about.1 + s.by.1 + (a * sin + b * cos) / ONE,
+                        )
+                    })
                 };
                 f(i, part, outline_of(&part.shape, &place, space.unit));
             }

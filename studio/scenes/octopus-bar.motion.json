@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "frames": 8,
+  "duration_ms": 150,
+  "motions": [
+    {"kind": "sway", "layer": "lamp-a", "turn": 5, "about": [130, 0]},
+    {"kind": "sway", "layer": "lamp-b", "turn": -4, "about": [250, 0]},
+    {"kind": "sway", "layer": "octopus", "parts": ["arm-low", "arm-low-l"], "turn": 4, "about": [150, 100]},
+    {"kind": "sway", "layer": "crab", "move": [2, 0], "cycles": 2},
+    {"kind": "flicker", "light": 0, "amount": 40}
+  ]
+}

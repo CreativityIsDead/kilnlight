@@ -2,6 +2,7 @@ use kilnlight_core::lights::SnapMode;
 use kilnlight_core::palette::Palette;
 use kilnlight_io::palette_formats::{PaletteFormat, parse_palette};
 use kilnlight_io::png::{decode_png, encode_png};
+use kilnlight_studio::animate::animate;
 use kilnlight_studio::blueprint::{Blueprint, Source};
 use kilnlight_studio::build::{build_project_warnings, digest_hex};
 use kilnlight_studio::critic::diff::diff_snapshots;
@@ -35,6 +36,7 @@ commands:
   quantize --in <png> --blueprint <bp.json> --layer <id> --out <png> [--report <json>] [--grid k] [--no-clean]
   quantize --in <png> --palette <gpl|hex|json> --size WxH --out <png> [--outline]
   run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
+  animate --blueprint <bp.json> --motion <motion.json> --out <dir> [--assets <dir>]   (a seamless loop: loop.gif, a sprite sheet and frame hashes)
   next --scene <s.json> [--assets <dir>]   (the one thing to do now in the scene's work folder, or DONE)
   scene plan --scene <s.json> [--base <bp.json>] --out <bp.json> [--assets <dir>]   (--base may be left out when the scene has a look)
   scene sheet --scene <s.json> --blueprint <bp.json> --out <png>
@@ -93,7 +95,7 @@ fn main() -> ExitCode {
             }
             ExitCode::from(
                 if errors.iter().any(|e| {
-                    ["E_BP_", "E_SCENE_", "E_ELEMENT_"]
+                    ["E_BP_", "E_SCENE_", "E_ELEMENT_", "E_MOTION"]
                         .iter()
                         .any(|p| e.code.starts_with(p))
                 }) {
@@ -130,6 +132,12 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "build" => build(&args[1..]),
         "quantize" => quantize_cmd(&args[1..]),
         "run" => run_cmd(&args[1..]),
+        "animate" => {
+            let bp = parse_and_validate(&read(need(args, "--blueprint")?)?).map_err(Fail::Studio)?;
+            let motion = read(need(args, "--motion")?)?;
+            let assets = flag(args, "--assets").map(Path::new);
+            animate(&bp, &motion, assets, Path::new(need(args, "--out")?)).map_err(Fail::Studio)
+        }
         "critic" => critic_cmd(&args[1..]),
         "scene" => scene_cmd(&args[1..]),
         "eval" => match args.get(1).map(String::as_str) {
@@ -182,6 +190,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "run",
         "kilnlight-studio run --blueprint bp.json --out out --stage preview\nkilnlight-studio run --blueprint bp.json --out out --stage export",
+    ),
+    (
+        "animate",
+        "kilnlight-studio animate --blueprint bp.json --motion motion.json --out loop\nkilnlight-studio --json animate --blueprint bp.json --motion motion.json --out loop",
     ),
     (
         "next",

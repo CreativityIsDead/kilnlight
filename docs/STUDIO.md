@@ -189,6 +189,7 @@ kilnlight-studio scene bodies
 kilnlight-studio build --blueprint <bp.json> --out <dir> [--assets <dir>] [--force]
 kilnlight-studio quantize --in <png> --blueprint <bp.json> --layer <id> --out <png>
 kilnlight-studio run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
+kilnlight-studio animate --blueprint <bp.json> --motion <motion.json> --out <dir> [--assets <dir>]
 kilnlight-studio critic gate|repair|diff|restore
 kilnlight-studio eval calibrate --in <calibration.json>
 ```
@@ -196,6 +197,35 @@ kilnlight-studio eval calibrate --in <calibration.json>
 `run` writes `<out>/project`, `<out>/preview`, `<out>/export` and `<out>/run-log.json`. `--stage export` requires a preview of the same blueprint digest (`E_RUN_STALE` otherwise). Two runs of the same blueprint produce byte-equal logs and exports. Variant export uses the blueprint mood names; if the blueprint has none, `run` exports `moonlight`, `torch`, and `overcast`. Engine `kilnlight export --variants all` is unchanged.
 
 Exit codes match `kilnlight`: 0 ok, 1 failed, 2 bad arguments, 3 lint/validation found errors.
+
+## Loops
+
+`animate` turns a finished blueprint into a seamless loop of 8 to 24 frames. The blueprint is not changed; a second file says what moves. Schema: [`schemas/animation.v1.schema.json`](../schemas/animation.v1.schema.json), example: [`octopus-bar.motion.json`](../studio/scenes/octopus-bar.motion.json).
+
+```json
+{"schema": 1, "frames": 12, "duration_ms": 100, "motions": [
+  {"kind": "sway", "layer": "gulls", "parts": ["wing", "wing-tip"], "turn": 14, "about": [212, 48], "cycles": 2},
+  {"kind": "sway", "layer": "gulls", "move": [0, 3]},
+  {"kind": "scroll", "layer": "rain", "turns": [1, 4]},
+  {"kind": "flicker", "light": 0, "amount": 40}
+]}
+```
+
+| kind | what it does |
+|---|---|
+| `sway` | Parts of a `drawing` layer, or all of it without `parts`, swing to `turn` degrees about the canvas pixel `about` and by `move` pixels, back, and to the other side, `cycles` times per loop. `phase` (degrees) gives a head start. Parts clipped to a moved part come along; anything else that hangs on it, such as a hand on an arm or the tool in the hand, must be listed. Sways of the same part add up in file order: hand, then arm, then the whole figure |
+| `scroll` | The whole layer runs through the canvas `turns` times per loop, `[across, down]`, and comes in again on the other side. Not for ground shadows or see-through (`cover`) parts |
+| `flicker` | The point light `light` (its place in `lighting.points`) rises and falls unevenly by up to `amount` |
+
+Without `phase`, the first frame is exactly the still picture. Contact shadows, light pools and dust stay where they are, and the scene checks look at the still only, so keep feet and touching hands still.
+
+`<out>` gets `loop.gif` at the blueprint's `export_scale`, the lit sprite sheets of `kilnlight export` at scale 1 (`flat.png`, `layers/`, `export.json`, see [EXPORT.md](EXPORT.md)), and `loop.json`: one hash per frame, and in `changed_px` how many pixels change from each frame to the next. Its last number is the step back to the first frame. The same files give the same bytes on every run.
+
+For an MP4, with `ffmpeg` installed (`-stream_loop 3` plays the loop four times):
+
+```sh
+ffmpeg -stream_loop 3 -i loop/loop.gif -c:v libx264 -crf 12 -pix_fmt yuv420p -movflags +faststart loop/loop.mp4
+```
 
 ## What to do next
 
@@ -238,7 +268,7 @@ It prints the mean absolute error and bias of the totals, the quadratic weighted
 
 ## Error codes
 
-`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_EVAL_INPUT`, `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
+`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_EVAL_INPUT`, `E_MOTION` (motion file, exit code 3), `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
 
 ## Agent install
 

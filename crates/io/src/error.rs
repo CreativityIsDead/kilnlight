@@ -9,6 +9,7 @@ pub enum Error {
     Write { path: PathBuf, reason: String },
     PngDecode(String),
     PngEncode(String),
+    Gif(String),
     ImageTooLarge { width: u32, height: u32 },
     PaletteParse { line: usize, reason: String },
     UnsafePath(String),
@@ -25,6 +26,7 @@ impl Error {
             Error::Write { .. } => "E_WRITE",
             Error::PngDecode(_) => "E_PNG_DECODE",
             Error::PngEncode(_) => "E_PNG_ENCODE",
+            Error::Gif(_) => "E_GIF",
             Error::ImageTooLarge { .. } => "E_IMAGE_TOO_LARGE",
             Error::PaletteParse { .. } => "E_PALETTE_PARSE",
             Error::UnsafePath(_) => "E_UNSAFE_PATH",
@@ -42,6 +44,7 @@ impl Error {
             Error::Write { .. } => "check the directory exists and is writable",
             Error::PngDecode(_) => "re-export the image as PNG from your editor",
             Error::PngEncode(_) => "use an image of at least 1 x 1 pixels",
+            Error::Gif(_) => "use frames of one size with at most 256 colours each",
             Error::ImageTooLarge { .. } => "keep each side at or below 16384 px",
             Error::PaletteParse { .. } => "fix the line shown (1-based)",
             Error::UnsafePath(_) => "use a relative path inside the project folder, without `..`",
@@ -64,6 +67,7 @@ impl fmt::Display for Error {
             Error::Write { path, reason } => write!(f, "cannot write {}: {reason}", path.display()),
             Error::PngDecode(m) => write!(f, "not a readable PNG: {m}"),
             Error::PngEncode(m) => write!(f, "cannot encode PNG: {m}"),
+            Error::Gif(m) => write!(f, "cannot encode GIF: {m}"),
             Error::ImageTooLarge { width, height } => {
                 write!(f, "image is {width} x {height} px (max 16384 per side)")
             }

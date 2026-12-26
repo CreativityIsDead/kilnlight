@@ -470,6 +470,18 @@ pub struct Part {
     /// With `form_shade`: one tone darker, for a limb on the far side.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dim: bool,
+    /// Where one frame of a loop puts the part (`animate`), first move first. Never in a file.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub sway: Vec<Sway>,
+}
+
+/// A turn about a canvas point, then a move, in the units a drawing is painted in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sway {
+    pub(crate) sin_cos: (i64, i64),
+    pub(crate) about: (i64, i64),
+    pub(crate) by: (i64, i64),
 }
 
 /// Coordinates are design units `[u, v]`.
