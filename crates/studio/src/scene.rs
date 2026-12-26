@@ -570,25 +570,77 @@ pub fn check_scene(
             let floor = if item.role == Role::Backdrop { 10 } else { 40 };
             let shown = (visible * 100).checked_div(opaque).unwrap_or(0);
             match status {
-                "missing_layer" => problems.push(problem(status, "item", "layers", 0, 1, "the blueprint has no layer for this item: run scene plan again".into())),
-                "empty" => problems.push(problem(status, "item", "opaque_px", 0, 24, "nothing is painted on the canvas: check `at`, `h` and the parts".into())),
+                "missing_layer" => problems.push(problem(
+                    status,
+                    "item",
+                    "layers",
+                    0,
+                    1,
+                    "the blueprint has no layer for this item: run scene plan again".into(),
+                )),
+                "empty" => problems.push(problem(
+                    status,
+                    "item",
+                    "opaque_px",
+                    0,
+                    24,
+                    "nothing is painted on the canvas: check `at`, `h` and the parts".into(),
+                )),
                 "too_small" => {
                     // Both sizes grow with `h`: rows by the factor, pixels by its square.
                     let h = staging::body(item).map(|b| {
-                        let ok = |h: &i64| painted_h as i64 * h >= 10 * b.h && opaque as i64 * h * h >= 30 * b.h * b.h;
+                        let ok = |h: &i64| {
+                            painted_h as i64 * h >= 10 * b.h
+                                && opaque as i64 * h * h >= 30 * b.h * b.h
+                        };
                         (b.h..=1024).find(ok).unwrap_or(b.h * 2)
                     });
-                    let fix = h.map_or_else(|| "enlarge its parts".to_string(), |h| format!("set h to {h}"));
-                    let p = problem(status, "item", "opaque_px", opaque as i64, 24, format!("{opaque} pixels are painted, it needs at least 24 pixels and 8 rows: {fix}"));
+                    let fix = h.map_or_else(
+                        || "enlarge its parts".to_string(),
+                        |h| format!("set h to {h}"),
+                    );
+                    let p = problem(
+                        status,
+                        "item",
+                        "opaque_px",
+                        opaque as i64,
+                        24,
+                        format!(
+                            "{opaque} pixels are painted, it needs at least 24 pixels and 8 rows: {fix}"
+                        ),
+                    );
                     problems.push(with_set(p, &item.id, "h", json!(h)));
                 }
                 "hidden" => {
-                    let idx = doc.layers.iter().position(|l| l.name == item.id).expect("it has pixels");
+                    let idx = doc
+                        .layers
+                        .iter()
+                        .position(|l| l.name == item.id)
+                        .expect("it has pixels");
                     let (fix, field, value) = uncover(&doc, &soft, spec, bp, item, idx);
-                    let p = problem(status, "item", "percent", shown as i64, floor as i64, format!("only {shown}% of it shows, it needs {floor}%: {fix}"));
+                    let p = problem(
+                        status,
+                        "item",
+                        "percent",
+                        shown as i64,
+                        floor as i64,
+                        format!("only {shown}% of it shows, it needs {floor}%: {fix}"),
+                    );
                     problems.push(with_set(p, &item.id, field, value));
                 }
-                "unreadable" => problems.push(problem(status, "item", "tone_spread", spread.into(), MIN_ITEM_SPREAD.into(), format!("its luma spread is {spread}, it needs {MIN_ITEM_SPREAD}: add a lighter and a darker part"))),
+                "unreadable" => {
+                    let p = problem(
+                        status,
+                        "item",
+                        "tone_spread",
+                        spread.into(),
+                        MIN_ITEM_SPREAD.into(),
+                        format!(
+                            "its luma spread is {spread}, it needs {MIN_ITEM_SPREAD}: add a lighter and a darker part"
+                        ),
+                    );
+                    problems.push(checks::graded(p, spread >= 12));
+                }
                 _ => {}
             }
             if !lost.is_empty() {
@@ -620,7 +672,15 @@ pub fn check_scene(
                 .iter()
                 .filter(|(id, _)| *id == item.id)
                 .map(|(_, p)| p.clone());
-            row["advice"] = advice.into_iter().chain(sized).collect::<Vec<_>>().into();
+            row["advice"] = advice
+                .into_iter()
+                .chain(sized)
+                .map(|mut a| {
+                    a["severity"] = "advice".into();
+                    a
+                })
+                .collect::<Vec<_>>()
+                .into();
             if opaque > 0 {
                 problems.extend(checks::presence(
                     item,
@@ -651,11 +711,7 @@ pub fn check_scene(
                     ));
                 }
             }
-            if status == "ok" {
-                if let Some(first) = problems.first() {
-                    row["status"] = first["check"].clone();
-                }
-            }
+            row["status"] = checks::status_of(&problems);
             row["problems"] = problems.into();
         }
         passed &= row["status"] == "ok";
@@ -743,8 +799,20 @@ pub fn check_scene(
 /// What to do after this check, for the agent that just read it.
 fn next_step(report: &Value) -> String {
     if report["passed"] == true {
-        return "PASSED. Run preview, have a new stranger name the picture, then critic gate."
-            .into();
+        let warned: Vec<&str> = report["problems"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p["check"].as_str())
+            .collect();
+        let also = if warned.is_empty() {
+            String::new()
+        } else {
+            format!(" Warnings, fix them if it is easy: {}.", warned.join(", "))
+        };
+        return format!(
+            "PASSED.{also} Run preview, have a new stranger name the picture, then critic gate."
+        );
     }
     let first = report["problems"][0]["check"].as_str().map_or_else(
         || "the statuses that are not `ok`".to_string(),
@@ -785,7 +853,7 @@ pub fn check_item(spec: &SceneSpec) -> Result<(PixelBuffer, Value), Vec<StudioEr
         .filter(|p| p["check"] != "small" && p["check"] != "merged")
         .cloned()
         .collect();
-    row["status"] = problems.first().map_or(json!("ok"), |p| p["check"].clone());
+    row["status"] = checks::status_of(&problems);
     row["problems"] = problems.into();
     if let Some(rig) = &spec.items[0].rigged {
         row["ends"] = rig
@@ -843,12 +911,12 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
     match brief["status"].as_str() {
         Some("missing_subjects") => add(
             "scene",
-            json!({"check": "brief", "message": format!(
+            json!({"check": "brief", "severity": "error", "message": format!(
             "the brief names {} and no item shows it: add the item, or list the word in `omit`", words(&brief["missing_subjects"]))}),
         ),
         Some("unexplained_words") => add(
             "scene",
-            json!({"check": "brief", "message": format!(
+            json!({"check": "brief", "severity": "error", "message": format!(
             "no item covers the brief words {}: add an item, or say in `expressed` how the scene shows each", words(&brief["unclaimed_words"]))}),
         ),
         _ => {}
@@ -856,11 +924,11 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
     match report["tone"]["status"].as_str() {
         Some("too_dark") => add(
             "scene",
-            json!({"check": "tone", "message": "the picture is too dark: raise look.lighting.ambient, or use lighter materials"}),
+            json!({"check": "tone", "severity": "error", "message": "the picture is too dark: raise look.lighting.ambient, or use lighter materials"}),
         ),
         Some("low_contrast") => add(
             "scene",
-            json!({"check": "tone", "message": "the picture has too little contrast: give the subject a much lighter or darker material than what is behind it"}),
+            json!({"check": "tone", "severity": "error", "message": "the picture has too little contrast: give the subject a much lighter or darker material than what is behind it"}),
         ),
         _ => {}
     }
@@ -872,7 +940,9 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
             add(row["id"].as_str().unwrap_or_default(), p.clone());
         }
     }
-    all.sort_by_key(|(rank, _)| *rank);
+    all.sort_by_key(|(rank, p)| (!checks::is_error(p), *rank));
+    let errors = all.iter().filter(|(_, p)| checks::is_error(p)).count();
+    let warnings = all.len() - errors;
     let counts: Vec<String> = RANK
         .iter()
         .enumerate()
@@ -883,11 +953,14 @@ fn summarise(report: &mut Value, loose: Vec<(String, Value)>) {
         .collect();
     let summary = match all.len() {
         0 => "0 problems".to_string(),
+        n if warnings > 0 => format!("{n} problems: {} ({warnings} warnings)", counts.join(", ")),
         n => format!("{n} problems: {}", counts.join(", ")),
     };
-    if !all.is_empty() {
+    if errors > 0 {
         report["passed"] = false.into();
     }
+    report["errors"] = errors.into();
+    report["warnings"] = warnings.into();
     report["summary"] = summary.into();
     report["problems"] = all.into_iter().map(|(_, p)| p).collect::<Vec<_>>().into();
 }

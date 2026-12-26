@@ -21,7 +21,7 @@ pub(crate) fn problem(
     want: i64,
     message: String,
 ) -> Value {
-    json!({"check": check, "name": name, "measure": measure, "got": got, "want": want, "message": message})
+    json!({"check": check, "name": name, "measure": measure, "got": got, "want": want, "message": message, "severity": "error"})
 }
 
 /// The fix of a problem in a form a program can apply: set `field` of `item` in `scene.json` to `value`.
@@ -30,6 +30,26 @@ pub(crate) fn with_set(mut p: Value, item: &str, field: &str, value: Value) -> V
         p["set"] = json!({"item": item, (field): value});
     }
     p
+}
+
+/// Turns a problem into a warning, which is shown but fails nothing.
+pub(crate) fn graded(mut p: Value, warning: bool) -> Value {
+    if warning {
+        p["severity"] = "warning".into();
+    }
+    p
+}
+
+pub(crate) fn is_error(p: &Value) -> bool {
+    p["severity"] == "error"
+}
+
+/// The check of the first error, or `ok`.
+pub(crate) fn status_of(problems: &[Value]) -> Value {
+    problems
+        .iter()
+        .find(|p| is_error(p))
+        .map_or(json!("ok"), |p| p["check"].clone())
 }
 
 const MAX_OFF_CANVAS: i64 = 10;
@@ -89,13 +109,16 @@ const CLEARLY_WRONG: i64 = 160;
 struct Miss {
     /// The larger of the two sizes in percent of the smaller.
     ratio: i64,
+    /// More than 15% beyond the allowed range.
+    error: bool,
     problem: Value,
 }
 
 /// One problem for the drawing, if any measure is clearly wrong: the worst one, then the others.
 fn clearly_wrong(mut misses: Vec<Miss>) -> Option<Value> {
     misses.retain(|m| m.ratio > CLEARLY_WRONG);
-    misses.sort_by_key(|m| std::cmp::Reverse(m.ratio));
+    misses.sort_by_key(|m| std::cmp::Reverse((m.error, m.ratio)));
+    let error = misses.first()?.error;
     let mut misses = misses.into_iter();
     let mut first = misses.next()?.problem;
     let rest: Vec<String> = misses
@@ -109,7 +132,7 @@ fn clearly_wrong(mut misses: Vec<Miss>) -> Option<Value> {
         );
         first["message"] = text.into();
     }
-    Some(first)
+    Some(graded(first, !error))
 }
 
 /// Connected groups (8-way) of painted pixels, as lists of `(x, y)`, largest first.
@@ -331,6 +354,7 @@ fn off_canvas(
             edges.join(", ")
         ),
     );
+    let p = graded(p, gone * 10_000 <= all * limit * 115);
     out.push(with_set(p, &item.id, field, value));
 }
 
@@ -375,6 +399,11 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
     let pct = |v: i64| (v * 100 + height / 2) / height;
     let slack = |want: u32| (i64::from(want) * 30 / 100).max(6);
     let off = |got: i64, want: u32| (got - i64::from(want)).abs() > slack(want);
+    // Up to 15% beyond the allowed range is a warning.
+    let far = |got: i64, want: u32| {
+        let (want, slack) = (i64::from(want), slack(want));
+        got * 100 > (want + slack) * 115 || got * 100 < (want - slack).max(0) * 85
+    };
     let allowed = |want: u32| {
         format!(
             "{}..{}%",
@@ -394,7 +423,7 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
         } else {
             "narrow it or make it taller"
         };
-        out.push(Miss { ratio: ratio(got, r.aspect), problem: problem(
+        out.push(Miss { ratio: ratio(got, r.aspect), error: far(got, r.aspect), problem: problem(
             "proportions",
             "drawing",
             "aspect",
@@ -420,7 +449,7 @@ fn proportions(d: &Drawing, r: &Research, rig: Option<&Rigged>) -> Vec<Miss> {
         ] {
             if off(got, want) {
                 let fix = if got < i64::from(want) { grow } else { shrink };
-                out.push(Miss { ratio: ratio(got, want), problem: problem(
+                out.push(Miss { ratio: ratio(got, want), error: far(got, want), problem: problem(
                     "proportions",
                     &p.name,
                     measure,
@@ -584,11 +613,12 @@ pub(crate) fn presence(
                 "only {visible_h} px of its height shows, it needs {need} px (1/{div} of the {canvas_h} px canvas): {fix}"
             ),
         );
+        let p = graded(p, visible_h * 100 >= need * 85);
         out.push(with_set(p, &item.id, "h", value));
     }
     if weak > MAX_WEAK_EDGE {
         let way = if behind < 110 { "lighter" } else { "darker" };
-        out.push(problem(
+        let p = problem(
             "merged",
             "item",
             "percent",
@@ -597,7 +627,8 @@ pub(crate) fn presence(
             format!(
                 "{weak}% of its outline is almost as light or dark as what is behind it (luma {behind}), limit {MAX_WEAK_EDGE}%: use a {way} material for it, one at least 40 levels away from {behind}, or change what is behind it"
             ),
-        ));
+        );
+        out.push(graded(p, weak <= 70));
     }
     out
 }
@@ -638,6 +669,7 @@ pub(crate) fn flat_tones(item: &SceneItem, behind: bool, mut lumas: Vec<u32>) ->
             MAX_ONE_VALUE,
             format!("{got}% of it lies between luma {low} and {}, limit {MAX_ONE_VALUE}%: {fix}{also}", low + ONE_VALUE),
         );
+        let p = graded(p, got <= 82);
         with_set(p, &item.id, "plane", if far { "far_silhouette".into() } else { Value::Null })
     })
 }
@@ -878,7 +910,7 @@ pub(crate) fn composition<'a>(
         let item = owner((at % w) as u32, (at / w) as u32).map_or("the background", |(id, _)| id);
         // That many cuts leave pieces under the limit.
         let cuts = (n * 100).div_ceil(total * MAX_FLAT as usize).max(3) - 1;
-        problems.push(problem(
+        let p = problem(
             "blank",
             "scene",
             "percent",
@@ -888,9 +920,10 @@ pub(crate) fn composition<'a>(
                 "one flat area of colour {} covers {flat}% of the picture (painted by {item}, inside x {x0}..{x1}, y {y0}..{y1}), limit {MAX_FLAT}%. Draw {cuts} or more shapes of another material across x {x0}..{x1}, y {y0}..{y1}, spread out (beam, post, shelf, hanging cloth; not right behind the main subject), so that no piece left between them is over {MAX_FLAT}%",
                 c.to_hex()
             ),
-        ));
+        );
+        problems.push(graded(p, flat <= 22));
     }
-    let status = problems.first().map_or(json!("ok"), |p| p["check"].clone());
+    let status = status_of(&problems);
     json!({"status": status, "flat_percent": flat, "problems": problems})
 }
 
@@ -915,7 +948,7 @@ pub(crate) fn held(items: &[SceneItem]) -> Vec<Value> {
         if resting || carries || prop.id.ends_with("-front") || prop.id.ends_with("-back") {
             continue;
         }
-        out.push(json!({"check": "held", "item": prop.id, "message": format!(
+        out.push(json!({"check": "held", "severity": "advice", "item": prop.id, "message": format!(
             "{} touches {}: held things belong in the holder's element, as parts of {}", prop.id, holder.id, holder.id)}));
     }
     out
@@ -969,7 +1002,7 @@ pub(crate) fn repeats(items: &[SceneItem]) -> Vec<Value> {
         if out.iter().any(|p| p["item"] == ids.as_str()) {
             continue;
         }
-        out.push(json!({"check": "repeats", "item": ids, "count": n.len(), "message": format!(
+        out.push(json!({"check": "repeats", "severity": "advice", "item": ids, "count": n.len(), "message": format!(
             "{} identical shapes stand in an even row ({ids}): vary their size, spacing, shape or colour", n.len())}));
     }
     out

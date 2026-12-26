@@ -166,6 +166,42 @@ fn an_unreachable_target_is_reported() {
 }
 
 #[test]
+fn a_hand_2_px_short_warns_and_3_px_short_fails() {
+    // Move the target outwards a pixel at a time, so that the gap passes through the limit.
+    let mut seen = [false; 2];
+    for x in 170..=230 {
+        let spec = load(
+            "edge",
+            &biped(json!({"arm-far": {"at": [x, 100]}}), json!([])),
+        )
+        .unwrap();
+        let (_, row) = check_item(&spec).unwrap();
+        let problems = row["problems"].as_array().unwrap();
+        let Some(reach) = problems.iter().find(|p| p["check"] == "reach") else {
+            continue;
+        };
+        match reach["got"].as_i64().unwrap() {
+            2 => {
+                assert_eq!(reach["severity"], "warning", "{reach}");
+                assert_eq!(row["status"], "ok", "{row}");
+                seen[0] = true;
+            }
+            3 => {
+                assert_eq!(reach["severity"], "error", "{reach}");
+                assert_eq!(row["status"], "reach", "{row}");
+                seen[1] = true;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        seen,
+        [true, true],
+        "no target gave a gap of 2 px and of 3 px"
+    );
+}
+
+#[test]
 fn added_clothes_follow_a_joint() {
     let at = |name: &str, joint: &str, to: [i64; 2]| {
         let source = biped(

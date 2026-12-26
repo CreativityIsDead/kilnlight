@@ -2,7 +2,7 @@
 //! to judge it by eye. Active only in scenes with a `look`. Integer-only.
 
 use crate::blueprint::{Blueprint, BpLayer, Flags, GroundStyle, Plane, Source};
-use crate::checks::{problem, with_set};
+use crate::checks::{graded, problem, with_set};
 use crate::error::StudioError;
 use crate::generators::{drawing, light_side};
 use crate::scene::{Contact, Role, SceneItem, SceneSpec};
@@ -633,9 +633,16 @@ fn scale(
         // Its height at the main subject's scale.
         let same = (m.s * a.cm + 5_000) / 10_000;
         let smallest = least_height(a.item.role, canvas.1);
-        let too_big =
-            !grows && a.b.tall * 100 > (same * most / 1000).max(smallest) * (100 + SCALE_SLACK);
-        let too_small = a.b.tall * 100 < same * least / 1000 * (100 - SCALE_SLACK);
+        let ceiling = (same * most / 1000).max(smallest) * (100 + SCALE_SLACK);
+        let floor = same * least / 1000 * (100 - SCALE_SLACK);
+        let too_big = !grows && a.b.tall * 100 > ceiling;
+        let too_small = a.b.tall * 100 < floor;
+        // Up to 15% beyond the bound is a warning.
+        let near_miss = if too_big {
+            a.b.tall * 10_000 <= ceiling * 115
+        } else {
+            a.b.tall * 10_000 >= floor * 85
+        };
         // A thing lying down is often given its length.
         let lying = a.b.wide > a.b.tall
             && (a.b.wide * 10_000 / a.cm - m.s).abs() * 100 <= m.s * SCALE_SLACK;
@@ -649,8 +656,10 @@ fn scale(
             "{id} ({} cm) is drawn {} px tall; at the scale of {} ({} cm, {} px) it is about {want} px",
             a.cm, a.b.tall, m.item.id, m.cm, m.b.tall
         );
-        let report =
-            |fix: String| problem("scale", id, "h", a.b.h, want_h, format!("{says}: {fix}"));
+        let report = |fix: String| {
+            let p = problem("scale", id, "h", a.b.h, want_h, format!("{says}: {fix}"));
+            graded(p, near_miss)
+        };
         let set_h = || {
             with_set(
                 report(format!("set h of {id} to {want_h}")),
@@ -921,7 +930,8 @@ fn apart(
     if let Some((fix, joint, value, at)) =
         c.own.and_then(|part| reach_over(a.item, part, from, to_px))
     {
-        let mut p = problem("apart", &b.item.id, "gap", gap, 1, format!("{says}: {fix}"));
+        let p = problem("apart", &b.item.id, "gap", gap, 1, format!("{says}: {fix}"));
+        let mut p = graded(p, gap == 2);
         match at {
             Some(at) => p = with_set(p, &a.item.id, "at", at),
             None => p["pose"] = json!({"item": a.item.id, (joint): value}),
@@ -951,6 +961,7 @@ fn apart(
         |(i, p, sign)| format!("set at of {} to [{}, {}], or reach there with a pose", i.id, p.x + sign * step(dx), p.y + sign * step(dy)),
     );
     let p = problem("apart", &b.item.id, "gap", gap, 1, format!("{says}: {fix}"));
+    let p = graded(p, gap == 2);
     let p = match to {
         Some((i, at, sign)) => with_set(
             p,

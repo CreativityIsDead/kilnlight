@@ -89,10 +89,11 @@ fn main() -> ExitCode {
                 }
             }
             ExitCode::from(
-                if errors
-                    .iter()
-                    .any(|e| e.code.starts_with("E_BP_") || e.code.starts_with("E_SCENE_"))
-                {
+                if errors.iter().any(|e| {
+                    ["E_BP_", "E_SCENE_", "E_ELEMENT_"]
+                        .iter()
+                        .any(|p| e.code.starts_with(p))
+                }) {
                     3
                 } else if errors
                     .iter()
@@ -761,8 +762,13 @@ fn text(v: &Value) -> String {
     if let (Some(summary), Some(problems)) = (v["summary"].as_str(), v["problems"].as_array()) {
         if v["command"] == "scene check" && !problems.is_empty() {
             let rows = problems.iter().enumerate().map(|(i, p)| {
+                let warning = if p["severity"] == "warning" {
+                    ", warning"
+                } else {
+                    ""
+                };
                 format!(
-                    "\n{}. [{}] {}: {}",
+                    "\n{}. [{}{warning}] {}: {}",
                     i + 1,
                     p["check"].as_str().unwrap_or_default(),
                     p["item"].as_str().unwrap_or_default(),
@@ -770,7 +776,8 @@ fn text(v: &Value) -> String {
                 )
             });
             return format!(
-                "passed: false\n{summary}{}{}",
+                "passed: {}\n{summary}{}{}",
+                v["passed"] == true,
                 rows.collect::<String>(),
                 next_line(v)
             );

@@ -69,13 +69,14 @@ pub fn note_check(scene: &Path, blueprint: &Path, bp: &Blueprint, report: &Value
     let Some(problems) = report["problems"].as_array().filter(|_| same_folder(scene, blueprint)) else {
         return Ok(());
     };
+    let first = problems.iter().find(|p| crate::checks::is_error(p));
     let dir = folder(scene);
     let digest = format!("{:016x}", blueprint_digest(bp));
     let passed = report["passed"] == true;
     let old = read_json(&dir.join(NOTES).join("check.json"));
     let again = old["blueprint"] == digest.as_str();
     let failed = if passed { 0 } else { old["failed"].as_u64().unwrap_or(0) + u64::from(!again) };
-    note(dir, "check.json", &json!({"blueprint": digest, "passed": passed, "failed": failed, "problems": problems.len(), "first": problems.first()}))
+    note(dir, "check.json", &json!({"blueprint": digest, "passed": passed, "failed": failed, "errors": report["errors"], "warnings": report["warnings"], "first": first}))
 }
 
 /// Notes the verdict of `critic gate`, with the state it wrote and the picture it judged. Only beside a `scene.json`.
@@ -330,7 +331,7 @@ fn picture(w: &Work, gate: Option<&Value>) -> Value {
     let problem = format!("[{}] {}: {}", first["check"].as_str().unwrap_or("check"), first["item"].as_str().unwrap_or("scene"), first["message"].as_str().unwrap_or("see scene check"));
     let failing = check["passed"] != true;
     if failing && check["failed"].as_u64().unwrap_or(0) < MAX_FAILED {
-        return todo(6, "check_failed", format!("the check has {} problems. First: {problem}", check["problems"]),
+        return todo(6, "check_failed", format!("the check has {} errors. First: {problem}", check["errors"]),
             "do what the message says, in scene.json or the element file".into(), vec![w.rebuild()]);
     }
     let hash = hex(&png);

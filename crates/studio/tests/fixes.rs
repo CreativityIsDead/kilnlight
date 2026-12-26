@@ -138,6 +138,62 @@ fn a_plain_hero_scene_is_clean() {
     assert_eq!(r["passed"], true, "{:?}", r["problems"]);
 }
 
+/// A 40 cm rabbit `h` px tall beside a 170 cm hero of 105 px, where it is about 25 px.
+fn rabbit(h: u32) -> Value {
+    let mut man = item("hero", "character", [160, 160], 105, 170);
+    man["depth"] = 40.into();
+    scene(
+        "plain",
+        &[man, item("rabbit", "creature", [60, 160], h, 40)],
+    )
+}
+
+#[test]
+fn a_gross_scale_error_fails() {
+    let r = check(&rabbit(56));
+    assert_eq!(
+        find(&r, "scale")["severity"],
+        "error",
+        "{:?}",
+        r["problems"]
+    );
+    assert_eq!(r["passed"], false);
+}
+
+#[test]
+fn a_near_miss_in_scale_warns_and_passes() {
+    let r = check(&rabbit(36));
+    assert_eq!(
+        find(&r, "scale")["severity"],
+        "warning",
+        "{:?}",
+        r["problems"]
+    );
+    assert_eq!(r["passed"], true, "{:?}", r["problems"]);
+    assert!(
+        r["next"].as_str().unwrap().starts_with("PASSED. Warnings"),
+        "{}",
+        r["next"]
+    );
+}
+
+#[test]
+fn warnings_are_listed_after_errors() {
+    let mut v = rabbit(36);
+    v["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(item("crate", "prop", [260, 160], 90, 60));
+    let r = check(&v);
+    let all = r["problems"].as_array().unwrap();
+    assert_eq!(all[0]["severity"], "error", "{all:?}");
+    assert_eq!(all.last().unwrap()["severity"], "warning", "{all:?}");
+    assert_eq!(
+        r["errors"].as_u64().unwrap() + r["warnings"].as_u64().unwrap(),
+        all.len() as u64
+    );
+}
+
 #[test]
 fn scale_fixes_change_the_other_thing() {
     let with = |other: Value| scene("plain", &[hero(), other]);

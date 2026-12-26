@@ -127,6 +127,63 @@ fn a_hand_drawing_fails_proportions_only_when_clearly_wrong_and_says_it_once() {
 }
 
 #[test]
+fn a_near_miss_warns_and_passes() {
+    // An eye `wide` pixels of a 100 px bee; research says 8%, allowed up to 14%.
+    let bee = |wide: i32| {
+        let mut side = rect("side", "dark", [5, 0, 25, 100]);
+        side["tone"] = 2.into();
+        let mut eye = rect("eye", "dark", [-12, 40, -12 + wide, 55]);
+        eye["tone"] = 2.into();
+        let mut v = scene(&[item(
+            "bee",
+            "creature",
+            [100, 170],
+            100,
+            json!([rect("body", "pale", [-25, 0, 25, 100]), side, eye]),
+        )]);
+        v["items"][1]["source"]["grid"] = 100.into();
+        v["items"][1]["research"]["proportions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "eye", "parts": ["eye"], "h": 15, "w": 8}));
+        check(&v)["items"][1].clone()
+    };
+    let near = bee(15);
+    assert_eq!(near["status"], "ok", "{near}");
+    assert_eq!(
+        (
+            near["problems"][0]["check"].as_str(),
+            near["problems"][0]["severity"].as_str()
+        ),
+        (Some("proportions"), Some("warning")),
+        "{near}"
+    );
+    let far = bee(17);
+    assert_eq!(far["status"], "proportions", "{far}");
+    assert_eq!(far["problems"][0]["severity"], "error", "{far}");
+}
+
+#[test]
+fn blank_warns_up_to_22_percent() {
+    let patch = |wide: i32, tall: i32| {
+        let mut v = scene(&[]);
+        let mut p = rect("patch", "pale", [-64, 0, -64 + wide, tall]);
+        p["tone"] = 3.into();
+        v["items"][0]["source"]["parts"]
+            .as_array_mut()
+            .unwrap()
+            .push(p);
+        let c = check(&v)["composition"].clone();
+        (
+            c["flat_percent"].as_i64().unwrap(),
+            c["problems"][0]["severity"].as_str().unwrap().to_string(),
+        )
+    };
+    assert_eq!(patch(128, 99), (22, "warning".to_string()));
+    assert_eq!(patch(138, 96), (23, "error".to_string()));
+}
+
+#[test]
 fn four_large_copies_in_an_even_row_are_advice() {
     let room = |count: i64, width: i32, step: i32| {
         let mut v = scene(&[item("man", "character", [100, 170], 80, block("pale"))]);

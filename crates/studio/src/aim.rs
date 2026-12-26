@@ -2,7 +2,7 @@
 //! `rig` does the joint geometry; this module turns a pose's `at`, `on` and `tip` into goals for it. Integer-only.
 
 use crate::blueprint::Shape;
-use crate::checks::{problem, with_set};
+use crate::checks::{graded, problem, with_set};
 use crate::generators::prims::{SUB, ellipse_pts};
 use crate::rig::{Fault, Joint, Move, Placed, Pt, Xf, carried, length};
 use serde_json::{Value, json};
@@ -404,7 +404,7 @@ impl Aim {
             limb.name
         );
         Some(with_set(
-            problem("reach", &limb.name, "px", gap, 1, text),
+            graded(problem("reach", &limb.name, "px", gap, 1, text), gap <= 2),
             frame.place.id,
             "at",
             at.map_or(Value::Null, |a| json!(a)),
