@@ -190,6 +190,7 @@ kilnlight-studio build --blueprint <bp.json> --out <dir> [--assets <dir>] [--for
 kilnlight-studio quantize --in <png> --blueprint <bp.json> --layer <id> --out <png>
 kilnlight-studio run --blueprint <bp.json> --out <dir> [--assets <dir>] --stage preview|export|all
 kilnlight-studio critic gate|repair|diff|restore
+kilnlight-studio eval calibrate --in <calibration.json>
 ```
 
 `run` writes `<out>/project`, `<out>/preview`, `<out>/export` and `<out>/run-log.json`. `--stage export` requires a preview of the same blueprint digest (`E_RUN_STALE` otherwise). Two runs of the same blueprint produce byte-equal logs and exports. Variant export uses the blueprint mood names; if the blueprint has none, `run` exports `moonlight`, `torch`, and `overcast`. Engine `kilnlight export --variants all` is unchanged.
@@ -221,13 +222,23 @@ run preview → agent scores PNG → critic gate → repair/patch → preview
                  └─ pass / stop (max 3, repeat, no progress) → restore best
 ```
 
-Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels; a failed effect check at the iteration cap is `stop_max_iter`. A lamp's point light already lifts its surroundings, so bloom is then judged without the point lights. The result has `next`: either `NOT FINISHED` with the rounds left and the lowest axis, or `Finish`.
+Lint numbers come from the engine. The model only supplies scores, notes and ≤8 critic-whitelisted patches (`replace`, `add`, `remove`). Scores `>= 4` need a short evidence note. The optional `stranger_faults` list (`kind`: `subject`, `action`, `weather`, `light` or `time`; `what`: the words of the brief) lowers scores in the gate: a missed subject limits `prompt_fidelity` and `pixel_craft` to 2, a missed action or weather `prompt_fidelity` to 2, missed light or time `lighting_consistency` to 2. A failed `scene check` of the same blueprint limits `prompt_fidelity` to 3. The result has the `scores` that counted. The gate also checks that requested shafts change the lit preview and that emissive bloom changes a neighbourhood around glow pixels; a failed effect check at the iteration cap is `stop_max_iter`. A lamp's point light already lifts its surroundings, so bloom is then judged without the point lights. The result has `next`: either `NOT FINISHED` with the rounds left and the lowest axis, or `Finish`.
 
 When `scene.json` is beside the blueprint, each gate snapshot holds it with `elements/*.json`, and `critic restore` puts them back together. Whatever a restore or a gate would overwrite is first kept in `<snapshots>/replaced_<n>/`. Schema: [`schemas/critic-report.v1.schema.json`](../schemas/critic-report.v1.schema.json).
 
+## Benchmark and judge calibration
+
+`studio/benchmarks/generic-12/` holds twelve briefs, one per file. Only the owner's scores decide a milestone (`studio/acceptance/`). A model may score pictures between milestones after it has been compared with the owner:
+
+1. Per picture, copy it to a name that gives no hint and start a new agent with `studio/benchmarks/judge.prompt.txt`, the two placeholders filled in.
+2. Write a file in the form of [`schemas/judge-calibration.v1.schema.json`](../schemas/judge-calibration.v1.schema.json): per picture an `id`, the `owner` scores and the `judge` scores, in the order of the acceptance table.
+3. `kilnlight-studio eval calibrate --in <file>`.
+
+It prints the mean absolute error and bias of the totals, the quadratic weighted kappa of the single scores, and how often the judge ranks two pictures as the owner does. `passed` needs at least 12 pictures, an error of at most 1.0, a bias within 0.75, a kappa of at least 0.65 and 85 % agreement; otherwise `reasons` says what failed and the exit code is 3. The critic's five scores of 1 to 5 are another scale and cannot be used here.
+
 ## Error codes
 
-`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
+`E_BP_*` blueprint/patch, `E_QUANTIZE`, `E_BUILD_*`, `E_RUN`, `E_RUN_STALE`, `E_CRITIC_REPORT`, `E_EVAL_INPUT`, `E_SCENE_*` (spec, item, missing source, size, parse, look, traits, element file, research, sheet).
 
 ## Agent install
 

@@ -167,11 +167,15 @@ pub fn next(scene: &Path, assets: Option<&Path>, tool: &str) -> Value {
         .unwrap_or_else(|| picture(&w, gate.as_ref()))
 }
 
+/// The last `scene check` in this folder was of the blueprint with this digest, and failed.
+pub(crate) fn check_failed(dir: &Path, digest: &str) -> bool {
+    let check = read_json(&dir.join(NOTES).join("check.json"));
+    check["passed"] == false && check["blueprint"].as_str() == Some(digest)
+}
+
 /// The version that is built failed its check, and its repair rounds are not used up.
 fn open_failure(w: &Work) -> bool {
-    let check = read_json(&w.at(NOTES).join("check.json"));
-    check["passed"] == false
-        && check["blueprint"].as_str() == digest_of(&w.at("scene-blueprint.json")).as_deref()
+    digest_of(&w.at("scene-blueprint.json")).is_some_and(|d| check_failed(w.dir, &d))
         && read_json(&w.at(NOTES).join("repair.json"))["closed"] != true
 }
 
@@ -423,7 +427,8 @@ fn judge(w: &Work, bp: &Blueprint, hash: &str) -> Value {
 
 fn repair(w: &Work, gate: &Value) -> Value {
     let report = read_json(&w.at("critic-report.json"));
-    let low = report["scores"].as_object().and_then(|s| {
+    // The gate may have lowered a score; the report still has what the critic gave.
+    let low = gate["scores"].as_object().or_else(|| report["scores"].as_object()).and_then(|s| {
         critic::report::AXES.iter().filter_map(|a| Some((*a, s.get(*a)?.as_u64()?))).min_by_key(|(_, n)| *n)
     });
     let axis = low.map_or_else(String::new, |(axis, n)| {

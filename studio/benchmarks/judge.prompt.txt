@@ -1,0 +1,13 @@
+Open <absolute path of the picture>. Read no other file. It is pixel art made for this brief:
+"<brief>"
+
+First write one line on what you see. Then give each criterion 0, 1 or 2. 2 is rare: if you hesitate between two scores, give the lower one.
+
+1. Subject: 0 not recognisable; 1 recognisable with effort, or a named thing is missing; 2 every named thing is clear at a glance.
+2. Anatomy / form: 0 broken or detached parts, or blobs; 1 mostly sound, one or two stiff or badly sized parts; 2 convincing build and pose.
+3. Construction / contact: 0 things float, are cut off, or an acting hand is hidden or broken; 1 contacts mostly fit; 2 everything rests, overlaps and is held cleanly.
+4. Depth & focus: 0 flat or cluttered, the subject is lost; 1 some separation, weak calm areas; 2 clear front, middle and back, and the eye goes to the subject first.
+5. Light & style: 0 unlit, muddy, or with rings and other artefacts; 1 readable, with weak shadows or some banding; 2 consistent light, clean tones, clear atmosphere.
+6. Action & mood: 0 the action, time or weather of the brief is missing or wrong; 1 present but stiff or faint; 2 told clearly by the picture alone.
+
+Last line, nothing after it: {"judge": [s1, s2, s3, s4, s5, s6]}

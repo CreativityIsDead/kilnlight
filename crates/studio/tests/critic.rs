@@ -86,6 +86,7 @@ fn write_report(path: &Path, iter: u8, score: u8, patches: Vec<PatchOp>) {
         iteration: iter,
         scores: Scores::all(score),
         picture: None,
+        stranger_faults: vec![],
         notes,
         patches,
     };
@@ -485,6 +486,7 @@ fn high_scores_need_evidence() {
         iteration: 1,
         scores: Scores::all(5),
         picture: None,
+        stranger_faults: vec![],
         notes: BTreeMap::new(),
         patches: vec![],
     };
@@ -498,6 +500,45 @@ fn high_scores_need_evidence() {
     write_report(&report, 1, 5, vec![]);
     let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
     assert_eq!(g["verdict"], "pass");
+}
+
+#[test]
+fn stranger_faults_and_a_failed_check_cap_the_scores() {
+    let dir = scratch("critic-caps");
+    let (bp, project) = built_blank(&dir);
+    let (state, snaps, report) = (dir.join("state.json"), dir.join("snapshots"), dir.join("critic-report.json"));
+    let faults = |iter: u8, list: serde_json::Value| {
+        write_report(&report, iter, 5, vec![]);
+        let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        v["stranger_faults"] = list;
+        fs::write(&report, v.to_string()).unwrap();
+    };
+    faults(1, serde_json::json!([{"kind": "subject", "what": ""}]));
+    assert_eq!(gate(&project, &bp, &report, &state, &snaps).unwrap_err().code, "E_CRITIC_REPORT");
+
+    faults(1, serde_json::json!([{"kind": "subject", "what": "rabbit"}, {"kind": "time", "what": "dusk"}]));
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!(g["verdict"], "repair", "{g}");
+    assert_eq!(g["scores"], serde_json::json!({"value_hierarchy": 5, "focal_readability": 5,
+        "lighting_consistency": 2, "pixel_craft": 2, "prompt_fidelity": 2}));
+    assert!(g["reasons"].to_string().contains("rabbit") && g["reasons"].to_string().contains("dusk"), "{g}");
+
+    // A failed check of this very blueprint; one of another version does not count.
+    fs::remove_file(&state).unwrap();
+    write_report(&report, 1, 5, vec![]);
+    let parsed = parse_and_validate(&fs::read(&bp).unwrap()).unwrap();
+    let digest = format!("{:016x}", kilnlight_studio::run::blueprint_digest(&parsed));
+    fs::create_dir_all(dir.join(".studio")).unwrap();
+    let note = |blueprint: &str| {
+        let v = serde_json::json!({"blueprint": blueprint, "passed": false});
+        fs::write(dir.join(".studio/check.json"), v.to_string()).unwrap();
+    };
+    note(&digest);
+    let g = gate(&project, &bp, &report, &state, &snaps).unwrap();
+    assert_eq!((g["verdict"].as_str(), g["scores"]["prompt_fidelity"].as_u64()), (Some("repair"), Some(3)), "{g}");
+    fs::remove_file(&state).unwrap();
+    note("0000000000000000");
+    assert_eq!(gate(&project, &bp, &report, &state, &snaps).unwrap()["verdict"], "pass");
 }
 
 #[test]

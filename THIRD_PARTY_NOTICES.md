@@ -18,6 +18,12 @@
 | `crates/studio/src/generators/cloth.rs` | `skills/pixelcore/assets/engine/anim/cloth.js` | hanging cloth written out as polygon parts | adapted |
 | `crates/studio/src/generators/calm.rs` | `skills/pixelcore/assets/engine/paint/calm.js` | soft patches and streaks as integer textures | adapted |
 | `crates/studio/src/checks.rs` (`small_head`) | `skills/pixelcore/assets/engine/anim/readable.js` | smallest figure and head that can hold a face | adapted |
+| `studio/tools/pixelcore/look.mjs` | `skills/pixelcore/scripts/look.mjs` | header only | vendored |
+| `studio/tools/pixelcore/lib/cli.mjs` | `skills/pixelcore/scripts/lib/cli.mjs` | header only | vendored |
+| `studio/tools/pixelcore/lib/ffmpeg.mjs` | `skills/pixelcore/scripts/lib/ffmpeg.mjs` | header only | vendored |
+| `studio/tools/pixelcore/lib/frame.mjs` | `skills/pixelcore/scripts/lib/frame.mjs` | header only | vendored |
+| `studio/tools/pixelcore/lib/image.mjs` | `skills/pixelcore/scripts/lib/image.mjs` | header only | vendored |
+| `studio/tools/pixelcore/lib/png.mjs` | `skills/pixelcore/scripts/lib/png.mjs` | header only | vendored |
 
 Each adapted file carries an attribution header. In Markdown it sits below the frontmatter.
 

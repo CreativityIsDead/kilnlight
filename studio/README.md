@@ -31,6 +31,14 @@ The agents may only shell out to `kilnlight-studio` / `kilnlight` (or call `kiln
 
 Drawing quality follows the model that hosts the agent. In our trials a mid-size model drew clear figures and creatures; the smallest one kept the scene readable but drew people poorly.
 
+## Measuring a picture (optional, needs Node)
+
+```sh
+node studio/tools/pixelcore/look.mjs --calm --no-fail out/preview/flat.png
+```
+
+Prints how much of the picture is specks, dither, flat areas, dark, middle and light values. The limits are general ones, so read the numbers after looking at the picture, as a hint where to look. Nothing in the build, the checks or the gate needs this tool. It is third-party code, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
 ## Three-minute walkthrough
 
 ```sh

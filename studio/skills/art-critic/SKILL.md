@@ -38,13 +38,14 @@ Fix the worst faults (edit, plan, run preview, check) before you score.
 
 ```json
 {"schema": 1, "iteration": 1, "picture": "<hash that next prints>",
- "scores": {"value_hierarchy": 3, "focal_readability": 4, "lighting_consistency": 3, "pixel_craft": 3, "prompt_fidelity": 3},
+ "scores": {"value_hierarchy": 3, "focal_readability": 4, "lighting_consistency": 3, "pixel_craft": 3, "prompt_fidelity": 2},
  "notes": {
   "value_hierarchy": "Far wall and coat are the same dark value.",
   "focal_readability": "Face and both hands read at 1x against the pale window.",
   "lighting_consistency": "The lamp casts no visible light on the table.",
   "pixel_craft": "The net reads as a flat sheet.",
   "prompt_fidelity": "Hauling is not visible: the rope is slack."},
+ "stranger_faults": [{"kind": "action", "what": "hauling"}],
  "patches": []}
 ```
 
@@ -58,7 +59,7 @@ Fix the worst faults (edit, plan, run preview, check) before you score.
 
 Every score needs a note of at most 200 characters, naming what was seen. 3 is normal for a first picture. Never raise a score without a visible change.
 
-Caps: a thing the stranger did not name: `prompt_fidelity` and `pixel_craft` at most 2. Action or weather not visible: `prompt_fidelity` at most 2. Requested light or time not visible: `lighting_consistency` at most 2. `check.json` not passed: `prompt_fidelity` at most 3.
+`stranger_faults`: each `subject`, `action`, `weather`, `light` or `time` of the brief that the last stranger missed or named wrongly; `[]` if none. The gate lowers scores for these and for a failed check.
 
 ## 4. Gate
 

@@ -27,6 +27,7 @@ kilnlight/
 ├─ crates/studio/                 kilnlight-studio: blueprint, generators, quantizer, run, critic
 ├─ crates/web/                    WASM viewer session and JavaScript bindings (M9)
 ├─ studio/                        agent, skills, blueprint fixtures, benchmarks
+├─ studio/tools/pixelcore/        vendored picture measurements (optional, Node; ADR 0014); do not edit
 ├─ web/                           static browser viewer page (M9)
 ├─ schemas/                       generated JSON Schemas (document, op, export, blueprint, critic); do not hand-edit
 ├─ scripts/art/                   stdlib Python fixture generator, offline tooling only

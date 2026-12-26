@@ -37,6 +37,13 @@
     },
     "scores": {
       "$ref": "#/$defs/Scores"
+    },
+    "stranger_faults": {
+      "description": "Lowers the scores in the gate, see [`CriticReport::capped`].",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/StrangerFault"
+      }
     }
   },
   "additionalProperties": false,
@@ -46,6 +53,17 @@
     "scores"
   ],
   "$defs": {
+    "FaultKind": {
+      "description": "What part of the brief the stranger did not see, or took for something else.",
+      "type": "string",
+      "enum": [
+        "subject",
+        "action",
+        "weather",
+        "light",
+        "time"
+      ]
+    },
     "PatchKind": {
       "type": "string",
       "enum": [
@@ -113,6 +131,23 @@
         "lighting_consistency",
         "pixel_craft",
         "prompt_fidelity"
+      ]
+    },
+    "StrangerFault": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FaultKind"
+        },
+        "what": {
+          "description": "The words of the brief that were missed.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "what"
       ]
     }
   }

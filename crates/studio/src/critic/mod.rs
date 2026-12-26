@@ -7,7 +7,7 @@ use crate::blueprint::Blueprint;
 use crate::critic::gate::{Entry, GateOut, State, best_iter, decide, max_iterations};
 use crate::critic::report::{AXES, CRITIC_SCHEMA, CriticReport, MAX_NOTE};
 use crate::error::StudioError;
-use crate::next::quote;
+use crate::next::{check_failed, folder, quote};
 use crate::patch::{Whitelist, apply_patch};
 use crate::run::{blueprint_digest, project_digest};
 use crate::validate::parse_and_validate;
@@ -88,15 +88,17 @@ pub fn gate(
         .find(|c| c.id == CheckId::StrayPixel)
         .map(|c| c.measured as u32)
         .unwrap_or(0);
+    let digest = blueprint_digest(&bp);
+    let (scores, caps) = report.capped(check_failed(folder(blueprint), &format!("{digest:016x}")));
     let cur = Entry {
         iter: report.iteration,
-        blueprint_digest: blueprint_digest(&bp),
+        blueprint_digest: digest,
         project_digest: project_digest(project)?,
         lint_errors: lint.summary.errors as u32,
         lint_warnings: lint.summary.warnings as u32,
         stray,
-        composite: report.scores.composite(),
-        scores: report.scores.clone(),
+        composite: scores.composite(),
+        scores,
     };
 
     let snap = snapshots.join(format!("iter_{}", cur.iter));
@@ -123,6 +125,7 @@ pub fn gate(
         out.reasons
             .push(format!("lint clean with {} warnings", cur.lint_warnings));
     }
+    out.reasons.extend(caps);
     let short = format!("`critic restore --iter {}`", out.best);
     let full = format!("`{}`", restore_command(out.best));
     out.reasons.iter_mut().for_each(|r| *r = r.replace(&short, &full));
@@ -141,10 +144,12 @@ pub fn gate(
         ),
         _ => finish(out.restore.map(restore_command)),
     };
+    let scores = json!(cur.scores);
     state.history.push(cur);
     state.best = best_iter(&state.history);
     write_json(state_path, &state)?;
     let mut value = gate_json(&out);
+    value["scores"] = scores;
     value["next"] = next.into();
     Ok(value)
 }
@@ -239,6 +244,11 @@ pub(crate) fn load_report(path: &Path, bp: &Blueprint, state: &State) -> Result<
         if !AXES.contains(&key.as_str()) {
             return Err(report_err(&format!("unknown note axis {key}")));
         }
+    }
+    if report.stranger_faults.iter().any(|f| f.what.trim().is_empty() || f.what.chars().count() > MAX_NOTE) {
+        return Err(report_err(&format!(
+            "each stranger_faults entry needs a `what` of 1 to {MAX_NOTE} characters"
+        )));
     }
     apply_patch(bp, &report.patches, Whitelist::Critic).map_err(|e| {
         let first = e.into_iter().next().unwrap();

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Calibration",
+  "description": "Owner and judge scores of the same pictures.",
+  "type": "object",
+  "properties": {
+    "judge_model": {
+      "description": "Model and effort of the judge.",
+      "type": "string"
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Sample"
+      }
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "judge_model",
+    "samples"
+  ],
+  "$defs": {
+    "Sample": {
+      "description": "Six scores of 0 to 2 each: subject, anatomy / form, construction / contact, depth & focus, light & style,\naction & mood.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Names one picture, such as `m06/tailor`.",
+          "type": "string"
+        },
+        "judge": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 6,
+          "minItems": 6
+        },
+        "owner": {
+          "description": "Copied from the owner's scores, never filled in by an agent.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          },
+          "maxItems": 6,
+          "minItems": 6
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "owner",
+        "judge"
+      ]
+    }
+  }
+}

@@ -6,6 +6,7 @@ pub mod build;
 mod checks;
 pub mod critic;
 pub mod error;
+pub mod eval_calibrate;
 pub mod generators;
 pub mod hash;
 pub mod look;

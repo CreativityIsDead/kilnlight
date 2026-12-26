@@ -49,6 +49,7 @@ commands:
   critic repair --project <dir>
   critic diff --a <snapshot-dir> --b <snapshot-dir>
   critic restore --snapshots <dir> --iter N --project <dir> --blueprint <bp.json>
+  eval calibrate --in <calibration.json>   (can a model judge stand in for the owner's scores)
 
 --json prints one JSON object on stdout; `<command> --help` shows one command with an example.
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 validation ran and found errors.";
@@ -99,7 +100,7 @@ fn main() -> ExitCode {
                     3
                 } else if errors
                     .iter()
-                    .any(|e| e.code == "E_CRITIC_REPORT" || e.code == "E_CLI_USAGE")
+                    .any(|e| ["E_CRITIC_REPORT", "E_EVAL_INPUT", "E_CLI_USAGE"].contains(&e.code))
                 {
                     2
                 } else {
@@ -131,6 +132,13 @@ fn run(args: &[String]) -> Result<Value, Fail> {
         "run" => run_cmd(&args[1..]),
         "critic" => critic_cmd(&args[1..]),
         "scene" => scene_cmd(&args[1..]),
+        "eval" => match args.get(1).map(String::as_str) {
+            Some("calibrate") => {
+                kilnlight_studio::eval_calibrate::calibrate_file(Path::new(need(args, "--in")?))
+                    .map_err(|e| Fail::Studio(vec![e]))
+            }
+            _ => Err(Fail::Usage("eval needs calibrate".into())),
+        },
         "next" => {
             let tool = env::args()
                 .next()
@@ -226,6 +234,10 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         "critic restore",
         "kilnlight-studio critic restore --snapshots snapshots --iter 1 --project out/project --blueprint bp.json\nkilnlight-studio run --blueprint bp.json --out out --stage preview",
+    ),
+    (
+        "eval calibrate",
+        "kilnlight-studio eval calibrate --in calibration.json\nkilnlight-studio --json eval calibrate --in calibration.json",
     ),
 ];
 

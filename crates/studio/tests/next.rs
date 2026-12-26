@@ -143,10 +143,11 @@ fn next_leads_from_an_empty_folder_to_done() {
     score(&dir, 1, "0000000000000000", 3);
     assert_eq!(state(&dir), "report_missing");
     score(&dir, 1, &first, 3);
+    edit(&dir.join("critic-report.json"), |v| v["stranger_faults"] = json!([{"kind": "light", "what": "lantern glow"}]));
     obey(&dir, "gate_missing");
     let v = next(&dir);
     assert_eq!(v["state"], "repair");
-    assert!(v["why"].as_str().unwrap().contains("2 rounds left") && v["why"].as_str().unwrap().contains("Lowest: value_hierarchy (3): the shell"), "{v}");
+    assert!(v["why"].as_str().unwrap().contains("2 rounds left") && v["why"].as_str().unwrap().contains("Lowest: lighting_consistency (2): the shell"), "{v}");
 
     // A changed picture needs new eyes and a new report. One worse round does not end the loop.
     edit(&dir.join("scene.json"), |v| v["look"]["lighting"]["ambient"] = 140.into());
